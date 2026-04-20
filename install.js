@@ -1,0 +1,841 @@
+#!/usr/bin/env node
+
+/**
+ * AI Pipeline Skill 管理工具
+ *
+ * Git 风格子命令 CLI：
+ *   ai-skill install [路径] [选项]   安装 skills 到目标项目
+ *   ai-skill uninstall [路径] [选项] 卸载已安装的 skills
+ *   ai-skill list                     列出所有可用的 skill
+ *   ai-skill init [路径]             初始化项目（安装全部 + 创建配置）
+ *   ai-skill status [路径]           查看项目安装状态
+ *   ai-skill update [路径] [选项]    更新已安装的 skills
+ *
+ * 全局选项:
+ *   --targets <列表>  指定目标 (claude,cursor,catpaw)，默认全部
+ *   --skills <列表>   指定 skill 名称，逗号分隔
+ *   -f, --force       强制覆盖 / 静默确认
+ *   -v, --verbose     详细输出
+ *   --dry-run         模拟运行
+ *   -h, --help        帮助信息
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+// ============================================================
+// 配置
+// ============================================================
+
+// 脚本所在目录（即 ai_pipline_skill 项目根目录）
+const ROOT_DIR = path.resolve(__dirname);
+const SKILLS_SOURCE_DIR = path.join(ROOT_DIR, 'skills');
+const TARGET_DIRS = {
+  claude: '.claude/skills',
+  cursor: '.cursor/skills',
+  catpaw: '.catpaw/skills',
+};
+
+const TARGET_LABELS = {
+  claude: 'Claude Code (.claude/skills/)',
+  cursor: 'Cursor IDE (.cursor/skills/)',
+  catpaw: 'CatPaw (.catpaw/skills/)',
+};
+
+const COLORS = {
+  reset: '\x1b[0m',
+  bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  green: '\x1b[32m',
+  cyan: '\x1b[36m',
+  yellow: '\x1b[33m',
+  red: '\x1b[31m',
+  magenta: '\x1b[35m',
+};
+
+// ============================================================
+// 工具函数
+// ============================================================
+
+function log(message, color = 'reset') {
+  process.stdout.write(COLORS[color] + message + COLORS.reset + '\n');
+}
+
+function success(msg) { log('✅  ' + msg, 'green'); }
+function info(msg) { log('ℹ️  ' + msg, 'cyan'); }
+function warn(msg) { log('⚠️  ' + msg, 'yellow'); }
+function error(msg) { log('❌  ' + msg, 'red'); }
+function bold(msg) { log(msg, 'bold'); }
+function divider(char = '─', width = 50) { log(char.repeat(width), 'dim'); }
+
+/**
+ * 递归复制目录
+ */
+function copyRecursive(src, dest, options = {}) {
+  const stat = fs.statSync(src);
+
+  if (stat.isDirectory()) {
+    if (!fs.existsSync(dest)) {
+      fs.mkdirSync(dest, { recursive: true });
+      if (options.verbose) {
+        log(`    📁 创建目录: ${path.relative(options.baseDest || dest, dest) || path.basename(dest)}`, 'dim');
+      }
+    }
+    const entries = fs.readdirSync(src);
+    for (const entry of entries) {
+      copyRecursive(path.join(src, entry), path.join(dest, entry), options);
+    }
+  } else {
+    if (fs.existsSync(dest) && !options.force) {
+      warn(`跳过已存在: ${path.relative(options.baseDest || process.cwd(), dest)}`);
+      return;
+    }
+    fs.copyFileSync(src, dest);
+    if (options.verbose) {
+      log(`    📄 复制: ${path.basename(dest)}`, 'dim');
+    }
+  }
+}
+
+/**
+ * 递归删除目录
+ */
+function removeRecursive(dir) {
+  if (!fs.existsSync(dir)) return;
+  const stat = fs.statSync(dir);
+  if (stat.isDirectory()) {
+    const entries = fs.readdirSync(dir);
+    for (const entry of entries) {
+      removeRecursive(path.join(dir, entry));
+    }
+    fs.rmdirSync(dir);
+  } else {
+    fs.unlinkSync(dir);
+  }
+}
+
+/**
+ * 获取所有可用的 skill 列表
+ */
+function listSkills() {
+  if (!fs.existsSync(SKILLS_SOURCE_DIR)) {
+    error(`Skills 源目录不存在: ${SKILLS_SOURCE_DIR}`);
+    process.exit(1);
+  }
+
+  return fs.readdirSync(SKILLS_SOURCE_DIR, { withFileTypes: true })
+    .filter(d => d.isDirectory())
+    .map(d => {
+      const skillDir = path.join(SKILLS_SOURCE_DIR, d.name);
+      const skillFile = path.join(skillDir, 'SKILL.md');
+      let meta = {};
+
+      if (fs.existsSync(skillFile)) {
+        const content = fs.readFileSync(skillFile, 'utf-8');
+        const match = content.match(/^---\n([\s\S]*?)\n---/);
+        if (match) {
+          for (const line of match[1].split('\n')) {
+            const m = line.match(/^(\w+):\s*(.+)$/);
+            if (m) meta[m[1]] = m[2];
+          }
+        }
+      }
+
+      let fileCount = 0;
+      function countFiles(dir) {
+        try {
+          const entries = fs.readdirSync(dir, { withFileTypes: true });
+          for (const e of entries) {
+            if (e.isFile()) fileCount++;
+            else if (e.isDirectory()) countFiles(path.join(dir, e.name));
+          }
+        } catch (_) {}
+      }
+      countFiles(skillDir);
+
+      return { name: d.name, meta, fileCount };
+    });
+}
+
+/**
+ * 解析命令行参数（子命令模式）
+ * 格式: ai-skill <command> [path] [options]
+ */
+function parseArgs(argv) {
+  // 默认值
+  const args = {
+    command: null,     // install | uninstall | list | init | status | update
+    targetDir: null,
+    targets: ['claude', 'cursor', 'catpaw'],
+    skills: null,
+    dryRun: false,
+    force: false,
+    verbose: false,
+    help: false,
+  };
+
+  let i = 2; // 跳过 node 和脚本路径
+  while (i < argv.length) {
+    const arg = argv[i];
+
+    switch (arg) {
+      case 'install':
+      case 'add':
+        args.command = 'install';
+        break;
+      case 'uninstall':
+      case 'remove':
+      case 'rm':
+        args.command = 'uninstall';
+        break;
+      case 'list':
+      case 'ls':
+        args.command = 'list';
+        break;
+      case 'init':
+      case 'setup':
+        args.command = 'init';
+        break;
+      case 'status':
+      case 'check':
+        args.command = 'status';
+        break;
+      case 'update':
+      case 'upgrade':
+        args.command = 'update';
+        break;
+      case '--targets':
+        args.targets = argv[++i]?.split(',').map(t => t.trim()) || args.targets;
+        break;
+      case '--skills':
+        args.skills = argv[++i]?.split(',').map(s => s.trim()) || null;
+        break;
+      case '--dry-run':
+        args.dryRun = true;
+        break;
+      case '-f':
+      case '--force':
+        args.force = true;
+        break;
+      case '-v':
+      case '--verbose':
+        args.verbose = true;
+        break;
+      case '-h':
+      case '--help':
+        args.help = true;
+        break;
+      default:
+        if (!arg.startsWith('--') && !arg.startsWith('-') && !args.command) {
+          // 第一个位置参数如果是已知子命令，已在上面处理
+          // 否则作为目标路径
+          if (!args.targetDir && !['install', 'uninstall', 'list', 'init', 'status', 'update',
+              'add', 'remove', 'rm', 'ls', 'setup', 'check', 'upgrade'].includes(arg)) {
+            args.targetDir = arg;
+          }
+        } else if (!arg.startsWith('--') && !arg.startsWith('-')) {
+          args.targetDir = arg;
+        } else {
+          warn(`未知参数: ${arg}`);
+        }
+        break;
+    }
+    i++;
+  }
+
+  // 如果没有指定子命令，默认为 install
+  if (!args.command && !args.help) {
+    args.command = 'install';
+  }
+
+  return args;
+}
+
+/**
+ * 显示帮助信息
+ */
+function showHelp(command = null) {
+  if (command === 'init' || command === 'setup') {
+    console.log(`
+${COLORS.bold}ai-skill init${COLORS.reset} — 初始化项目
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill init [项目路径] [选项]
+
+${COLORS.cyan}说明:${COLORS.reset}
+  在目标项目中初始化 AI Pipeline Skill 环境：
+  1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/
+  2. 创建 .aisdd 配置文件（记录版本和安装信息）
+
+${COLORS.cyan}选项:${COLORS.reset}
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw)
+  --skills <列表>     只安装指定的 skill
+  --dry-run           模拟运行
+  -f, --force         强制覆盖已有文件
+  -v, --verbose       详细输出
+
+${COLORS.cyan}示例:${COLORS.reset}
+  ai-skill init                    # 初始化当前项目
+  ai-skill init /path/to/project   # 初始化指定项目
+  ai-skill init --targets claude   # 只初始化 Claude Code
+`);
+    return;
+  }
+
+  if (command === 'install' || command === 'add') {
+    console.log(`
+${COLORS.bold}ai-skill install${COLORS.reset} — 安装 Skills
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill install [项目路径] [选项]
+
+${COLORS.cyan}说明:${COLORS.reset}
+  将 AI Pipeline Skills 安装到目标项目的开发 agent 目录下。
+
+${COLORS.cyan}选项:${COLORS.reset}
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --skills <列表>     只安装指定的 skill，逗号分隔
+  --dry-run           模拟运行
+  -f, --force         强制覆盖已有文件
+  -v, --verbose       详细输出
+
+${COLORS.cyan}示例:${COLORS.reset}
+  ai-skill install                  # 安装到当前目录
+  ai-skill install /my/project      # 安装到指定项目
+  ai-skill install --targets claude # 只安装 Claude Code
+  ai-skill install --skills task-planner,kb-manager
+`);
+    return;
+  }
+
+  if (command === 'uninstall' || command === 'remove' || command === 'rm') {
+    console.log(`
+${COLORS.bold}ai-skill uninstall${COLORS.reset} — 卸载 Skills
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill uninstall [项目路径] [选项]
+
+${COLORS.cyan}说明:${COLORS.reset}
+  从目标项目中卸载已安装的 AI Pipeline Skills。
+
+${COLORS.cyan}选项:${COLORS.reset}
+  --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw)
+  --skills <列表>     只卸载指定的 skill
+  --dry-run           模拟运行
+  -f, --force         静默确认删除
+  -v, --verbose       详细输出
+
+${COLORS.cyan}示例:${COLORS.reset}
+  ai-skill uninstall                  # 卸载当前目录的所有 skills
+  ai-skill uninstall /my/project      # 卸载指定项目的 skills
+  ai-skill uninstall --skills task-planner  # 只卸载指定的 skill
+`);
+    return;
+  }
+
+  if (command === 'list' || command === 'ls') {
+    console.log(`
+${COLORS.bold}ai-skill list${COLORS.reset} — 列出可用 Skills
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill list
+
+${COLORS.cyan}说明:${COLORS.reset}
+  列出所有可用的 AI Pipeline Skill，包含名称、版本、描述等信息。
+`);
+    return;
+  }
+
+  if (command === 'status' || command === 'check') {
+    console.log(`
+${COLORS.bold}ai-skill status${COLORS.reset} — 查看安装状态
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill status [项目路径]
+
+${COLORS.cyan}说明:${COLORS.reset}
+  查看目标项目中各 agent 目录的 skills 安装状态。
+`);
+    return;
+  }
+
+  if (command === 'update' || command === 'upgrade') {
+    console.log(`
+${COLORS.bold}ai-skill update${COLORS.reset} — 更新已安装的 Skills
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill update [项目路径] [选项]
+
+${COLORS.cyan}说明:${COLORS.reset}
+  用最新的 skills 覆盖更新已安装的版本（等同于 install --force）。
+
+${COLORS.cyan}选项:${COLORS.reset}
+  --targets <列表>    指定更新的目标
+  --skills <列表>     只更新指定的 skill
+  --dry-run           模拟运行
+  -v, --verbose       详细输出
+
+${COLORS.cyan}示例:${COLORS.reset}
+  ai-skill update                   # 更新当前目录
+  ai-skill update /my/project       # 更新指定项目
+`);
+    return;
+  }
+
+  // 主帮助
+  console.log(`
+${COLORS.bold}${COLORS.magenta}🚀 AI Pipeline Skill 管理工具${COLORS.reset}
+
+${COLORS.cyan}用法:${COLORS.reset}
+  ai-skill <命令> [参数] [选项]
+
+${COLORS.bold}命令:${COLORS.reset}
+  ${COLORS.green}install${COLORS.reset}   安装 skills 到项目（默认命令，可省略）
+  ${COLORS.green}uninstall${COLORS.reset}卸载已安装的 skills
+  ${COLORS.green}list${COLORS.reset}       列出所有可用的 skill
+  ${COLORS.green}init${COLORS.reset}       初始化项目（安装 + 创建配置文件）
+  ${COLORS.green}status${COLORS.reset}    查看项目的 skills 安装状态
+  ${COLORS.green}update${COLORS.reset}    更新已安装的 skills 到最新版
+
+${COLORS.bold}别名:${COLORS.reset}
+  install → add | uninstall → remove, rm | list → ls
+  init → setup | status → check | update → upgrade
+
+${COLORS.cyan}全局选项:${COLORS.reset}
+  --targets <列表>    指定目标 (claude,cursor,catpaw)
+  --skills <列表>     指定 skill 名称
+  --dry-run           模拟运行
+  -f, --force         强制覆盖
+  -v, --verbose       详细输出
+  -h, --help          帮助信息
+
+${COLORS.cyan}安装目标:${COLORS.reset}
+  claude  → 项目/.claude/skills/   (Claude Code)
+  cursor  → 项目/.cursor/skills/   (Cursor IDE)
+  catpaw  → 项目/.catpaw/skills/   (CatPaw IDE)
+
+${COLORS.cyan}快速上手:${COLORS.reset}
+  ${COLORS.dim}# 在你的项目目录下执行：${COLORS.reset}
+  cd your-project
+  ai-skill init              ${COLORS.dim}# 一键初始化（推荐）${COLORS.reset}
+  ai-skill status           ${COLORS.dim}# 查看安装状态${COLORS.reset}
+  ai-skill list             ${COLORS.dim}# 查看可用 skill${COLORS.reset}
+  ai-skill update           ${COLORS.dim}# 更新到最新版${COLORS.reset}
+  ai-skill uninstall       ${COLORS.dim}# 卸载${COLORS.reset}
+
+${COLORS.cyan}更多帮助:${COLORS.reset}
+  ai-skill <命令> -h        ${COLORS.dim}# 查看某命令的详细帮助${COLORS.reset}
+`);
+}
+
+// ============================================================
+// 子命令实现
+// ============================================================
+
+/**
+ * cmd: install — 安装 skills
+ */
+function cmdInstall(args) {
+  const targetRoot = path.resolve(args.targetDir || '.');
+
+  if (!fs.existsSync(targetRoot)) {
+    error(`目标目录不存在: ${targetRoot}`);
+    process.exit(1);
+  }
+
+  const allSkills = listSkills();
+  const skillsToInstall = args.skills
+    ? allSkills.filter(s => args.skills.includes(s.name))
+    : allSkills;
+
+  if (args.skills) {
+    const missing = args.skills.filter(s => !allSkills.find(a => a.name === s));
+    if (missing.length > 0) warn(`以下 skill 未找到: ${missing.join(', ')}`);
+  }
+
+  if (skillsToInstall.length === 0) {
+    error('没有可安装的 skill');
+    process.exit(1);
+  }
+
+  bold('\n🚀 AI Pipeline Skill 安装\n');
+
+  info(`源目录: ${SKILLS_SOURCE_DIR}`);
+  info(`目标项目: ${targetRoot}`);
+  info(`安装目标: ${args.targets.map(t => TARGET_LABELS[t] || t).join(', ')}`);
+  info(`待安装 Skill (${skillsToInstall.length}): ${skillsToInstall.map(s => s.name).join(', ')}`);
+
+  if (args.dryRun) warn('\n🔍 DRY-RUN 模式\n');
+  if (args.force) info('强制模式: 已存在文件将被覆盖\n');
+
+  let totalInstalled = 0;
+  let totalSkipped = 0;
+
+  for (const targetName of args.targets) {
+    if (!(targetName in TARGET_DIRS)) {
+      warn(`未知目标: ${targetName}`);
+      continue;
+    }
+
+    const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
+    const relTarget = TARGET_DIRS[targetName];
+
+    bold(`\n▶ 安装到: ${TARGET_LABELS[targetName]}`);
+    divider();
+
+    for (const skill of skillsToInstall) {
+      const srcDir = path.join(SKILLS_SOURCE_DIR, skill.name);
+      const destDir = path.join(targetPath, skill.name);
+
+      if (args.dryRun) {
+        info(`  [模拟] ${skill.name}/ (${skill.fileCount} 个文件)`);
+        totalInstalled++;
+        continue;
+      }
+
+      try {
+        copyRecursive(srcDir, destDir, {
+          force: args.force,
+          verbose: args.verbose,
+          baseDest: targetPath,
+        });
+        success(`${skill.name}/ (${skill.fileCount} 个文件)`);
+        totalInstalled++;
+      } catch (err) {
+        error(`安装失败 ${skill.name}: ${err.message}`);
+        totalSkipped++;
+      }
+    }
+  }
+
+  divider('═');
+  bold('📊 安装摘要');
+  info(`  总计: ${totalInstalled} 个 skill × ${args.targets.length} 个目标`);
+  if (totalSkipped > 0) warn(`  失败: ${totalSkipped}`);
+
+  if (args.dryRun) {
+    warn('\n⚠️  模拟结果，未实际修改。去掉 --dry-run 执行真实安装。');
+  } else {
+    success('\n安装完成！✨');
+  }
+}
+
+/**
+ * cmd: uninstall — 卸载 skills
+ */
+function cmdUninstall(args) {
+  const targetRoot = path.resolve(args.targetDir || '.');
+
+  if (!fs.existsSync(targetRoot)) {
+    error(`目标目录不存在: ${targetRoot}`);
+    process.exit(1);
+  }
+
+  let skillsToRemove = args.skills;
+  if (!skillsToRemove) {
+    skillsToRemove = [];
+    for (const targetName of args.targets) {
+      if (!(targetName in TARGET_DIRS)) continue;
+      const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
+      if (!fs.existsSync(targetPath)) continue;
+      const installed = fs.readdirSync(targetPath, { withFileTypes: true })
+        .filter(d => d.isDirectory())
+        .map(d => d.name);
+      for (const name of installed) {
+        if (!skillsToRemove.includes(name)) skillsToRemove.push(name);
+      }
+    }
+  }
+
+  if (skillsToRemove.length === 0) {
+    warn('未找到已安装的 skill，无需卸载');
+    return;
+  }
+
+  bold('\n🗑️  AI Pipeline Skill 卸载\n');
+
+  info(`目标项目: ${targetRoot}`);
+  info(`卸载目标: ${args.targets.map(t => TARGET_LABELS[t] || t).join(', ')}`);
+  info(`待卸载 Skill (${skillsToRemove.length}): ${skillsToRemove.join(', ')}`);
+
+  if (args.dryRun) warn('\n🔍 DRY-RUN 模式\n');
+  if (!args.force && !args.dryRun) warn('\n⚠️  此操作将删除文件！使用 -f 静默确认。\n');
+
+  let totalRemoved = 0;
+  let totalNotFound = 0;
+
+  for (const targetName of args.targets) {
+    if (!(targetName in TARGET_DIRS)) continue;
+
+    const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
+    const relTarget = TARGET_DIRS[targetName];
+
+    bold(`\n▶ 从 ${TARGET_LABELS[targetName]} 卸载`);
+    divider();
+
+    for (const skillName of skillsToRemove) {
+      const destDir = path.join(targetPath, skillName);
+
+      if (!fs.existsSync(destDir)) {
+        info(`  [不存在] ${relTarget}/${skillName}/`);
+        totalNotFound++;
+        continue;
+      }
+
+      if (args.dryRun) {
+        info(`  [模拟] 删除 ${relTarget}/${skillName}/`);
+        totalRemoved++;
+        continue;
+      }
+
+      try {
+        removeRecursive(destDir);
+        success(`已删除: ${relTarget}/${skillName}/`);
+        totalRemoved++;
+      } catch (err) {
+        error(`删除失败 ${skillName}: ${err.message}`);
+      }
+    }
+
+    // 清理空目录
+    if (!args.dryRun && fs.existsSync(targetPath)) {
+      try {
+        if (fs.readdirSync(targetPath).length === 0) {
+          fs.rmdirSync(targetPath);
+          info(`  🧹 清理空目录`, 'dim');
+        }
+      } catch (_) {}
+    }
+  }
+
+  divider('═');
+  bold('📊 卸载摘要');
+  info(`  已删除: ${totalRemoved} 个 skill`);
+  if (totalNotFound > 0) info(`  不存在: ${totalNotFound} 个`);
+
+  if (args.dryRun) {
+    warn('\n⨡拟结果，未实际删除。');
+  } else {
+    success('\n卸载完成！✨');
+  }
+}
+
+/**
+ * cmd: list — 列出可用 skills
+ */
+function cmdList() {
+  bold('\n📋 可用的 AI Pipeline Skills\n');
+
+  const skills = listSkills();
+  if (skills.length === 0) {
+    warn('未找到任何 skill');
+    return;
+  }
+
+  for (const skill of skills) {
+    const name = skill.meta.name || skill.name;
+    const version = skill.meta.version || '-';
+    const desc = (skill.meta.description || '').slice(0, 60) +
+      ((skill.meta.description || '').length > 60 ? '...' : '');
+
+    bold(`  ${COLORS.cyan}${skill.name}${COLORS.reset}`);
+    log(`    名称: ${name}`, 'dim');
+    log(`    版本: ${version}`, 'dim');
+    log(`    描述: ${desc}`, 'dim');
+    log(`    文件数: ${skill.fileCount}`, 'dim');
+    log('');
+  }
+
+  info(`共 ${skills.length} 个 skill`);
+}
+
+/**
+ * cmd: init — 初始化项目
+ */
+function cmdInit(args) {
+  const targetRoot = path.resolve(args.targetDir || '.');
+
+  if (!fs.existsSync(targetRoot)) {
+    error(`目标目录不存在: ${targetRoot}`);
+    process.exit(1);
+  }
+
+  bold('\n🏗️  初始化 AI Pipeline Skill 环境\n');
+  info(`目标项目: ${targetRoot}`);
+
+  // 1. 执行安装
+  args.force = true; // init 默认强制覆盖
+  cmdInstall(args);
+
+  // 2. 创建 .aisdd 配置文件
+  const configPath = path.join(targetRoot, '.aisdd');
+  const allSkills = listSkills();
+  const installedSkills = args.skills
+    ? allSkills.filter(s => args.skills.includes(s.name))
+    : allSkills;
+
+  const config = {
+    version: '1.0.0',
+    initializedAt: new Date().toISOString(),
+    source: SKILLS_SOURCE_DIR,
+    targets: args.targets,
+    skills: installedSkills.map(s => ({
+      name: s.name,
+      version: s.meta.version || 'unknown',
+      installedAt: new Date().toISOString(),
+    })),
+  };
+
+  if (!args.dryRun) {
+    fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
+    success(`配置文件已创建: ${configPath}`);
+  } else {
+    info(`[模拟] 将创建配置文件: ${configPath}`);
+    info(`内容预览:\n${JSON.stringify(config, null, 2)}`);
+  }
+
+  success('\n初始化完成！✨');
+  info('提示: 使用 ai-skill status 查看安装状态，ai-skill update 更新 skills');
+}
+
+/**
+ * cmd: status — 查看安装状态
+ */
+function cmdStatus(args) {
+  const targetRoot = path.resolve(args.targetDir || '.');
+
+  if (!fs.existsSync(targetRoot)) {
+    error(`目标目录不存在: ${targetRoot}`);
+    process.exit(1);
+  }
+
+  bold('\n📊 AI Pipeline Skill 安装状态\n');
+  info(`目标项目: ${targetRoot}`);
+
+  // 检查 .aisdd 配置文件
+  const configPath = path.join(targetRoot, '.aisdd');
+  if (fs.existsSync(configPath)) {
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      success(`找到配置文件: .aisdd (初始化于 ${config.initializedAt})`);
+    } catch (_) {
+      warn('配置文件 .aisdd 存在但格式异常');
+    }
+  } else {
+    info('未找到 .aisdd 配置文件（可通过 ai-skill init 初始化）');
+  }
+
+  const allSkills = listSkills();
+
+  divider();
+
+  for (const targetName of args.targets) {
+    if (!(targetName in TARGET_DIRS)) continue;
+
+    const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
+    const relTarget = TARGET_DIRS[targetName];
+
+    bold(`\n${TARGET_LABELS[targetName]} (${relTarget})`);
+
+    if (!fs.existsSync(targetPath)) {
+      warn(`  目录不存在 — 未安装`);
+      continue;
+    }
+
+    const installedDirs = fs.readdirSync(targetPath, { withFileTypes: true })
+      .filter(d => d.isDirectory())
+      .map(d => d.name);
+
+    if (installedDirs.length === 0) {
+      warn(`  目录为空 — 未安装`);
+      continue;
+    }
+
+    let installedCount = 0;
+    let missingCount = 0;
+
+    for (const skill of allSkills) {
+      const isInstalled = installedDirs.includes(skill.name);
+      if (isInstalled) {
+        log(`  ${COLORS.green}✔${COLORS.reset} ${skill.name}`, 'dim');
+        installedCount++;
+      } else {
+        log(`  ${COLORS.red}✘${COLORS.reset} ${skill.name} (未安装)`, 'dim');
+        missingCount++;
+      }
+    }
+
+    // 检查是否有额外的（不在源中的）目录
+    const extraDirs = installedDirs.filter(d => !allSkills.find(s => s.name === d));
+    if (extraDirs.length > 0) {
+      for (const extra of extraDirs) {
+        log(`  ${COLORS.yellow}?${COLORS.reset} ${extra} (额外)`, 'dim');
+      }
+    }
+
+    info(`  小计: ${installedCount} 已安装, ${missingCount} 未安装` +
+      (extraDirs.length > 0 ? `, ${extraDirs.length} 额外` : ''));
+  }
+
+  divider('═');
+  info('提示: ai-skill install   安装缺失的 skills');
+  info('      ai-skill update    更新到最新版本');
+  info('      ai-skill init      重新初始化');
+}
+
+/**
+ * cmd: update — 更新已安装的 skills
+ */
+function cmdUpdate(args) {
+  bold('\n🔄 更新 AI Pipeline Skills\n');
+  args.force = true; // update 就是 force install
+  cmdInstall(args);
+}
+
+// ============================================================
+// 主入口
+// ============================================================
+
+function main() {
+  const args = parseArgs(process.argv);
+
+  // help 优先处理
+  if (args.help) {
+    showHelp(args.command);
+    return;
+  }
+
+  switch (args.command) {
+    case 'install':
+    case 'add':
+      cmdInstall(args);
+      break;
+    case 'uninstall':
+    case 'remove':
+    case 'rm':
+      cmdUninstall(args);
+      break;
+    case 'list':
+    case 'ls':
+      cmdList();
+      break;
+    case 'init':
+    case 'setup':
+      cmdInit(args);
+      break;
+    case 'status':
+    case 'check':
+      cmdStatus(args);
+      break;
+    case 'update':
+    case 'upgrade':
+      cmdUpdate(args);
+      break;
+    default:
+      error(`未知命令: ${args.command}`);
+      info('运行 ai-skill -h 查看帮助');
+      process.exit(1);
+  }
+}
+
+main();
