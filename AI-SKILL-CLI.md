@@ -117,8 +117,10 @@ your-project/
 ├── .claude/skills/                 # Claude Code Skills ← 新增
 │   ├── delivery-and-archive/
 │   ├── e2e-generator/
+│   ├── git-diff-review/        # ← 分支 diff 代码评审
 │   ├── init/
 │   ├── kb-manager/
+│   ├── pr-review/              # ← GitHub PR 评审建议
 │   ├── prd-generate/
 │   ├── prd-review/
 │   ├── task-executor/
@@ -352,6 +354,8 @@ ai-skill update --dry-run
 | `task-planner` | 2.0.0 | 任务拆分与执行计划（V3.0 核心） |
 | `task-executor` | 2.0.0 | 并行调度子 Agent 执行任务 |
 | `e2e-generator` | 1.0.0 | 端到端测试用例生成 |
+| `git-diff-review` | 1.0.0 | 分支 diff 代码评审，默认当前分支 vs master |
+| `pr-review` | 1.0.0 | GitHub PR 评审建议，通过 gh CLI 拉取并提交建议 |
 | `delivery-and-archive` | 1.0.0 | 规范提交、创建 PR、知识库归档 |
 
 ---
@@ -406,6 +410,28 @@ ai-skill init --dry-run -v    # 先看会做什么
 ai-skill init                  # 真实执行
 ```
 
+### 场景 8：当前分支对比 master 的代码评审
+
+```bash
+# 安装完成后，在 AI 助手中直接说：
+# "帮我 review 当前分支"
+# → 触发 git-diff-review Skill，自动以当前分支 vs master 执行 diff 评审
+
+# 或指定分支：
+# "review --source feature/my-branch --target develop"
+```
+
+### 场景 9：GitHub PR 评审
+
+```bash
+# 前提：gh CLI 已登录
+gh auth status
+
+# 在 AI 助手中说：
+# "帮我 review PR #42"
+# → 触发 pr-review Skill，自动拉取 PR、分析、生成建议并提交 Review Comments
+```
+
 ---
 
 ## 八、文件结构说明
@@ -414,13 +440,15 @@ ai-skill init                  # 真实执行
 
 ```
 ai_pipline_skill/              # 工具根目录
-├── install.js                 # 核心逻辑（Node.js）
+├── install.js                 # 核心逻辑（Node.js，动态扫描 skills/ 目录）
 ├── ai-skill                   # Shell 入口脚本（全局命令）
-├── skills/                    # Skill 源码目录
+├── skills/                    # Skill 源码目录（共 12 个）
 │   ├── delivery-and-archive/SKILL.md
 │   ├── e2e-generator/SKILL.md
+│   ├── git-diff-review/SKILL.md   # 分支 diff 代码评审
 │   ├── init/SKILL.md + rules/
 │   ├── kb-manager/SKILL.md
+│   ├── pr-review/SKILL.md         # GitHub PR 评审建议
 │   ├── prd-generate/SKILL.md
 │   ├── prd-review/SKILL.md
 │   ├── task-executor/SKILL.md

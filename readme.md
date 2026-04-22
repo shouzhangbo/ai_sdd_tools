@@ -30,7 +30,9 @@ your-project/
 │   ├── task-planner/
 │   ├── task-executor/
 │   ├── e2e-generator/
-│   └── delivery-and-archive/
+│   ├── delivery-and-archive/
+│   ├── git-diff-review/   # ← 分支 diff 代码评审
+│   └── pr-review/         # ← GitHub PR 评审建议
 ├── .cursor/skills/        # Cursor IDE 自动识别（同上结构）
 ├── .catpaw/skills/        # CatPaw IDE 自动识别（同上结构）
 └── .aisdd                 # 初始化生成的配置文件
@@ -221,6 +223,8 @@ last_updated: 2026-04-18
 
 **输出**：PRD 草稿路径。
 
+> 💡 **提示**：此阶段是创建 **需求 ID**（如 `FEAT-20260422-001`）和**新 Git 分支**（如 `feature/FEAT-20260422-001-xxx`）的最佳时机，便于后续全流程追溯。需求 ID 和分支名应写入 PRD 头部元数据。
+
 ---
 
 ### Skill 3：需求评审 (`prd-review`)
@@ -362,7 +366,47 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 9：交付与知识库归档 (`delivery-and-archive`)
+### Skill 9：Git Diff 代码评审 (`git-diff-review`)
+
+**目的**：对任意两个 Git 分支执行结构化 diff 分析，结合 codebase 语义理解能力深度解读变更内容，从架构一致性、代码质量、潜在风险、业务逻辑等多个维度给出修改建议。
+
+**触发条件**：
+- 用户需要对比两个分支的差异
+- 用户提到 "diff"、"分支对比"、"代码评审"、"review"
+
+**默认行为**：以当前所在分支为 source，`master` 为 target，无需任何参数直接执行。  
+**自定义分支**：`--source <分支> --target <分支>`
+
+**评审维度**：架构一致性、代码质量、潜在风险（安全/稳定性）、业务逻辑正确性、测试覆盖、数据库变更安全、API 兼容性、配置部署影响。
+
+**依赖**：无（本地 `git` 命令 + codebase 语义搜索能力）。
+
+**输出**：综合评分（0-10）+ 按 P0/P1/P2 优先级排列的修改建议清单。
+
+---
+
+### Skill 10：GitHub PR 评审建议 (`pr-review`)
+
+**目的**：通过 GitHub CLI (`gh`) 拉取 PR 的 diff、元信息和已有评论，结合 codebase 语义理解能力，自动生成结构化评审建议并支持以 Review Comment 形式提交到 GitHub PR。
+
+**触发条件**：
+- 用户需要对 GitHub PR 进行代码评审
+- 用户提到 "PR 评审"、"review PR"、"帮我 review 这个 PR"
+
+**流程**：
+1. `gh pr view` + `gh pr diff` + `gh api` 拉取 PR 完整信息
+2. 解析 diff，按优先级分类文件
+3. 利用 codebase 语义搜索加载变更上下文
+4. 生成按 P0/P1/P2 排列的评审建议
+5. 用户确认后，通过 `gh api` 批量提交 Review Comments 到 GitHub
+
+**依赖**：`gh` CLI（需已登录：`gh auth login`）+ codebase 语义搜索能力。
+
+**输出**：本地 Markdown 评审报告 + 可选提交到 GitHub 的 Review Comments。
+
+---
+
+### Skill 11：交付与知识库归档 (`delivery-and-archive`)
 
 **目的**：规范提交、创建 PR，并将本次所有有效产出回写知识库。
 
@@ -421,9 +465,11 @@ last_updated: 2026-04-18
 | ⑦ | `task-planner` | 🔵 执行 | 任务清单 DAG (`task_manifest.json`) | 无循环依赖 |
 | ⑧ | `task-executor` | 🔵 执行 | 源代码 + 单元测试（已暂存） | 所有任务通过 |
 | ⑨ | `e2e-generator` | 🟢 测试 | E2E 测试脚本 | 测试生成成功 |
-| ⑩ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
+| ⑩ | `git-diff-review` | 🟣 评审 | 分支 diff 评审报告 + 修改建议 | 按需执行 |
+| ⑪ | `pr-review` | 🟣 评审 | PR Review Comments（GitHub） | 按需执行 |
+| ⑫ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
 
-> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分） |🔵并行执行
+> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分） |🔵并行执行 |🟣代码评审（独立触发）
 
 ---
 
@@ -697,12 +743,14 @@ ai-skill init
 
 | 场景 | 推荐流程 | 说明 |
 |------|---------|------|
-| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩ | 全流程，适合重要功能 |
-| **小改动 / Bug修复** | ③→④→⑦→⑧→⑩ | 跳过知识库和技术设计 |
+| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩→⑪→⑫ | 全流程，适合重要功能 |
+| **小改动 / Bug修复** | ③→④→⑦→⑧→⑩→⑪→⑫ | 跳过知识库和技术设计 |
 | **只要 PRD** | ②→③→④ | 只做到需求评审，用于需求对齐 |
-| **已有 PRD 直接开发** | ⑤→⑥→⑦→⑧→⑨→⑩ | PRD 已确定，从设计开始 |
+| **已有 PRD 直接开发** | ⑤→⑥→⑦→⑧→⑨→⑩→⑪→⑫ | PRD 已确定，从设计开始 |
 | **探索性 / 原型** | ③→⑦→⑧ | 轻量模式，不做正式评审 |
-| **纯重构** | ②→⑦→⑧→⑩ | 基于知识库理解代码后直接动手 |
+| **纯重构** | ②→⑦→⑧→⑩→⑫ | 基于知识库理解代码后直接动手 |
+| **合并前代码评审** | ⑩（`git-diff-review`） | 合并前对分支变更做深度评审 |
+| **GitHub PR 评审** | ⑪（`pr-review`） | 评审并直接提交 Review Comments 到 PR |
 
 ### 5.2 配置跳过 Skill
 

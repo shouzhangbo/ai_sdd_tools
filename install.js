@@ -4,12 +4,12 @@
  * AI Pipeline Skill 管理工具
  *
  * Git 风格子命令 CLI：
- *   ai-skill install [路径] [选项]   安装 skills 到目标项目
- *   ai-skill uninstall [路径] [选项] 卸载已安装的 skills
- *   ai-skill list                     列出所有可用的 skill
- *   ai-skill init [路径]             初始化项目（安装全部 + 创建配置）
- *   ai-skill status [路径]           查看项目安装状态
- *   ai-skill update [路径] [选项]    更新已安装的 skills
+ *   ai-sdd install [路径] [选项]   安装 skills 到目标项目
+ *   ai-sdd uninstall [路径] [选项] 卸载已安装的 skills
+ *   ai-sdd list                     列出所有可用的 skill
+ *   ai-sdd init [路径]             初始化项目（安装全部 + 创建配置）
+ *   ai-sdd status [路径]           查看项目安装状态
+ *   ai-sdd update [路径] [选项]    更新已安装的 skills
  *
  * 全局选项:
  *   --targets <列表>  指定目标 (claude,cursor,catpaw)，默认全部
@@ -17,11 +17,14 @@
  *   -f, --force       强制覆盖 / 静默确认
  *   -v, --verbose     详细输出
  *   --dry-run         模拟运行
+ *   -V, --version     显示版本号
  *   -h, --help        帮助信息
  */
 
 const fs = require('fs');
 const path = require('path');
+
+const CLI_VERSION = '1.0.0';
 
 // ============================================================
 // 配置
@@ -172,6 +175,7 @@ function parseArgs(argv) {
     force: false,
     verbose: false,
     help: false,
+    version: false,
   };
 
   let i = 2; // 跳过 node 和脚本路径
@@ -221,6 +225,10 @@ function parseArgs(argv) {
       case '--verbose':
         args.verbose = true;
         break;
+      case '-V':
+      case '--version':
+        args.version = true;
+        break;
       case '-h':
       case '--help':
         args.help = true;
@@ -244,7 +252,7 @@ function parseArgs(argv) {
   }
 
   // 如果没有指定子命令，默认为 install
-  if (!args.command && !args.help) {
+  if (!args.command && !args.help && !args.version) {
     args.command = 'install';
   }
 
@@ -257,10 +265,10 @@ function parseArgs(argv) {
 function showHelp(command = null) {
   if (command === 'init' || command === 'setup') {
     console.log(`
-${COLORS.bold}ai-skill init${COLORS.reset} — 初始化项目
+${COLORS.bold}ai-sdd init${COLORS.reset} — 初始化项目
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill init [项目路径] [选项]
+  ai-sdd init [项目路径] [选项]
 
 ${COLORS.cyan}说明:${COLORS.reset}
   在目标项目中初始化 AI Pipeline Skill 环境：
@@ -268,26 +276,32 @@ ${COLORS.cyan}说明:${COLORS.reset}
   2. 创建 .aisdd 配置文件（记录版本和安装信息）
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定安装目标 (claude,cursor,catpaw)
-  --skills <列表>     只安装指定的 skill
-  --dry-run           模拟运行
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --skills <列表>     只安装指定的 skill，逗号分隔
+  --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
-  -v, --verbose       详细输出
+  -v, --verbose       显示详细安装过程
+  -V, --version       显示版本号
+  -h, --help          显示帮助信息
 
 ${COLORS.cyan}示例:${COLORS.reset}
-  ai-skill init                    # 初始化当前项目
-  ai-skill init /path/to/project   # 初始化指定项目
-  ai-skill init --targets claude   # 只初始化 Claude Code
+  ai-sdd init                           # 初始化当前目录项目
+  ai-sdd init /path/to/project          # 初始化指定路径项目
+  ai-sdd init --targets claude          # 只初始化 Claude Code
+  ai-sdd init --targets claude,cursor   # 初始化多个目标
+  ai-sdd init --skills task-planner,kb-manager  # 只安装指定 skill
+  ai-sdd init --dry-run                 # 预览将要安装的内容
+  ai-sdd init -v                        # 显示详细安装过程
 `);
     return;
   }
 
   if (command === 'install' || command === 'add') {
     console.log(`
-${COLORS.bold}ai-skill install${COLORS.reset} — 安装 Skills
+${COLORS.bold}ai-sdd install${COLORS.reset} — 安装 Skills
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill install [项目路径] [选项]
+  ai-sdd install [项目路径] [选项]
 
 ${COLORS.cyan}说明:${COLORS.reset}
   将 AI Pipeline Skills 安装到目标项目的开发 agent 目录下。
@@ -295,25 +309,27 @@ ${COLORS.cyan}说明:${COLORS.reset}
 ${COLORS.cyan}选项:${COLORS.reset}
   --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
   --skills <列表>     只安装指定的 skill，逗号分隔
-  --dry-run           模拟运行
+  --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
-  -v, --verbose       详细输出
+  -v, --verbose       显示详细安装过程
+  -h, --help          显示帮助信息
 
 ${COLORS.cyan}示例:${COLORS.reset}
-  ai-skill install                  # 安装到当前目录
-  ai-skill install /my/project      # 安装到指定项目
-  ai-skill install --targets claude # 只安装 Claude Code
-  ai-skill install --skills task-planner,kb-manager
+  ai-sdd install                        # 安装到当前目录
+  ai-sdd install /my/project            # 安装到指定项目
+  ai-sdd install --targets claude       # 只安装 Claude Code
+  ai-sdd install --skills task-planner,kb-manager
+  ai-sdd install --dry-run -v           # 预览+详细输出
 `);
     return;
   }
 
   if (command === 'uninstall' || command === 'remove' || command === 'rm') {
     console.log(`
-${COLORS.bold}ai-skill uninstall${COLORS.reset} — 卸载 Skills
+${COLORS.bold}ai-sdd uninstall${COLORS.reset} — 卸载 Skills
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill uninstall [项目路径] [选项]
+  ai-sdd uninstall [项目路径] [选项]
 
 ${COLORS.cyan}说明:${COLORS.reset}
   从目标项目中卸载已安装的 AI Pipeline Skills。
@@ -321,24 +337,26 @@ ${COLORS.cyan}说明:${COLORS.reset}
 ${COLORS.cyan}选项:${COLORS.reset}
   --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw)
   --skills <列表>     只卸载指定的 skill
-  --dry-run           模拟运行
-  -f, --force         静默确认删除
-  -v, --verbose       详细输出
+  --dry-run           模拟运行，不实际删除文件
+  -f, --force         静默确认删除，跳过提示
+  -v, --verbose       显示详细卸载过程
+  -h, --help          显示帮助信息
 
 ${COLORS.cyan}示例:${COLORS.reset}
-  ai-skill uninstall                  # 卸载当前目录的所有 skills
-  ai-skill uninstall /my/project      # 卸载指定项目的 skills
-  ai-skill uninstall --skills task-planner  # 只卸载指定的 skill
+  ai-sdd uninstall                      # 卸载当前目录的所有 skills
+  ai-sdd uninstall /my/project          # 卸载指定项目的 skills
+  ai-sdd uninstall --skills task-planner  # 只卸载指定的 skill
+  ai-sdd uninstall -f                   # 静默强制删除
 `);
     return;
   }
 
   if (command === 'list' || command === 'ls') {
     console.log(`
-${COLORS.bold}ai-skill list${COLORS.reset} — 列出可用 Skills
+${COLORS.bold}ai-sdd list${COLORS.reset} — 列出可用 Skills
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill list
+  ai-sdd list
 
 ${COLORS.cyan}说明:${COLORS.reset}
   列出所有可用的 AI Pipeline Skill，包含名称、版本、描述等信息。
@@ -348,23 +366,27 @@ ${COLORS.cyan}说明:${COLORS.reset}
 
   if (command === 'status' || command === 'check') {
     console.log(`
-${COLORS.bold}ai-skill status${COLORS.reset} — 查看安装状态
+${COLORS.bold}ai-sdd status${COLORS.reset} — 查看安装状态
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill status [项目路径]
+  ai-sdd status [项目路径]
 
 ${COLORS.cyan}说明:${COLORS.reset}
   查看目标项目中各 agent 目录的 skills 安装状态。
+
+${COLORS.cyan}示例:${COLORS.reset}
+  ai-sdd status                  # 查看当前目录
+  ai-sdd status /my/project      # 查看指定项目
 `);
     return;
   }
 
   if (command === 'update' || command === 'upgrade') {
     console.log(`
-${COLORS.bold}ai-skill update${COLORS.reset} — 更新已安装的 Skills
+${COLORS.bold}ai-sdd update${COLORS.reset} — 更新已安装的 Skills
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill update [项目路径] [选项]
+  ai-sdd update [项目路径] [选项]
 
 ${COLORS.cyan}说明:${COLORS.reset}
   用最新的 skills 覆盖更新已安装的版本（等同于 install --force）。
@@ -373,41 +395,44 @@ ${COLORS.cyan}选项:${COLORS.reset}
   --targets <列表>    指定更新的目标
   --skills <列表>     只更新指定的 skill
   --dry-run           模拟运行
-  -v, --verbose       详细输出
+  -v, --verbose       显示详细更新过程
+  -h, --help          显示帮助信息
 
 ${COLORS.cyan}示例:${COLORS.reset}
-  ai-skill update                   # 更新当前目录
-  ai-skill update /my/project       # 更新指定项目
+  ai-sdd update                   # 更新当前目录
+  ai-sdd update /my/project       # 更新指定项目
+  ai-sdd update --skills task-planner  # 只更新指定 skill
 `);
     return;
   }
 
   // 主帮助
   console.log(`
-${COLORS.bold}${COLORS.magenta}🚀 AI Pipeline Skill 管理工具${COLORS.reset}
+${COLORS.bold}${COLORS.magenta}🚀 AI SDD Pipeline Skill 管理工具 v${CLI_VERSION}${COLORS.reset}
 
 ${COLORS.cyan}用法:${COLORS.reset}
-  ai-skill <命令> [参数] [选项]
+  ai-sdd <命令> [参数] [选项]
 
 ${COLORS.bold}命令:${COLORS.reset}
-  ${COLORS.green}install${COLORS.reset}   安装 skills 到项目（默认命令，可省略）
-  ${COLORS.green}uninstall${COLORS.reset}卸载已安装的 skills
+  ${COLORS.green}init${COLORS.reset}       ⭐ 初始化项目（安装全部 skills + 创建配置文件）
+  ${COLORS.green}install${COLORS.reset}    安装 skills 到项目（默认命令，可省略）
+  ${COLORS.green}uninstall${COLORS.reset}  卸载已安装的 skills
   ${COLORS.green}list${COLORS.reset}       列出所有可用的 skill
-  ${COLORS.green}init${COLORS.reset}       初始化项目（安装 + 创建配置文件）
-  ${COLORS.green}status${COLORS.reset}    查看项目的 skills 安装状态
-  ${COLORS.green}update${COLORS.reset}    更新已安装的 skills 到最新版
+  ${COLORS.green}status${COLORS.reset}     查看项目的 skills 安装状态
+  ${COLORS.green}update${COLORS.reset}     更新已安装的 skills 到最新版
 
 ${COLORS.bold}别名:${COLORS.reset}
   install → add | uninstall → remove, rm | list → ls
   init → setup | status → check | update → upgrade
 
 ${COLORS.cyan}全局选项:${COLORS.reset}
-  --targets <列表>    指定目标 (claude,cursor,catpaw)
-  --skills <列表>     指定 skill 名称
-  --dry-run           模拟运行
-  -f, --force         强制覆盖
-  -v, --verbose       详细输出
-  -h, --help          帮助信息
+  --targets <列表>    指定目标 (claude,cursor,catpaw)，默认全部
+  --skills <列表>     指定 skill 名称，逗号分隔
+  --dry-run           模拟运行，不实际修改文件
+  -f, --force         强制覆盖已有文件
+  -v, --verbose       显示详细输出
+  -V, --version       显示版本号
+  -h, --help          显示帮助信息
 
 ${COLORS.cyan}安装目标:${COLORS.reset}
   claude  → 项目/.claude/skills/   (Claude Code)
@@ -417,14 +442,15 @@ ${COLORS.cyan}安装目标:${COLORS.reset}
 ${COLORS.cyan}快速上手:${COLORS.reset}
   ${COLORS.dim}# 在你的项目目录下执行：${COLORS.reset}
   cd your-project
-  ai-skill init              ${COLORS.dim}# 一键初始化（推荐）${COLORS.reset}
-  ai-skill status           ${COLORS.dim}# 查看安装状态${COLORS.reset}
-  ai-skill list             ${COLORS.dim}# 查看可用 skill${COLORS.reset}
-  ai-skill update           ${COLORS.dim}# 更新到最新版${COLORS.reset}
-  ai-skill uninstall       ${COLORS.dim}# 卸载${COLORS.reset}
+  ai-sdd init              ${COLORS.dim}# 一键初始化（推荐）${COLORS.reset}
+  ai-sdd status            ${COLORS.dim}# 查看安装状态${COLORS.reset}
+  ai-sdd list              ${COLORS.dim}# 查看可用 skill${COLORS.reset}
+  ai-sdd update            ${COLORS.dim}# 更新到最新版${COLORS.reset}
+  ai-sdd uninstall         ${COLORS.dim}# 卸载全部 skills${COLORS.reset}
 
 ${COLORS.cyan}更多帮助:${COLORS.reset}
-  ai-skill <命令> -h        ${COLORS.dim}# 查看某命令的详细帮助${COLORS.reset}
+  ai-sdd <命令> -h         ${COLORS.dim}# 查看某命令的详细帮助${COLORS.reset}
+  ai-sdd -V                ${COLORS.dim}# 查看版本号${COLORS.reset}
 `);
 }
 
@@ -667,8 +693,9 @@ function cmdInit(args) {
   args.force = true; // init 默认强制覆盖
   cmdInstall(args);
 
-  // 2. 创建 .aisdd 配置文件
-  const configPath = path.join(targetRoot, '.aisdd');
+  // 2. 创建 .aisdd/ 目录及配置文件
+  const aisddDir = path.join(targetRoot, '.aisdd');
+  const configPath = path.join(aisddDir, 'config.json');
   const allSkills = listSkills();
   const installedSkills = args.skills
     ? allSkills.filter(s => args.skills.includes(s.name))
@@ -687,15 +714,22 @@ function cmdInit(args) {
   };
 
   if (!args.dryRun) {
+    if (!fs.existsSync(aisddDir)) {
+      fs.mkdirSync(aisddDir, { recursive: true });
+      success(`目录已创建: .aisdd/`);
+    } else {
+      info('目录已存在: .aisdd/');
+    }
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
-    success(`配置文件已创建: ${configPath}`);
+    success(`配置文件已写入: .aisdd/config.json`);
   } else {
-    info(`[模拟] 将创建配置文件: ${configPath}`);
+    info(`[模拟] 将创建目录: ${aisddDir}`);
+    info(`[模拟] 将写入配置: ${configPath}`);
     info(`内容预览:\n${JSON.stringify(config, null, 2)}`);
   }
 
   success('\n初始化完成！✨');
-  info('提示: 使用 ai-skill status 查看安装状态，ai-skill update 更新 skills');
+  info('提示: 使用 ai-sdd status 查看安装状态，ai-sdd update 更新 skills');
 }
 
 /**
@@ -712,17 +746,20 @@ function cmdStatus(args) {
   bold('\n📊 AI Pipeline Skill 安装状态\n');
   info(`目标项目: ${targetRoot}`);
 
-  // 检查 .aisdd 配置文件
-  const configPath = path.join(targetRoot, '.aisdd');
+  // 检查 .aisdd/ 目录及配置文件
+  const aisddDir = path.join(targetRoot, '.aisdd');
+  const configPath = path.join(aisddDir, 'config.json');
   if (fs.existsSync(configPath)) {
     try {
       const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      success(`找到配置文件: .aisdd (初始化于 ${config.initializedAt})`);
+      success(`找到配置文件: .aisdd/config.json (初始化于 ${config.initializedAt})`);
     } catch (_) {
-      warn('配置文件 .aisdd 存在但格式异常');
+      warn('.aisdd/config.json 存在但格式异常');
     }
+  } else if (fs.existsSync(aisddDir)) {
+    warn('.aisdd/ 目录已存在，但缺少 config.json（可通过 ai-sdd init 重新初始化）');
   } else {
-    info('未找到 .aisdd 配置文件（可通过 ai-skill init 初始化）');
+    info('未找到 .aisdd/ 目录（可通过 ai-sdd init 初始化）');
   }
 
   const allSkills = listSkills();
@@ -778,9 +815,9 @@ function cmdStatus(args) {
   }
 
   divider('═');
-  info('提示: ai-skill install   安装缺失的 skills');
-  info('      ai-skill update    更新到最新版本');
-  info('      ai-skill init      重新初始化');
+  info('提示: ai-sdd install   安装缺失的 skills');
+  info('      ai-sdd update    更新到最新版本');
+  info('      ai-sdd init      重新初始化');
 }
 
 /**
@@ -798,6 +835,12 @@ function cmdUpdate(args) {
 
 function main() {
   const args = parseArgs(process.argv);
+
+  // version 优先处理
+  if (args.version) {
+    console.log(`ai-sdd v${CLI_VERSION}`);
+    return;
+  }
 
   // help 优先处理
   if (args.help) {
@@ -833,7 +876,7 @@ function main() {
       break;
     default:
       error(`未知命令: ${args.command}`);
-      info('运行 ai-skill -h 查看帮助');
+      info('运行 ai-sdd -h 查看帮助');
       process.exit(1);
   }
 }
