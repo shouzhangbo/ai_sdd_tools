@@ -1,4 +1,4 @@
-# 基于 SDD 与 TDD 的 AI 编程规范 Skill 集合 v1.0
+# 基于 SDD 与 TDD 的 AI 编程规范 Skill 集合 v2.0
 
 > 📖 **CLI 工具使用手册**详见 [AI-SKILL-CLI.md](./AI-SKILL-CLI.md)
 
@@ -24,13 +24,15 @@ your-project/
 │   ├── init/
 │   ├── constitution/      # ← 项目宪法（全局最高约束）
 │   ├── kb-manager/
-│   ├── prd-generate/
-│   ├── prd-review/
+│   ├── mrd-generator/     # ← 需求澄清与 MRD 生成（原 prd-generate）
+│   ├── mrd-review/        # ← MRD 评审与 PRD 生成（原 prd-review）
 │   ├── tech-design-generate/
 │   ├── tech-design-review/
 │   ├── task-planner/
 │   ├── task-executor/
-│   ├── e2e-generator/
+│   ├── e2e-generator/     # ← E2E 测试用例生成
+│   ├── e2e-executor/      # ← E2E 测试用例执行（含覆盖率）
+│   ├── retrospective/     # ← 问题复盘与根因分析
 │   ├── delivery-and-archive/
 │   ├── git-diff-review/   # ← 分支 diff 代码评审
 │   └── pr-review/         # ← GitHub PR 评审建议
@@ -85,6 +87,7 @@ ai-skill update --skills task-planner -f
 ```text
 .aisdd/
 ├── rules/                    # 规范文档（只读模板）
+│   ├── mrd-template.md
 │   ├── prd-template.md
 │   ├── tech-design-template.md
 │   ├── coding-standards.md
@@ -102,11 +105,23 @@ ai-skill update --skills task-planner -f
 │       └── tests/
 ├── workspaces/               # 临时工作区（单次 Pipeline 产物）
 │   └── session_YYYYMMDD_HHMMSS/
-│       ├── prd_draft.md
-│       ├── prd_final.lock.md
+│       ├── mrd_draft.md
+│       ├── mrd_final.lock.md
+│       ├── prd.md
 │       ├── tech_design_final.lock.md
 │       ├── task_manifest.json
-│       └── e2e_specs/
+│       ├── retrospective_draft.md
+│       └── e2e/
+│           ├── {feature}.testcase.md
+│           └── runs/
+│               ├── {branch_slug}/{timestamp}/test-report.md
+│               └── runs_index.json
+├── review/                   # 复盘归档目录
+│   ├── INDEX.md
+│   ├── RETRO-{YYYYMMDD}-{slug}.md
+│   └── tasks/
+│       ├── BUGFIX-{ID}.md
+│       └── FEATURE-{ID}.md
 └── config.yaml               # 项目级配置
 ```
 
@@ -116,7 +131,7 @@ ai-skill update --skills task-planner -f
 project_name: "订单退款系统"
 language: "Go"
 framework: "Gin"
-review_pass_threshold: 8.0      # PRD/技术评审通过分数
+review_pass_threshold: 8.0      # MRD/PRD/技术评审通过分数
 max_react_loops: 5              # React 评估最大循环次数
 sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 ```
@@ -134,12 +149,12 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 - 用户手动执行 `init` 命令。
 
 **执行步骤**：
-1. 检测当前目录是否存在 `.aisdd/` 文件夹。若存在，提示“环境已存在，跳过初始化”。
+1. 检测当前目录是否存在 `.aisdd/` 文件夹。若存在，提示"环境已存在，跳过初始化"。
 2. 创建上述目录结构。
-3. 将内置的规范文档模板写入 `rules/` 目录（包括：PRD 模板、技术设计模板、评分卡定义等）。
+3. 将内置的规范文档模板写入 `rules/` 目录（包括：MRD 模板、PRD 模板、技术设计模板、评分卡定义等）。
 4. 生成默认 `config.yaml`。
 5. **自动触发 `constitution` Skill**，生成项目宪法。
-6. 输出提示：“✅ 初始化完成，请配置 `.aisdd/config.yaml` 中的项目基本信息。”
+6. 输出提示："✅ 初始化完成，请配置 `.aisdd/config.yaml` 中的项目基本信息。"
 
 **依赖**：无。
 
@@ -169,7 +184,7 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 - **第六章**：宪法修订程序
 
 **核心约束机制**：
-> 所有下游 Skill（prd-generate、tech-design-generate、task-executor 等）在执行前必须读取 Constitution.md。
+> 所有下游 Skill（mrd-generator、tech-design-generate、task-executor 等）在执行前必须读取 Constitution.md。
 > 如发现需求或设计与宪法冲突，必须停止执行并向用户报告冲突，等待人工决策。
 
 **依赖**：init。
@@ -181,7 +196,7 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 
 ### Skill 1：知识库生成与维护 (`kb-manager`)
 
-**目的**：建立项目的“大脑”。扫描代码库和已有文档，生成带有元数据索引的双模知识库。
+**目的**：建立项目的"大脑"。扫描代码库和已有文档，生成带有元数据索引的双模知识库。
 
 **触发条件**：
 - 执行 `init` 后自动触发。
@@ -239,45 +254,74 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 2：需求理解与生成 (`prd-generate`)
+### Skill 2：需求澄清与 MRD 生成 (`mrd-generator`) ⭐ v3.0
 
-**目的**：将用户模糊的输入（一句话需求、语音转文字、草稿文档）转化为结构化的、符合模板的 PRD 初稿。
+**目的**：将用户模糊的输入（一句话需求、语音转文字、草稿文档）通过多轮交互式澄清，生成结构化的 MRD（市场需求文档）。
+
+> **MRD vs PRD**：MRD 聚焦于"做什么"（业务目标、用户价值、市场背景），PRD 聚焦于"怎么做"（功能规格、交互细节）。本 Skill 产出 MRD，`mrd-review` Skill 负责从 MRD 生成 PRD。
 
 **输入**：用户原始需求文本。
 
+**命令**：
+- `mrd-generate` — 启动需求澄清与 MRD 生成流程
+- `mrd-confirm` — 确认 MRD 草稿，锁定为 `mrd_final.lock.md`
+
 **流程**：
-1. **加载规范**：读取 `rules/prd-template.md`。
-2. **知识库辅助**：检索 `knowledges/business/` 中的现有业务概念，确保术语统一。
-3. **结构化改写**：LLM 将输入填充至模板中，特别强调：
-   - 用户故事地图
-   - 业务规则决策表
-   - 非功能需求章节
-4. **输出初稿**：生成 `.aisdd/workspaces/session_xxx/prd_draft.md`。
+```
+① 澄清阶段（多轮交互，AI 问，你答）
+   ├─ 功能范围澄清（必做什么？不做什么？）
+   ├─ 用户角色与场景澄清（谁在用？什么场景？）
+   ├─ 业务规则与约束（核心规则？边界条件？）
+   ├─ 上下游影响（依赖哪些系统？影响哪些流程？）
+   └─ 优先级约束（MVP 范围？分期规划？）
+        ↓
+② 需求细化 — AI 填补细节，消除歧义
+        ↓
+③ Mermaid 可视化生成（流程图 / 用户旅程图 / 状态图）
+        ↓
+④ MRD 初稿生成 → mrd_draft.md
+        ↓
+⚠️ ⑤ 你来审阅确认！
+   ├─ 确认无误 → mrd-confirm → 锁定为 mrd_final.lock.md → 进入 mrd-review
+   └─ 需要修改 → 返回①继续澄清
+```
 
-**输出**：PRD 草稿路径。
+**输出**：
+- `.aisdd/workspaces/session_xxx/mrd_draft.md`
+- `.aisdd/workspaces/session_xxx/mrd_final.lock.md`（用户确认后）
 
-> 💡 **提示**：此阶段是创建 **需求 ID**（如 `FEAT-20260422-001`）和**新 Git 分支**（如 `feature/FEAT-20260422-001-xxx`）的最佳时机，便于后续全流程追溯。需求 ID 和分支名应写入 PRD 头部元数据。
+> 💡 **提示**：此阶段是创建 **需求 ID**（如 `FEAT-20260422-001`）和**新 Git 分支**（如 `feature/FEAT-20260422-001-xxx`）的最佳时机，需求 ID 和分支名应写入 MRD 头部元数据。
 
 ---
 
-### Skill 3：需求评审 (`prd-review`)
+### Skill 3：MRD 评审与 PRD 生成 (`mrd-review`) ⭐ v3.0
 
-**目的**：对 PRD 草稿进行 **React + CoT 多角色内省式评审**，直到综合评分 >= 8 分（满分 10）。
+**目的**：读取锁定的 `mrd_final.lock.md`，通过 **React（多角色评审） + CoT（链式推理）** 机制，深度理解业务目标和用户价值，最终生成详细的 PRD 文档。
+
+**核心机制**：
+- **React**：BA、架构师、QA、PM 四个角色独立评审，交叉讨论，消除分歧
+- **CoT**：从业务目标 → 功能点，从业务规则 → 接口设计，从用户旅程 → 交互规格，显式推理链
 
 **流程**：
 
-1. **加载评分卡**：读取 `rules/review-scoring-cards.yaml` 中的 PRD 评审标准（业务正确性、完整性、可行性、可维护性四大类 12 项）。
-2. **循环评审**：
-   - **评估委员会 Agent (CoT)**：依次扮演 BA、架构师、QA，逐项打分并给出具体修改指令。
-   - **评分判断**：
-     - 若加权总分 >= 8.0，跳出循环，生成 `.prd_final.lock.md`。
-     - 若 < 8.0 且未超过最大循环次数（默认 5 次），调用 **React 修正 Agent** 根据指令修改 PRD，进入下一轮循环。
-     - 若超过最大循环仍未达标，**挂起 Pipeline 并通知用户人工介入**。
-3. **锁定**：通过后，文件重命名为 `prd_final.lock.md`，后续流程只读此文件。
+1. **读取 MRD**：加载 `mrd_final.lock.md`，提取业务背景、用户角色、业务规则和场景
+2. **CoT 四角色推理**：
+   - BA：从业务规则推导功能点完整性
+   - 架构师：从技术约束推导接口设计可行性
+   - QA：从验收条件推导测试场景覆盖度
+   - PM：从优先级推导功能范围合理性
+3. **多维度对比与综合**：四角色评审结果对比，形成综合建议
+4. **PRD 文档生成**：基于推理结果生成 PRD，包含接口时序图、错误码设计、MRD 溯源章节
+5. **评审打分**：综合评分 ≥ 8 分通过，否则触发修订循环
+
+**决策点**：
+- ✅ **评分 ≥ 8 分** → 生成 `prd.md` → 进入技术设计阶段
+- ⚠️ 评分 < 8 → AI 自动修订后重新评审（最多 3 轮）
+- 🔄 超过 3 轮未通过 → **暂停，通知你人工决策**
 
 **输出**：
-- `.aisdd/workspaces/session_xxx/prd_final.lock.md`
-- 评审报告（JSON 格式，含各维度历史分数）。
+- `.aisdd/workspaces/session_xxx/prd.md`
+- 评审报告（含各维度历史分数）
 
 ---
 
@@ -323,7 +367,7 @@ last_updated: 2026-04-18
 **目的**：**这是 V3.0 架构的核心**。主 Agent 将锁定后的技术文档拆分为 **极细粒度的、低依赖的、可并行执行的任务清单**。
 
 **输入**：
-- `prd_final.lock.md`
+- `prd.md`
 - `tech_design_final.lock.md`
 - `.aisdd/knowledges/INDEX.yaml`
 
@@ -370,7 +414,7 @@ last_updated: 2026-04-18
    - 对于无依赖的任务，并发调用 `sub-agent-executor`。
    - 每个子 Agent 调用时，**ContextResolver** 仅加载 `required_context` 中指定的文件内容。
 3. **TDD 执行闭环（针对单个 Task）**：
-   - 子 Agent 接收到指令：“先生成单测骨架（红灯），再生成实现代码（绿灯），最后检查测试通过”。
+   - 子 Agent 接收到指令："先生成单测骨架（红灯），再生成实现代码（绿灯），最后检查测试通过"。
 4. **校验与合并**：
    - **Task Validator** 检查子 Agent 输出是否符合 `expected_output`。
    - 若通过，提交至本地 Git 暂存区；若失败，记录日志并重试一次或标记为人工处理。
@@ -382,20 +426,68 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 8：端到端测试用例生成 (`e2e-generator`)
+### Skill 8：端到端测试用例生成 (`e2e-generator`) ⭐ v2.0
 
-**目的**：根据锁定的 PRD（Gherkin 场景）和技术设计（API 契约），生成可执行的 E2E 测试脚本。
+**目的**：在 **git push 状态校验通过后**，根据技术文档中的 API/RPC 契约定义，生成可执行的 E2E 测试用例（YAML 格式），测试用例与当前 Git Commit 绑定。
+
+**前置约束**：执行前强制检查 `git push` 状态，本地代码必须已推送至远程分支才可执行。
 
 **流程**：
-1. 读取 `prd_final.lock.md` 中的验收标准（Given-When-Then）。
-2. 读取 `tech_design_final.lock.md` 中的 API 定义。
-3. 检索 `knowledges/tech/tests/e2e_examples` 中的历史测试模式。
-4. 生成测试文件（如 Playwright `.spec.ts` 或 Postman Collection）。
-5. 将测试用例索引写入 `INDEX.yaml`。
+1. **Git 状态校验**：检查工作区是否干净、本地是否已 push 到远程。
+2. **读取技术文档**：从 `tech_design_final.lock.md` 提取所有 API/RPC 接口定义（接口路径、请求/响应结构、业务规则）。
+3. **读取 PRD 验收标准**：从 `prd.md` 提取 Given-When-Then 验收场景。
+4. **用例生成**：按接口逐一生成测试用例，包含 setup/teardown、断言规范、边界场景。
+5. **Commit 签名绑定**：将当前 `git commit hash` 写入用例文件 frontmatter，作为后续执行时的版本校验依据。
+6. **更新索引**：将测试用例写入 `e2e_index.json`。
 
 **输出**：
-- `test/e2e/specs/feature_name.spec.ts`
-- 更新后的 `INDEX.yaml`。
+- `.aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md`（YAML 格式测试用例，含 Commit 签名）
+- 更新后的 `e2e_index.json`
+
+---
+
+### Skill 8.5：端到端测试用例执行 (`e2e-executor`) ⭐ v2.0
+
+**目的**：执行 `e2e-generator` 生成的 E2E 测试用例，采集代码覆盖率，生成多版本可对比的测试报告。支持同一需求（session）在不同 Git 分支上**多次执行**，每次按 `branch + timestamp` 独立存档。
+
+**核心约束**：
+- 只能执行 `e2e-generator` 生成的测试用例（通过 Commit 签名校验）。
+- 支持 Java（JaCoCo）和 Python（coverage.py）代码覆盖率采集。
+
+**命令**：
+- `e2e-execute` — 执行当前 branch 的全部 E2E 用例并生成报告
+- `e2e-execute --case TC-001` — 执行指定单个用例
+- `e2e-compare` — 对比同一 session 内不同 branch 的测试报告
+
+**多版本管理**：
+
+```
+.aisdd/workspaces/session_xxx/e2e/
+├── {feature}.testcase.md             # 测试用例（不变）
+├── e2e_index.json
+└── runs/
+    ├── feature-xxx/                  # 开发分支执行记录
+    │   └── 20260424_143022/
+    │       ├── run.json
+    │       ├── test-report.md        # 含需求ID、Git信息、覆盖率
+    │       └── coverage/
+    ├── release-1.0/                  # 发布分支执行记录
+    │   └── 20260426_090000/
+    └── runs_index.json               # 所有历史执行索引
+```
+
+**测试报告内容**：
+- Git 版本信息（branch、commit hash、时间）
+- 需求 ID 与任务追溯
+- 用例执行结果（通过/失败/跳过）
+- 代码覆盖率（行覆盖率、分支覆盖率）
+- 接口覆盖率（已覆盖接口 / 总接口数）
+- 性能指标（P50/P99 响应时间）
+- 本需求历史执行记录对比
+
+**输出**：
+- `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md`
+- `.aisdd/workspaces/session_xxx/e2e/runs_index.json`
 
 ---
 
@@ -447,12 +539,12 @@ last_updated: 2026-04-18
 1. **本地预检**：运行 Linter、Secret Scan，自动修复格式问题。
 2. **生成 Commit**：根据 Diff 生成 Conventional Commits 格式的提交信息。
 3. **创建 PR**：调用 GitHub CLI 创建 PR，Body 中包含：
-   - 关联的 PRD 摘要链接。
+   - 关联的 MRD/PRD 摘要链接。
    - 本次变更影响的技术文档列表。
    - E2E 测试运行截图（若有 CI 环境）。
 4. **知识库归档**：
    - 调用 **Knowledge Curator** Agent。
-   - 将 `prd_final.lock.md` 和 `tech_design_final.lock.md` 复制至 `knowledges/` 对应目录。
+   - 将 `mrd_final.lock.md`、`prd.md` 和 `tech_design_final.lock.md` 复制至 `knowledges/` 对应目录。
    - 扫描新增代码，更新 `INDEX.yaml` 中的 `code_blocks` 指针。
    - 清理临时工作区 `session_xxx/`。
 
@@ -460,24 +552,72 @@ last_updated: 2026-04-18
 
 ---
 
-## 三、顺序依赖与调用流程图
+### Skill 12：问题复盘与根因分析 (`retrospective`) ⭐ v1.0
+
+**目的**：以错误堆栈/日志/用户反馈为输入，通过知识库关联检索、代码定位、**5Why 根因分析**，逐层追溯到最底层原因，并回溯当时的需求背景与设计方案；最终将问题分类为 Bug 或未实现需求，等待用户指令后转为 bug-fix 任务或新需求，并生成结构化复盘文档。
+
+**触发条件**：
+- 用户提供错误堆栈、日志片段、用户反馈或监控告警
+- 用户手动执行 `retrospective`
+
+**命令**：
+- `retro-start` — 启动复盘流程（接收错误信息作为输入）
+- `retro-classify` — 对已完成 5Why 分析的问题进行分类（Bug / 需求缺陷 / 未实现需求 / 技术债）
+- `retro-fix` — 将问题转为 Bug Fix 子任务（输出给 task-planner）
+- `retro-feature` — 将问题转为新需求子任务（输出给 mrd-generator）
+- `retro-archive` — 确认复盘归档，将文档存入 `.aisdd/review/`
+
+**核心流程（7 个 Phase）**：
+
+| Phase | 名称 | 关键动作 |
+|-------|------|----------|
+| Phase 0 | 接收与解析输入 | 识别输入类型（堆栈/日志/反馈/告警），提取模块、操作、错误性质 |
+| Phase 1 | 知识库关联检索 | 按优先级检索 code_blocks、contracts、requirements、ADR |
+| Phase 2 | 代码定位 | 堆栈直接定位 / 关键词定位 / 功能反推，向上追溯调用链 |
+| Phase 3 | **5Why 根因分析** | 每层 Why 必须有代码/文档证据支撑，追问至可干预的根本原因 |
+| Phase 4 | 需求背景与设计回溯 | 回溯 PRD/MRD、ADR 中的原始决策和当时的上下文条件 |
+| Phase 5 | 问题分类 | 分类为 Bug / 需求缺陷 / 未实现需求 / 技术债，**等待用户指令** |
+| Phase 6~7 | 文档生成与归档 | 生成结构化复盘文档，`retro-archive` 后归档至 `.aisdd/review/` |
+
+**注意事项**：
+- **证据驱动**：5Why 每层答案都必须有代码/文档证据，不允许主观猜测
+- **双轨分析**：既要找"是什么错了"（代码层），也要找"为什么当时这样做"（设计层）
+- **等待用户确认**：Phase 5 分类后必须等待用户指令，不得自动 fix 或转需求
+- **子任务瘦身**：Bug Fix 和 Feature 子任务文档精简，详细分析保留在主复盘文档中
+- **根因未确认不归档**：根本原因仍不明确时，不允许执行归档
+
+**输出**：
+- `.aisdd/workspaces/session_xxx/retrospective_draft.md`（复盘草稿）
+- `.aisdd/review/RETRO-{YYYYMMDD}-{slug}.md`（归档后的正式复盘文档）
+- `.aisdd/review/tasks/BUGFIX-{ID}.md`（Bug Fix 子任务，可选）
+- `.aisdd/review/tasks/FEATURE-{ID}.md`（新需求子任务，可选）
+
+---
+
+## 三、顺序依赖与主流程图
 
 ```text
-[init] -> [kb-manager] -> (用户输入需求) -> [prd-generate] -> [prd-review]
-                                                                     |
-                                                                     v
-[e2e-generator] <---------------------------------------- [tech-design-generate]
-       |                                                            |
-       |                                                            v
-       |                                                  [tech-design-review]
-       |                                                            |
-       v                                                            v
-[delivery-and-archive] <------------------- [task-executor] <-- [task-planner]
+[init] -> [kb-manager] -> (用户输入需求) -> [mrd-generator] -> [mrd-review(生成PRD)]
+                                                                       |
+                                                                       v
+[e2e-executor] <-- [e2e-generator] <--------------------- [tech-design-generate]
+       |                                                               |
+       |                                                               v
+       |                                                     [tech-design-review]
+       |                                                               |
+       v                                                               v
+[delivery-and-archive] <----------------------- [task-executor] <- [task-planner]
+
+独立触发路径:
+  [retrospective] ─── (retro-fix)    ─→ [task-planner]
+                  └── (retro-feature) ─→ [mrd-generator]
 ```
 
 **检查点机制**：
-- 若执行 `prd-review` 时发现 `prd_draft.md` 不存在，提示：“请先执行需求理解 (prd-generate)。”
-- 若执行 `task-planner` 时发现 `tech_design_final.lock.md` 不存在，提示：“请先完成技术评审。”
+- 若执行 `mrd-review` 时发现 `mrd_final.lock.md` 不存在，提示："请先执行需求澄清 (mrd-generator) 并确认 MRD。"
+- 若执行 `task-planner` 时发现 `tech_design_final.lock.md` 不存在，提示："请先完成技术评审。"
+- 若执行 `e2e-generator` 时发现未 git push，提示："请先推送代码到远程分支。"
+- 若执行 `e2e-executor` 时发现测试用例签名与当前 Commit 不匹配，提示："测试用例版本不一致，请重新运行 e2e-generator。"
 
 ---
 
@@ -491,18 +631,20 @@ last_updated: 2026-04-18
 |------|-------|------|---------|----------|
 | ① | `init` | 🟢 基础设施 | `.aisdd/` 环境骨架 | 目录创建成功 |
 | ② | `kb-manager` | 🟢 基础设施 | 知识库索引 + 业务/技术切片 | 索引构建完成 |
-| ③ | `prd-generate` | 🟡 需求 | 结构化 PRD 草稿 | **用户确认** |
-| ④ | `prd-review` | 🔴 质量门禁 | 锁定的 PRD (`*.lock.md`) | **评分 ≥ 8** |
+| ③ | `mrd-generator` | 🟡 需求 | 结构化 MRD 草稿 | **用户确认** |
+| ④ | `mrd-review` | 🔴 质量门禁 | 锁定的 MRD + 生成的 PRD | **评分 ≥ 8** |
 | ⑤ | `tech-design-generate` | 🟡 设计 | 技术设计草稿 + API契约 + DDL | 设计文档完整 |
 | ⑥ | `tech-design-review` | 🔴 质量门禁 | 锁定的技术设计 (`*.lock.md`) | **评分 ≥ 8** |
 | ⑦ | `task-planner` | 🔵 执行 | 任务清单 DAG (`task_manifest.json`) | 无循环依赖 |
 | ⑧ | `task-executor` | 🔵 执行 | 源代码 + 单元测试（已暂存） | 所有任务通过 |
-| ⑨ | `e2e-generator` | 🟢 测试 | E2E 测试脚本 | 测试生成成功 |
-| ⑩ | `git-diff-review` | 🟣 评审 | 分支 diff 评审报告 + 修改建议 | 按需执行 |
-| ⑪ | `pr-review` | 🟣 评审 | PR Review Comments（GitHub） | 按需执行 |
-| ⑫ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
+| ⑨ | `e2e-generator` | 🟢 测试 | E2E 测试用例（YAML + Commit 签名） | git push 校验通过 |
+| ⑩ | `e2e-executor` | 🟢 测试 | 测试报告 + 覆盖率（多版本存档） | 按需执行 |
+| ⑪ | `git-diff-review` | 🟣 评审 | 分支 diff 评审报告 + 修改建议 | 按需执行 |
+| ⑫ | `pr-review` | 🟣 评审 | PR Review Comments（GitHub） | 按需执行 |
+| ⑬ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
+| 🔄 | `retrospective` | 🟠 复盘 | 复盘文档 + Bug/需求子任务 | 根因确认后归档 |
 
-> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分） |🔵并行执行 |🟣代码评审（独立触发）
+> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分） |🔵并行执行 |🟣代码评审（独立触发） |🟠问题复盘（随时触发）
 
 ---
 
@@ -513,8 +655,8 @@ last_updated: 2026-04-18
 **你只需要**：在 AI 助手中说「帮我执行 init」或运行 `ai-skill init`。
 
 **它做了什么**：
-1. 创建 `.aisdd/rules/`、`.aisdd/knowledges/`、`.aisdd/workspaces/` 目录
-2. 拷贝 PRD 模板、技术设计模板、评审评分卡等规范文件
+1. 创建 `.aisdd/rules/`、`.aisdd/knowledges/`、`.aisdd/workspaces/`、`.aisdd/review/` 目录
+2. 拷贝 MRD 模板、PRD 模板、技术设计模板、评审评分卡等规范文件
 3. 生成默认 `config.yaml`
 
 **完成后**：进入阶段②构建知识库。
@@ -540,9 +682,9 @@ last_updated: 2026-04-18
 
 ---
 
-### 阶段③ `prd-generate` — 需求澄清与 PRD 生成 ⭐人机协作核心
+### 阶段③ `mrd-generator` — 需求澄清与 MRD 生成 ⭐人机协作核心
 
-**一句话**：把你模糊的想法变成结构化的需求文档。
+**一句话**：把你模糊的想法通过多轮对话澄清，生成聚焦业务目标和用户价值的 MRD。
 
 **你输入**：一句需求描述，例如：
 > "我需要一个订单退款功能，用户可以在下单后7天内申请退款，退款原路返回"
@@ -551,46 +693,46 @@ last_updated: 2026-04-18
 
 ```
 ① 需求澄清（AI 问，你答）
-   ├─ 业务背景是什么？涉及哪些角色？
-   ├─ 核心功能点有哪些？（部分退款？全额退款？）
-   ├─ 非功能要求？（并发量？超时时间？）
-   ├─ 边界条件？（超过7天怎么办？正在发货中呢？）
-   └─ 如何衡量成功？
+   ├─ 功能范围: 必须做什么？明确不做什么？
+   ├─ 用户角色: 谁在使用？使用场景是什么？
+   ├─ 业务规则: 核心约束？边界条件？（超7天？发货中？）
+   ├─ 上下游影响: 依赖哪些系统？影响哪些流程？
+   └─ 优先级约束: MVP 范围？分期规划？
         ↓
 ② 需求细化 — AI 填补细节，消除歧义
         ↓
-③ 上下游分析 — AI 识别依赖的外部系统（支付网关、库存系统...）
+③ Mermaid 可视化（业务流程图 + 用户旅程图）
         ↓
-④ PRD 初稿生成 → prd_draft.md
+④ MRD 初稿生成 → mrd_draft.md
         ↓
 ⚠️ ⑤ 你来审阅确认！
-   ├─ 确认无误 → ✅ 生成 prd_confirmed.md → 进入阶段④
+   ├─ 确认无误 → mrd-confirm → ✅ 锁定 mrd_final.lock.md → 进入阶段④
    └─ 需要修改 → 返回步骤①重新澄清
 ```
 
-**关键点**：**必须等你确认后**才锁定 PRD，不会自作主张。
+**关键点**：**必须等你确认后**才锁定 MRD，不会自作主张。
 
 ---
 
-### 阶段④ `prd-review` — 需求评审 🔴
+### 阶段④ `mrd-review` — MRD 评审与 PRD 生成 🔴
 
-**一句话**：AI 扮演多个角色给你的 PRD 打分，确保质量过关。
+**一句话**：AI 通过 React + CoT 多角色推理，从 MRD 中提取业务意图，生成详细的 PRD。
 
 **谁来评**：
 
-| 角色 | 关注重点 |
+| 角色 | CoT 推理链 |
 |------|---------|
-| BA（业务分析师） | 业务逻辑是否闭环？规则是否有歧义？ |
-| 架构师 | 技术可行性？是否与现有架构冲突？ |
-| QA | 边界场景是否覆盖？是否可测试？ |
-| PM | 优先级合理？是否符合项目方向？ |
+| BA（业务分析师） | 从业务规则 → 推导功能点完整性 → 识别遗漏场景 |
+| 架构师 | 从技术约束 → 推导接口设计 → 验证可行性 |
+| QA | 从验收条件 → 推导测试场景 → 确认可测试性 |
+| PM | 从优先级 → 验证范围合理性 → 确认交付计划 |
 
-**评审流程**：独立打分 → 交叉讨论 → 综合评分
+**评审流程**：独立推理 → CoT 链整合 → 交叉对比 → 综合评分 → 生成 PRD
 
 **决策点**：
-- ✅ **评分 ≥ 8 分**且无阻塞性问题 → **通过**，锁定为 `prd_final.lock.md` → 进入阶段⑤
+- ✅ **评分 ≥ 8 分**且无阻塞性问题 → **通过**，生成 `prd.md` → 进入阶段⑤
 - ⚠️ 评分 < 8 → AI 自动修复后重新评审（最多 3 轮）
-- 🔄 超过 3轮未通过 → **暂停，通知你人工决策**
+- 🔄 超过 3 轮未通过 → **暂停，通知你人工决策**
 
 ---
 
@@ -598,7 +740,7 @@ last_updated: 2026-04-18
 
 **一句话**：基于锁定的 PRD，输出完整的技术实现方案。
 
-**输入**：`prd_final.lock.md` + 知识库中的技术上下文
+**输入**：`prd.md` + 知识库中的技术上下文
 
 **输出包含**：
 1. **完整入口清单** — HTTP 接口、RPC 方法、定时任务、消息消费者（一个不漏）
@@ -690,31 +832,75 @@ T01 ██████✅ T02 ██████✅
 
 ---
 
-### 阶段⑨ `e2e-generator` — E2E 测试生成
+### 阶段⑨ `e2e-generator` — E2E 测试用例生成
 
-**一句话**：根据 PRD 的验收标准和技术设计的 API 定义，生成端到端测试。
+**一句话**：git push 后，根据 API 契约生成可执行的端到端测试用例，与当前 Commit 绑定。
+
+**前置条件**：代码已 `git push` 到远程分支（强制校验）
 
 **输入**：
-- PRD 中的 Gherkin 场景（Given-When-Then）
-- 技术设计中的 API 契约
+- `prd.md` 中的验收场景（Given-When-Then）
+- `tech_design_final.lock.md` 中的 API/RPC 契约
 
-**输出**：Playwright/E2E 测试脚本 + Mock 测试数据
-
-→ 进入阶段⑩
+**输出**：YAML 格式 E2E 测试用例（含 git_commit 签名）→ 进入阶段⑩
 
 ---
 
-### 阶段⑩ `delivery-and-archive` — 交付与归档
+### 阶段⑩ `e2e-executor` — E2E 测试用例执行
+
+**一句话**：执行测试用例，采集代码覆盖率，生成带版本追溯的测试报告。
+
+**支持多次执行**：
+- 同一需求可在不同 branch 上多次执行，按 `branch + timestamp` 独立存档
+- 用 `e2e-compare` 命令对比不同 branch 的测试报告，追踪质量变化
+
+**覆盖率支持**：
+- Java → JaCoCo
+- Python → coverage.py
+
+**输出**：测试报告（含 Git 信息、需求追溯、覆盖率、执行结果）→ 进入阶段⑬
+
+---
+
+### 阶段⑬ `delivery-and-archive` — 交付与归档
 
 **一句话**：提交代码、创建 PR、归档知识库，形成闭环。
 
 **做4件事**：
 1. **预检** — Lint / Secret Scan / 类型检查
 2. **规范提交** — Conventional Commits 格式（`feat(refund): add order refund`）
-3. **创建 PR** — PR Body 包含 PRD 摘要 + 技术设计关联 + 测试结果
+3. **创建 PR** — PR Body 包含 MRD/PRD 摘要 + 技术设计关联 + E2E 测试结果
 4. **回写知识库** — 本次所有产物归档，更新索引
 
 **完成后**：🎉 等待人工 Code Review，整个 Pipeline 闭环。
+
+---
+
+### 问题复盘 `retrospective` — 随时可触发 🟠
+
+**一句话**：线上出了问题，用 5Why 把根因找出来，决定是修 Bug 还是补需求。
+
+**你输入**：错误堆栈、日志、用户反馈，例如：
+> "退款申请成功，但3天后钱未到账，日志报 PaymentClientTimeoutException"
+
+**AI 做了什么**：
+```
+① 解析输入 — 识别模块（RefundService）、操作（退款）、错误性质（超时）
+        ↓
+② 检索知识库 — 找 code_blocks、contracts、ADR、需求文档
+        ↓
+③ 定位代码 — 从堆栈找到文件行号，追溯调用链
+        ↓
+④ 5Why 分析 — 每层必须有证据，追问到可干预的根本原因
+        ↓
+⑤ 背景回溯 — 找到当时为什么这样设计（ADR/PRD）
+        ↓
+⑥ 分类 + 等你决定 — "是 Bug？是欠了个需求？还是技术债？"
+        ↓
+⑦ 生成复盘文档
+        ↓
+⑧ 你说"复盘归档" → 存入 .aisdd/review/
+```
 
 ---
 
@@ -722,11 +908,13 @@ T01 ██████✅ T02 ██████✅
 
 | 阶段 | 决策点 | 条件 | 下一步 |
 |------|--------|------|--------|
-| ③ prd-generate | 用户确认？ | 确认 / 修改 | 确认 → ④ / 修改 → 回③澄清 |
-| ④ prd-review | 评审分数？ | ≥ 8 / < 8 | 通过 → ⑤ / 重评或回③ |
+| ③ mrd-generator | 用户确认？ | 确认 / 修改 | 确认 → ④ / 修改 → 回③澄清 |
+| ④ mrd-review | 评审分数？ | ≥ 8 / < 8 | 通过 → ⑤ / 重评或回③ |
 | ⑥ tech-review | 评审分数？ | ≥ 8 / < 8 | 通过 → ⑦ / 重评或回⑤ |
 | ⑦ task-planner | 循环依赖？ | 有 / 无 | 有 → 回⑤调整 / 无 → ⑧ |
 | ⑧ task-executor | 执行结果？ | 成功 / 失败 | 成功 → ⑨ / 断点续跑或回⑦ |
+| ⑨ e2e-generator | git push？ | 已推送 / 未推送 | 已推送 → 生成用例 / 未推送 → 先 push |
+| 🔄 retrospective | 问题分类？ | Bug / 需求 / 暂不处理 | retro-fix / retro-feature / 记录 |
 
 ---
 
@@ -746,13 +934,13 @@ ai-skill init
 #   AI: "知识库构建完成，共索引 47 个代码块"
 #
 #   你: "我需要一个订单退款功能，用户可以在下单后7天内申请退款"
-#   AI: "好的，我需要澄清几个问题："
+#   AI: "好的，我需要澄清几个问题（需求澄清 mrd-generator）:"
 #   AI: "1. 退款方式是原路返回吗？2. 超过7天怎么处理？..."
 #   你: [逐一回答]
-#   AI: "PRD 已生成，请确认：[显示 PRD 要点]"
-#   你: "确认"
-#   AI: [自动触发评审...]
-#   AI: "PRD 评审通过，评分 8.5/10"
+#   AI: "MRD 已生成，请确认：[显示 MRD 要点]"
+#   你: "mrd-confirm"
+#   AI: [自动触发 mrd-review，React + CoT 四角色推理...]
+#   AI: "MRD 评审通过，评分 8.5/10，PRD 已生成"
 #   AI: [自动生成技术设计...]
 #   AI: [自动触发技术评审...]
 #   AI: "技术评审通过，评分 8.2/10"
@@ -761,7 +949,11 @@ ai-skill init
 #   AI: "11/12 完成，T07 失败（库存扣减接口签名不匹配）"
 #   你: "继续" （或手动修复后说继续）
 #   AI: [断点续跑 T07... 全部完成]
-#   AI: [生成 E2E 测试...]
+#   AI: "请先 git push 后再执行 e2e-generator"
+#   你: [git push]
+#   AI: [生成 E2E 测试用例（绑定 Commit）...]
+#   AI: [执行 E2E 测试，采集 JaCoCo 覆盖率...]
+#   AI: "测试报告已生成，覆盖率 82.3%，详见 runs/feature-refund/20260424_143022/"
 #   AI: [创建 PR + 归档知识库]
 #   AI: "✅ 交付完成，PR 链接: https://github.com/.../pull/42"
 ```
@@ -770,20 +962,22 @@ ai-skill init
 
 ## 五、裁剪与灵活运用
 
-不是每次都需要走完全部 10 个阶段。根据场景选择合适的流程：
+不是每次都需要走完全部阶段。根据场景选择合适的流程：
 
 ### 5.1 推荐裁剪方案
 
 | 场景 | 推荐流程 | 说明 |
 |------|---------|------|
-| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩→⑪→⑫ | 全流程，适合重要功能 |
-| **小改动 / Bug修复** | ③→④→⑦→⑧→⑩→⑪→⑫ | 跳过知识库和技术设计 |
-| **只要 PRD** | ②→③→④ | 只做到需求评审，用于需求对齐 |
-| **已有 PRD 直接开发** | ⑤→⑥→⑦→⑧→⑨→⑩→⑪→⑫ | PRD 已确定，从设计开始 |
+| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩→⑬ | 全流程，适合重要功能 |
+| **小改动 / Bug修复** | ③→④→⑦→⑧→⑩→⑬ | 跳过知识库和技术设计 |
+| **只要 MRD** | ②→③ | 只做需求澄清，用于需求对齐 |
+| **只要 PRD** | ②→③→④ | 含 MRD 评审生成 PRD，用于技术启动 |
+| **已有 PRD 直接开发** | ⑤→⑥→⑦→⑧→⑨→⑩→⑬ | PRD 已确定，从设计开始 |
 | **探索性 / 原型** | ③→⑦→⑧ | 轻量模式，不做正式评审 |
-| **纯重构** | ②→⑦→⑧→⑩→⑫ | 基于知识库理解代码后直接动手 |
-| **合并前代码评审** | ⑩（`git-diff-review`） | 合并前对分支变更做深度评审 |
-| **GitHub PR 评审** | ⑪（`pr-review`） | 评审并直接提交 Review Comments 到 PR |
+| **纯重构** | ②→⑦→⑧→⑪→⑬ | 基于知识库理解代码后直接动手 |
+| **合并前代码评审** | ⑪（`git-diff-review`） | 合并前对分支变更做深度评审 |
+| **GitHub PR 评审** | ⑫（`pr-review`） | 评审并直接提交 Review Comments 到 PR |
+| **线上问题复盘** | 🔄 `retrospective` | 随时触发，不影响主流程 |
 
 ### 5.2 配置跳过 Skill
 
@@ -792,7 +986,7 @@ ai-skill init
 ```yaml
 pipeline:
   skip_skills:
-    - e2e-generator        # 不需要端到端测试
+    - e2e-executor         # 不需要执行端到端测试
     - tech-design-review   # 内部工具跳过技术评审
 ```
 
@@ -801,9 +995,10 @@ pipeline:
 ## 六、补充与扩展说明
 
 ### 1. 人工介入点 (Human-in-the-loop)
-- **PRD 评审循环超过 5 次**：发送通知，等待用户在 `prd_draft.md` 上直接批注。
+- **MRD/PRD 评审循环超过 5 次**：发送通知，等待用户在草稿文档上直接批注。
 - **技术方案涉及核心表结构变更**：暂停流程，请求人工确认 DBA 审核意见。
-- **任务执行时发现无法修复的代码冲突**：提示用户手动解决冲突后回复“继续”。
+- **任务执行时发现无法修复的代码冲突**：提示用户手动解决冲突后回复"继续"。
+- **复盘分析后问题分类不确定**：向用户展示分析结果，等待人工决策。
 
 ### 2. 规范文件建议内容
 
@@ -838,18 +1033,189 @@ pipeline:
     - e2e-generator
 ```
 
-AI 编排器读取此配置后将自动跳过对应步骤，并输出提示：“⚠️ 根据配置已跳过 E2E 测试生成。”
+AI 编排器读取此配置后将自动跳过对应步骤，并输出提示："⚠️ 根据配置已跳过 E2E 测试生成。"
 
 ---
 
-## 七、总结
+## 七、多场景执行流程图
 
-这套 Skill 集合规范将 AI 编程从“聊天式辅助”升级为 **“可审计、可重复、高质量的企业级软件生产线”**。核心亮点包括：
+### 场景一：完整功能开发流程
 
+```mermaid
+flowchart TD
+    A(["🚀 开始"]) --> B["① init\n项目初始化"]
+    B --> C["② kb-manager\n构建知识库"]
+    C --> D["③ mrd-generator\n需求澄清与 MRD 生成"]
+    D --> D1{"用户确认?"}
+    D1 -- "修改" --> D
+    D1 -- "mrd-confirm ✅" --> E["④ mrd-review\nMRD 评审 + PRD 生成\nReact + CoT 四角色"]
+    E --> E1{"评分 ≥ 8?"}
+    E1 -- "< 8 自动修订" --> E
+    E1 -- "≥ 8 ✅" --> F["⑤ tech-design-generate\n技术设计生成"]
+    F --> G["⑥ tech-design-review\n技术评审\n架构师+DBA+安全+SRE"]
+    G --> G1{"评分 ≥ 8?"}
+    G1 -- "< 8 自动修订" --> G
+    G1 -- "≥ 8 ✅" --> H["⑦ task-planner\n任务拆分 DAG"]
+    H --> I["⑧ task-executor\n并行 TDD 执行"]
+    I --> I1{"执行结果?"}
+    I1 -- "失败 断点续跑" --> I
+    I1 -- "全部通过 ✅" --> J["git push"]
+    J --> K["⑨ e2e-generator\nE2E 用例生成\n绑定 Commit 签名"]
+    K --> L["⑩ e2e-executor\n用例执行 + 覆盖率采集\nJaCoCo / coverage.py"]
+    L --> M["⑬ delivery-and-archive\n提交 + 创建 PR + 归档知识库"]
+    M --> N(["🎉 交付完成"])
+
+    style A fill:#4CAF50,color:#fff
+    style N fill:#4CAF50,color:#fff
+    style E1 fill:#FF9800,color:#fff
+    style G1 fill:#FF9800,color:#fff
+    style D1 fill:#FF9800,color:#fff
+    style I1 fill:#FF9800,color:#fff
+```
+
+---
+
+### 场景二：小改动 / Bug 修复流程
+
+```mermaid
+flowchart TD
+    A(["🐛 Bug 修复开始"]) --> B["③ mrd-generator\n（可选）澄清 Bug 修复范围"]
+    B --> C["⑦ task-planner\n直接拆解修复任务"]
+    C --> D["⑧ task-executor\nTDD 修复实现"]
+    D --> D1{"修复完成?"}
+    D1 -- "失败 续跑" --> D
+    D1 -- "通过 ✅" --> E["⑪ git-diff-review\n分支 Diff 评审"]
+    E --> F["git push + e2e-executor\n回归测试验证"]
+    F --> G["⑬ delivery-and-archive\n提交 + PR"]
+    G --> H(["✅ 修复完成"])
+
+    style A fill:#F44336,color:#fff
+    style H fill:#4CAF50,color:#fff
+    style D1 fill:#FF9800,color:#fff
+```
+
+---
+
+### 场景三：问题复盘流程
+
+```mermaid
+flowchart TD
+    A(["⚠️ 线上问题触发"]) --> B["📥 retro-start\n接收错误堆栈 / 日志 / 用户反馈"]
+    B --> C["Phase 1: 知识库关联\n检索 code_blocks / contracts / ADR"]
+    C --> D["Phase 2: 代码定位\n堆栈 → 文件行号 → 调用链"]
+    D --> E["Phase 3: 5Why 根因分析\n每层必须有代码/文档证据"]
+    E --> F["Phase 4: 需求背景回溯\n回溯 PRD/MRD 和 ADR 设计决策"]
+    F --> G["Phase 5: retro-classify\n问题分类"]
+    G --> H{"分类结果?"}
+    H -- "🐛 Bug" --> I["retro-fix\n生成 Bug Fix 子任务\n→ task-planner"]
+    H -- "🆕 未实现需求 / 技术债" --> J["retro-feature\n生成需求子任务\n→ mrd-generator"]
+    H -- "⏸️ 暂不处理" --> K["标记 DEFERRED"]
+    I --> L["Phase 6: 生成复盘文档\n使用 retrospective-template"]
+    J --> L
+    K --> L
+    L --> M["⏸️ 等待归档指令"]
+    M -- "retro-archive" --> N["Phase 7: 归档\n.aisdd/review/RETRO-{date}-{slug}.md"]
+    N --> O(["📄 复盘归档完成"])
+
+    style A fill:#FF5722,color:#fff
+    style O fill:#4CAF50,color:#fff
+    style H fill:#FF9800,color:#fff
+    style E fill:#9C27B0,color:#fff
+```
+
+---
+
+### 场景四：E2E 多版本执行与对比流程
+
+```mermaid
+flowchart TD
+    A(["📋 同一需求 session"]) --> B["feature/xxx 分支\n第一轮冒烟测试"]
+    B --> B1["git push"]
+    B1 --> B2["e2e-executor\nruns/feature-xxx/timestamp-1/"]
+    B2 --> B3{"测试通过?"}
+    B3 -- "存在失败" --> C["修复问题\n提交新 Commit"]
+    C --> C1["git push"]
+    C1 --> C2["e2e-executor\nruns/feature-xxx/timestamp-2/\n第二轮回归"]
+    C2 --> D["PR 合并到 release/1.0"]
+    B3 -- "全部通过" --> D
+    D --> D1["e2e-executor\nruns/release-1.0/timestamp-3/\n发布前验收测试"]
+    D1 --> E["e2e-compare\n对比三次执行报告\n覆盖率趋势 / 性能变化"]
+    E --> F(["📊 多版本报告对比完成"])
+
+    style A fill:#2196F3,color:#fff
+    style F fill:#4CAF50,color:#fff
+    style B3 fill:#FF9800,color:#fff
+    style E fill:#9C27B0,color:#fff
+```
+
+---
+
+### 场景五：纯需求澄清与文档产出流程
+
+```mermaid
+flowchart TD
+    A(["💡 需求对齐开始"]) --> B["② kb-manager\n加载业务上下文"]
+    B --> C["③ mrd-generator\nmrd-generate 启动澄清"]
+    C --> D["多轮交互澄清\n功能范围 / 用户角色\n业务规则 / 上下游影响"]
+    D --> E["Mermaid 可视化\n业务流程图 + 用户旅程图"]
+    E --> F["生成 mrd_draft.md"]
+    F --> G{"用户确认?"}
+    G -- "修改" --> D
+    G -- "mrd-confirm ✅" --> H["锁定 mrd_final.lock.md"]
+    H --> I["④ mrd-review\nReact + CoT 生成 PRD"]
+    I --> J["生成 prd.md\n接口时序图 + 错误码设计\n+ MRD 溯源章节"]
+    J --> K(["📝 需求文档完成\n可交由开发团队评审"])
+
+    style A fill:#607D8B,color:#fff
+    style K fill:#4CAF50,color:#fff
+    style G fill:#FF9800,color:#fff
+    style D fill:#2196F3,color:#fff
+```
+
+---
+
+### 场景六：代码评审流程（双模式）
+
+```mermaid
+flowchart TD
+    A(["🔍 代码评审触发"]) --> B{"评审类型?"}
+    B -- "本地分支 Diff" --> C["⑪ git-diff-review\ngit diff current → master"]
+    B -- "GitHub PR" --> D["⑫ pr-review\ngh pr view + gh pr diff"]
+    
+    C --> C1["语义搜索\n加载变更文件上下文"]
+    D --> D1["语义搜索\n加载变更文件上下文"]
+    
+    C1 --> E["多维度评审\n架构一致性 / 代码质量\n安全风险 / 业务逻辑"]
+    D1 --> E
+    
+    E --> F["生成 P0/P1/P2\n优先级建议清单"]
+    F --> G{"提交方式?"}
+    G -- "git-diff-review" --> H["输出本地 Markdown 报告"]
+    G -- "pr-review" --> I["gh api 批量提交\nReview Comments 到 GitHub PR"]
+    
+    H --> J(["📋 评审完成"])
+    I --> J
+
+    style A fill:#795548,color:#fff
+    style J fill:#4CAF50,color:#fff
+    style B fill:#FF9800,color:#fff
+    style G fill:#FF9800,color:#fff
+```
+
+---
+
+## 八、总结
+
+这套 Skill 集合规范将 AI 编程从"聊天式辅助"升级为 **"可审计、可重复、高质量的企业级软件生产线"**。核心亮点包括：
+
+- **MRD → PRD → 技术设计三层解耦**：通过 `mrd-generator` → `mrd-review` → `tech-design-generate` 的链式流程，保证从业务目标到技术实现的完整推理链和双向追溯。
+- **React + CoT 多角色推理**：`mrd-review` 和 `tech-design-review` 引入 BA、架构师、QA、PM 四角色，通过链式推理代替直觉判断，保证文档质量。
 - **原子化任务与隔离上下文**：解决了大型项目 AI 幻觉和 Token 超限问题。
-- **量化评审卡与 React 循环**：用数据和逻辑代替“感觉”来保证文档质量。
+- **量化评审卡与 React 循环**：用数据和逻辑代替"感觉"来保证文档质量。
 - **双模知识库与索引化**：让 AI 像熟悉代码的老员工一样精准检索信息。
 - **断点续跑与并行执行**：长耗时任务不怕中断，无依赖任务并行提速。
-- **双向追溯**：从 PRD 需求到代码实现，每一步都可正向追踪、逆向定位。
+- **E2E 多版本管理**：同一需求按 `branch + timestamp` 独立存档，`e2e-compare` 支持跨版本质量对比。
+- **5Why 复盘闭环**：`retrospective` Skill 将问题从表象追溯到根因，与知识库和代码库联动，形成"问题 → 分析 → 修复/立项 → 归档"的完整闭环。
+- **双向追溯**：从 MRD 需求到代码实现，每一步都可正向追踪、逆向定位。
 
 如需具体的 Prompt 模板（如主 Agent 的任务拆分 Prompt）或 ContextResolver 的代码实现示例，我可进一步提供。
