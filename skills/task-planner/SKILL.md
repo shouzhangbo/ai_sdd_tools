@@ -1,8 +1,8 @@
 ---
 skillId: task-planner
 name: 任务拆分与执行计划
-version: 2.0.0
-description: V3.0架构的核心。将锁定后的技术文档拆分为极细粒度、低依赖、可并行、可断点续跑的任务清单。每个任务精确关联自己需要的最小上下文(文档切片),避免不必要的上下文膨胀。
+version: 3.0.0
+description: V3.0架构的核心。使用高级SOTA模型将锁定后的技术文档拆分为极细粒度、低依赖、可并行、可断点续跑的任务清单。每个任务精确关联自己需要的最小上下文(文档切片),避免不必要的上下文膨胀。支持测试驱动开发,代码生成时同步生成单测并执行验证。
 trigger:
   - tech_design_final.lock.md 生成并通过评审后自动触发
 dependencies:
@@ -11,29 +11,40 @@ dependencies:
 output:
   - .aisdd/workspaces/session_xxx/task_manifest.json
   - .aisdd/workspaces/session_xxx/task_state.json (运行时状态,支持断点续跑)
-tags: [task-planning, decomposition, dag, parallel, checkpoint, context-minimization]
+  - .aisdd/workspaces/session_xxx/test_results_summary.json (单测执行结果汇总)
+tags: [task-planning, decomposition, dag, parallel, checkpoint, context-minimization, test-driven, sota-model]
 ---
 
 # 任务拆分与执行计划 Skill
 
 ## 概述
 
-任务拆分与执行计划 Skill 是 **V3.0 架构的核心**。它负责将锁定的技术设计文档拆分为**极细粒度的、低依赖的、可并行执行的、可断点续跑的**任务清单。
+任务拆分与执行计划 Skill 是 **V3.0 架构的核心**。它负责使用**高级SOTA模型**将锁定的技术设计文档拆分为**极细粒度的、低依赖的、可并行执行的、可断点续跑的**任务清单。
 
-> **v2.0 核心升级**:
-> 1. **断点续跑(Checkpoint & Resume)**: 任务中断后可从断点恢复,无需重跑已完成任务
-> 2. **精准上下文(Precise Context)**: 每个任务只关联自己需要的文档切片,而非整个文档
-> 3. **幂等性保证**: 每个任务可安全重复执行
+> **v3.0 核心升级**:
+> 1. **高级SOTA模型强制使用**: 任务拆分和Plan生成阶段必须使用Claude Opus/GPT-4o等高级模型,确保拆分质量
+> 2. **超细粒度拆分**: 将任务拆分到函数级别,最大化并行度,单个任务预期执行时间≤10分钟
+> 3. **测试驱动开发(TDD)**: 代码生成任务必须同步生成单元测试,并在生成后立即执行测试,将结果汇总
+> 4. **断点续跑(Checkpoint & Resume)**: 任务中断后可从断点恢复,无需重跑已完成任务
+> 5. **精准上下文(Precise Context)**: 每个任务只关联自己需要的文档切片,而非整个文档
+> 6. **幂等性保证**: 每个任务可安全重复执行
 
 ## 核心原则
 
-### 1. 原子化任务
+### 1. 原子化任务 ⭐ v3.0 增强
 
-每个任务仅做**一件事**:
+每个任务仅做**一件事**,粒度控制在函数级别:
 - 创建一个枚举定义
-- 实现一个 Repo 接口
+- 定义一个DTO结构体
+- 实现一个 Repo 接口的单个方法
+- 实现一个 Service 方法的单个场景分支
 - 写一个单测用例
 - 添加一个配置项
+
+**粒度标准**:
+- 预估执行时间: ≤10分钟
+- 代码行数: ≤50行(不含测试)
+- 单元测试: 每个实现任务必须配套生成测试
 
 ### 2. 低依赖设计
 
@@ -41,11 +52,15 @@ tags: [task-planning, decomposition, dag, parallel, checkpoint, context-minimiza
 - 优先拆分接口定义任务(常量、Proto 文件)
 - 依赖稳定的抽象,而非不稳定的具体实现
 
-### 3. 并行友好
+### 3. 并行友好 ⭐ v3.0 增强
 
 最大化可并行执行的任务数量:
 - 独立任务可同时执行
 - 通过依赖拓扑排序构建执行 DAG
+- **粒度细化**: 将中等复杂度任务拆分为多个可并行的子任务
+- **无锁设计**: 任务间避免共享可变状态,依赖只读接口
+
+**并行度目标**: L0和L1层至少60%的任务可并行执行
 
 ### 4. 断点可恢复 ⭐ v2.0 核心
 
@@ -126,41 +141,78 @@ EP-004: Job: RefundTimeoutAutoCloseJob (Cron)
 - "订单" ↔ Order ↔ orders
 ```
 
-### Phase 2: 任务拆分
+### Phase 2: 任务拆分 ⭐ 必须使用高级SOTA模型
 
-#### 2.1 按层次 + 入口 双维拆分
+> **重要**: 此阶段必须使用Claude Opus、GPT-4o或同等级别的高级模型进行任务拆分和Plan生成。禁止使用快速/轻量级模型。
+
+#### 2.0 SOTA模型调用规范
+
+```yaml
+模型要求:
+  任务拆分阶段:
+    模型: claude-opus-4 | gpt-4o | gemini-2.0-flash-thinking-exp
+    温度: 0.3  # 较低温度保证一致性
+    最大Token: 16000  # 允许深度推理
+    必须启用: 思维链(Chain-of-Thought)
+    
+  Plan生成阶段:
+    模型: claude-opus-4 | gpt-4o
+    温度: 0.2  # 更低温度保证JSON格式正确
+    最大Token: 32000  # 大型项目可能需要更多输出
+    输出格式: JSON (强制验证)
+
+调用时机:
+  - 解析技术设计文档结构
+  - 识别入口点和数据模型
+  - 拆分任务并确定依赖关系
+  - 生成精准上下文定义
+  - 创建checkpoint检查项
+```
+
+#### 2.1 按层次 + 入口 + 函数 三维拆分 ⭐ v3.0 增强
 
 ```mermaid
 flowchart TD
     subgraph "L0: 基础设施 (无依赖,全并行)"
         T01["T01: 定义退款状态枚举"]
         T02["T02: 定义错误码常量"]
-        T03["T03: 定义DTO/请求响应结构"]
+        T03["T03: 定义退款请求DTO"]
+        T04["T04: 定义退款响应DTO"]
+        T05["T05: 定义退款查询请求DTO"]
+        T06["T06: 定义退款查询响应DTO"]
     end
     
     subgraph "L1: 数据层 (依赖L0)"
-        T04["T04: 执行DDL - 创建表"]
-        T05["T05: 定义Model/GORM结构"]
-        T06["T06: 实现RefundRepo基础CRUD"]
+        T07["T07: 执行DDL - 创建refund_records表"]
+        T08["T08: 定义RefundRecord Model"]
+        T09["T09: 实现RefundRepo.Create方法"]
+        T10["T10: 实现RefundRepo.GetByID方法"]
+        T11["T11: 实现RefundRepo.UpdateStatus方法"]
+        T12["T12: 实现RefundRepo.FindByOrderID方法"]
     end
     
-    subgraph "L2: 业务层 - 按入口拆分 ⭐"
-        T07["T07: 实现发起退款业务逻辑<br/>关联: EP-001"]
-        T08["T08: 实现退款查询逻辑<br/>关联: EP-002"]
-        T09["T09: 实现退款结果处理逻辑<br/>关联: EP-003"]
-        T10["T10: 实现超时关闭逻辑<br/>关联: EP-004"]
+    subgraph "L2: 业务层 - 按入口+场景拆分 ⭐ v3.0"
+        T13["T13: 实现CreateRefund-正常流程<br/>关联: EP-001"]
+        T14["T14: 实现CreateRefund-异常校验<br/>关联: EP-001"]
+        T15["T15: 实现GetRefundByID<br/>关联: EP-002"]
+        T16["T16: 实现HandleRefundResult<br/>关联: EP-003"]
+        T17["T17: 实现TimeoutClose<br/>关联: EP-004"]
     end
     
     subgraph "L3: 接口层 - 按入口拆分 ⭐"
-        T11["T11: 实现RefundHandler(POST /refund)<br/>关联: EP-001"]
-        T12["T12: 实现RefundQueryHandler(GET /refunds/{id})<br/>关联: EP-002"]
-        T13["T13: 实现RefundResultConsumer<br/>关联: EP-003"]
-        T14["T14: 实现TimeoutCloseJob<br/>关联: EP-004"]
+        T18["T18: 实现RefundHandler.POST<br/>关联: EP-001"]
+        T19["T19: 实现RefundQueryHandler.GET<br/>关联: EP-002"]
+        T20["T20: 实现RefundResultConsumer<br/>关联: EP-003"]
+        T21["T21: 实现TimeoutCloseJob<br/>关联: EP-004"]
     end
     
-    subgraph "L4: 测试层"
-        T15["T15: Service层单测 (按入口组织)"]
-        T16["T16: Handler/Consumer/Job 单测"]
+    subgraph "L4: 测试生成与执行 ⭐ v3.0 核心"
+        T22["T22: 生成T01-T06单元测试"]
+        T23["T23: 生成T09-T12单元测试"]
+        T24["T24: 生成T13-T14单元测试"]
+        T25["T25: 生成T15-T17单元测试"]
+        T26["T26: 生成T18-T21单元测试"]
+        T27["T27: 执行所有单测并汇总结果"]
     end
     
     T01 --> T04
@@ -191,7 +243,10 @@ flowchart TD
     T14 --> T16
 ```
 
-> **关键变化**: v1.0 按功能模块拆分(一个Service包含所有入口的逻辑);v2.0 **按入口拆分业务层和接口层**,每个入口对应独立的 Task。这样每个 Task 的上下文更聚焦。
+> **关键变化**: 
+> - v1.0: 按功能模块拆分(一个Service包含所有入口的逻辑)
+> - v2.0: 按入口拆分业务层和接口层,每个入口对应独立的Task
+> - v3.0: **按入口+场景拆分到函数级别**,每个实现任务粒度≤50行代码,最大化并行度
 
 #### 2.2 每个任务的精准上下文定义 ⭐ v2.0 核心
 
@@ -259,12 +314,29 @@ flowchart TD
     }
   },
   
+  "test_generation": {
+    "enabled": true,
+    "test_file": "internal/refund/service/refund_service_test.go",
+    "test_cases": [
+      "TestCreateRefund_Normal",
+      "TestCreateRefund_OrderNotFound",
+      "TestCreateRefund_NotOwner",
+      "TestCreateRefund_InvalidStatus",
+      "TestCreateRefund_Timeout",
+      "TestCreateRefund_AmountExceeded",
+      "TestCreateRefund_Idempotent"
+    ],
+    "coverage_target": 0.85
+  },
+  
   "checkpoint": {
     "enabled": true,
     "check_items": [
       {"type": "file_exists", "path": "internal/refund/service/refund_service.go"},
       {"type": "function_exists", "signature": "func (*RefundService) CreateRefund(context.Context, *RefundRequest) (*RefundRecord, error)"},
-      {"type": "test_passes", "path": "internal/refund/service/refund_service_test.go"}
+      {"type": "file_exists", "path": "internal/refund/service/refund_service_test.go"},
+      {"type": "test_passes", "path": "internal/refund/service/refund_service_test.go"},
+      {"type": "coverage_threshold", "path": "internal/refund/service/refund_service.go", "threshold": 0.85}
     ]
   }
 }
@@ -324,28 +396,60 @@ flowchart TD
 
 ```mermaid
 graph TD
-    T01[T01: 枚举] --> T04[T04: DDL]
-    T02[T02: 错误码] --> T07[T07: 发起退款Service]
-    T02 --> T08[T08: 查询Service]
-    T03[T03: DTO] --> T11[T11: Handler]
-    T03 --> T12[T12: QueryHandler]
-    T03 --> T13[T13: Consumer]
-    T03 --> T14[T14: Job]
-    T04 --> T05[T05: Model]
-    T05 --> T06[T06: Repo]
-    T06 --> T07
-    T06 --> T08
-    T06 --> T09[T09: 结果处理Service]
-    T06 --> T10[T10: 超时关闭Service]
-    T07 --> T11
-    T08 --> T12
+    T01[T01: 枚举] --> T07[T07: DDL]
+    T02[T02: 错误码] --> T13[T13: CreateRefund正常]
+    T02 --> T14[T14: CreateRefund异常]
+    T03[T03: 退款请求DTO] --> T09[T09: Repo.Create]
+    T03 --> T18[T18: Handler.POST]
+    T04[T04: 退款响应DTO] --> T18
+    T05[T05: 查询请求DTO] --> T10[T10: Repo.GetByID]
+    T05 --> T19[T19: Handler.GET]
+    T06[T06: 查询响应DTO] --> T19
+    T07 --> T08[T08: Model]
+    T08 --> T09
+    T08 --> T10
+    T08 --> T11[T11: Repo.UpdateStatus]
+    T08 --> T12[T12: Repo.FindByOrderID]
     T09 --> T13
-    T10 --> T14
+    T09 --> T14
+    T10 --> T15[T15: GetRefundByID]
+    T11 --> T16[T16: HandleRefundResult]
+    T12 --> T13
+    T12 --> T14
+    T13 --> T18
+    T14 --> T18
+    T15 --> T19
+    T16 --> T20[T20: Consumer]
+    T17[T17: TimeoutClose] --> T21[T21: Job]
+    T01 --> T22[T22: 单测-基础设施]
+    T02 --> T22
+    T03 --> T22
+    T04 --> T22
+    T05 --> T22
+    T06 --> T22
+    T09 --> T23[T23: 单测-Repo]
+    T10 --> T23
+    T11 --> T23
+    T12 --> T23
+    T13 --> T24[T24: 单测-CreateRefund]
+    T14 --> T24
+    T15 --> T25[T25: 单测-查询]
+    T16 --> T25
+    T17 --> T25
+    T18 --> T26[T26: 单测-Handler]
+    T19 --> T26
+    T20 --> T26
+    T21 --> T26
+    T22 --> T27[T27: 执行单测汇总]
+    T23 --> T27
+    T24 --> T27
+    T25 --> T27
+    T26 --> T27
 ```
 
 ### Phase 4: 生成任务清单与状态文件
 
-输出两个文件:
+输出三个文件:
 
 #### 4.1 `task_manifest.json` — 任务定义(不变的部分)
 
@@ -353,24 +457,33 @@ graph TD
 {
   "plan_id": "refund-20260419",
   "created_at": "2026-04-19T17:00:00Z",
-  "version": "1.0.0",
-  "total_tasks": 16,
-  "max_parallelism": 4,
+  "version": "3.0.0",
+  "total_tasks": 27,
+  "max_parallelism": 6,
+  
+  "model_config": {
+    "planning_model": "claude-opus-4",
+    "planning_temperature": 0.3,
+    "execution_model": "claude-sonnet-4",
+    "execution_temperature": 0.7
+  },
   
   "tasks": [/* 所有任务定义,见上面的示例 */],
   
   "execution_order": [
-    ["T01", "T02", "T03"],
-    ["T04"],
-    ["T05"],
-    ["T06"],
-    ["T07", "T08", "T09", "T10"],
-    ["T11", "T12", "T13", "T14"],
-    ["T15", "T16"]
+    ["T01", "T02", "T03", "T04", "T05", "T06"],
+    ["T07"],
+    ["T08"],
+    ["T09", "T10", "T11", "T12"],
+    ["T13", "T14", "T15", "T16", "T17"],
+    ["T18", "T19", "T20", "T21"],
+    ["T22", "T23", "T24", "T25", "T26"],
+    ["T27"]
   ],
   
   "resumable": true,
-  "checkpoint_strategy": "after_each_task"
+  "checkpoint_strategy": "after_each_task",
+  "test_strategy": "test_driven_development"
 }
 ```
 
@@ -722,16 +835,172 @@ class PreciseContextResolver:
 | 任务清单 | `.aisdd/workspaces/session_xxx/task_manifest.json` | 任务定义和依赖关系 | 生成时写入,后续不变 |
 | 运行状态 | `.aisdd/workspaces/session_xxx/task_state.json` | 实时执行状态 | 每个任务完成后更新 |
 | 上下文索引 | `.aisdd/workspaces/session_xxx/context_index.json` | 文档切片的位置索引 | 生成时创建,辅助ContextResolver快速定位 |
+| 测试结果汇总 | `.aisdd/workspaces/session_xxx/test_results_summary.json` | 单测执行结果汇总 | 测试执行任务完成后生成 |
+| 覆盖率报告 | `.aisdd/workspaces/session_xxx/coverage_report.html` | HTML格式覆盖率报告 | 测试执行任务完成后生成 |
+
+---
+
+## 测试驱动开发流程 ⭐ v3.0 核心
+
+### 测试生成策略
+
+每个代码实现任务(definition/implementation类型)必须按照以下流程执行:
+
+```mermaid
+flowchart TD
+    A[开始实现任务] --> B{test_required?}
+    B -- 是 --> C[1. 分析测试场景]
+    B -- 否 --> D[直接实现代码]
+    C --> E[2. 生成测试文件框架]
+    E --> F[3. 编写测试用例]
+    F --> G[4. 实现生产代码]
+    G --> H[5. 执行测试]
+    H --> I{测试通过?}
+    I -- 是 --> J[6. 检查覆盖率]
+    I -- 否 --> K[修复代码]
+    K --> H
+    J --> L{覆盖率达标?}
+    L -- 是 --> M[写入checkpoint]
+    L -- 否 --> N[补充测试用例]
+    N --> F
+    D --> M
+    M --> O[任务完成]
+```
+
+### 测试用例生成规范
+
+**Given-When-Then格式**:
+
+```typescript
+describe('RefundService.CreateRefund', () => {
+  /**
+   * 场景: 正常退款流程
+   * Given: 用户已登录且订单状态为"已支付"
+   * When: 用户发起退款请求,金额为订单实付金额
+   * Then: 系统应返回退款成功,退款状态为"处理中"
+   */
+  it('should_create_refund_successfully_when_order_is_paid', async () => {
+    // Given
+    const mockOrder = { id: 'ORDER_001', status: 'PAID', amount: 100 };
+    mockOrderRepo.findById.mockResolvedValue(mockOrder);
+    
+    // When
+    const result = await refundService.createRefund({
+      orderId: 'ORDER_001',
+      amount: 100,
+      reason: 'Test refund'
+    });
+    
+    // Then
+    expect(result.status).toBe('PROCESSING');
+    expect(result.amount).toBe(100);
+  });
+});
+```
+
+### 测试执行与结果汇总
+
+#### 单测执行任务 (test_execution类型)
+
+每个批次的测试生成完成后,创建一个测试执行任务:
+
+```json
+{
+  "task_id": "T27",
+  "title": "执行所有单测并汇总结果",
+  "type": "test_execution",
+  "layer": "test",
+  "dependency_ids": ["T22", "T23", "T24", "T25", "T26"],
+  
+  "test_execution_config": {
+    "test_files": [
+      "internal/refund/consts/consts_test.go",
+      "internal/refund/dto/dto_test.go",
+      "internal/refund/repo/refund_repo_test.go",
+      "internal/refund/service/refund_service_test.go",
+      "internal/refund/handler/refund_handler_test.go"
+    ],
+    "coverage_report": true,
+    "fail_fast": false,
+    "parallel_execution": true,
+    "timeout_seconds": 300
+  },
+  
+  "output_constraints": {
+    "files": [".aisdd/workspaces/session_xxx/test_results_summary.json"],
+    "must_include": [
+      "total_tests",
+      "passed_tests",
+      "failed_tests",
+      "coverage_percentage",
+      "failed_test_details"
+    ]
+  }
+}
+```
+
+#### 测试结果汇总格式
+
+```json
+{
+  "plan_id": "refund-20260419",
+  "execution_time": "2026-04-19T18:30:00Z",
+  "duration_seconds": 45,
+  
+  "summary": {
+    "total_test_files": 5,
+    "total_test_cases": 42,
+    "passed": 40,
+    "failed": 2,
+    "skipped": 0,
+    "success_rate": 0.952
+  },
+  
+  "coverage": {
+    "total_lines": 850,
+    "covered_lines": 722,
+    "percentage": 0.85,
+    "by_file": [
+      {
+        "file": "internal/refund/service/refund_service.go",
+        "coverage": 0.92
+      },
+      {
+        "file": "internal/refund/repo/refund_repo.go",
+        "coverage": 0.88
+      }
+    ]
+  },
+  
+  "failed_tests": [
+    {
+      "test_file": "internal/refund/service/refund_service_test.go",
+      "test_name": "TestCreateRefund_Timeout",
+      "error_message": "Expected status PROCESSING, got TIMEOUT",
+      "stack_trace": "at line 145..."
+    }
+  ],
+  
+  "recommendations": [
+    "修复测试 TestCreateRefund_Timeout 中的超时逻辑",
+    "考虑为 RefundHandler 增加更多边界条件测试"
+  ]
+}
+```
 
 ---
 
 ## 注意事项
 
-1. **上下文最小化是硬性要求**: 每个 task 的 `precise_context.doc_slices` 不能包含"全文"/"全部章节"等粗粒度描述
-2. **断点是默认行为**: 所有任务默认启用 checkpoint,除非显式禁用
-3. **state.json 是唯一的真相来源**: 恢复执行时以 state.json 为准,不信任内存中的状态
-4. **幂等性**: 任务设计必须是幂等的——重复执行不会产生副作用(如重复INSERT需要有唯一键约束)
-5. **按入口拆分业务逻辑**: Service 层不应是一个大而全的类,而是按入口组织的方法集
+1. **SOTA模型强制要求**: 任务拆分和Plan生成阶段必须使用高级模型,禁止降级使用快速模型
+2. **粒度控制**: 每个任务预期执行时间≤10分钟,代码行数≤50行,超出的任务必须进一步拆分
+3. **测试驱动开发**: 所有implementation类型任务默认test_required=true,必须先生成测试再实现代码
+4. **上下文最小化是硬性要求**: 每个 task 的 `precise_context.doc_slices` 不能包含"全文"/"全部章节"等粗粒度描述
+5. **断点是默认行为**: 所有任务默认启用 checkpoint,除非显式禁用
+6. **state.json 是唯一的真相来源**: 恢复执行时以 state.json 为准,不信任内存中的状态
+7. **幂等性**: 任务设计必须是幂等的——重复执行不会产生副作用(如重复INSERT需要有唯一键约束)
+8. **按入口+场景拆分**: 业务层按入口和场景双维拆分,避免一个大而全的方法
+9. **并行度监控**: L0和L1层并行度应≥60%,低于此值需要重新评估拆分策略
 
 ---
 

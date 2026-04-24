@@ -2,7 +2,7 @@
 skillId: task-executor
 name: 任务执行
 version: 2.0.0
-description: 并行调度子Agent,在独立隔离的Context Window中执行任务清单。支持断点续跑、精准上下文加载、TDD模式。每个任务只加载自己需要的最小文档切片。
+description: 强制使用Sub Agent/独立Context并行调度执行任务清单。支持断点续跑、精准上下文加载、强制TDD单测、测试报告汇总。每个任务只加载自己需要的最小文档切片。
 trigger:
   - task_manifest.json 生成后自动触发
 dependencies:
@@ -11,19 +11,22 @@ output:
   - 修改后的源代码文件(已暂存)
   - 单元测试文件(已暂存)
   - task_state.json (更新后的运行状态)
-tags: [execution, tdd, parallel, agent, checkpoint, resume, context-minimization]
+  - tester_report.md (所有编码任务的单测结果汇总)
+tags: [execution, tdd, parallel, sub-agent, checkpoint, resume, context-minimization, test-report]
 ---
 
 # 任务执行 Skill
 
 ## 概述
 
-任务执行 Skill 是整个 SDD/TDD 流程的核心执行环节。它负责**并行调度子 Agent**,在**独立隔离的 Context Window** 中执行任务清单。
+任务执行 Skill 是整个 SDD/TDD 流程的核心执行环节。它负责**强制使用 Sub Agent 或独立 Context 并行调度**执行任务清单，最大化利用并行能力来提升执行速度、防止单 Context 因任务堆积而降智。
 
 > **v2.0 核心升级**:
 > 1. **断点续跑(Checkpoint & Resume)**: 中断后读取 `task_state.json`,跳过已完成任务,从断点恢复
 > 2. **精准上下文加载**: 使用 `PreciseContextResolver`,每个子Agent只接收文档切片而非全文
 > 3. **心跳与超时检测**: 长时间无响应的任务自动判定为失败并触发重试
+> 4. **强制 Sub Agent 并行** ⭐ v2.1 新增: 同层任务必须通过 Sub Agent 或新 Context 并行分发,严禁串行在同一 Context 内执行
+> 5. **强制单测 + 测试报告** ⭐ v2.1 新增: 所有编码类任务必须生成并运行单测,结果统一写入 `tester_report.md`
 
 ## 核心原则
 
@@ -50,17 +53,38 @@ flowchart LR
     end
 ```
 
-### 2. TDD 驱动
+### 2. TDD 驱动（编码任务强制）
 
-采用测试驱动开发模式:
-- 先生成单测骨架(红灯)
-- 再生成实现代码(绿灯)
-- 最后检查测试通过
+所有 `type` 为 `coding` / `implementation` / `feature` 的任务强制采用 TDD 模式，**不可跳过**:
+- 先生成单测骨架（红灯 ❌，预期编译/运行失败）
+- 再生成实现代码（绿灯 ✅，测试全部通过）
+- 运行单测并采集结果，写入 `tester_report.md`
+- 测试未通过 → 任务不得标记为 `success`，必须修复后重试
 
-### 3. 并行执行 + 断点安全
+非编码任务（如文档、配置、脚本类）可不强制 TDD，但建议做冒烟校验。
+
+### 3. 强制并行：Sub Agent 优先 ⭐ v2.1 新增
+
+**这是硬约束，不可妥协**：同一 Level 内的任务绝对不允许串行在同一 Context 内顺序执行。
+
+```
+优先级 1 — Sub Agent 模式（推荐）:
+  每个任务 → 独立 Sub Agent → 完全隔离的 Context
+  适用: Claude Code / CatPaw / Cursor 等支持 sub agent 工具调用的环境
+
+优先级 2 — 新 Context 并行模式（降级）:
+  环境不支持 sub agent 时，为每个任务启动独立的新会话/新 context
+  任务完成后将结果文件路径和状态写回主调度器
+  适用: 不支持 sub agent 的环境
+
+❌ 严禁: 在同一 Context 内逐个串行执行同层所有任务
+         原因: 上下文累积会导致 AI 降智，且无法利用并行加速
+```
+
+### 4. 并行执行 + 断点安全
 
 基于任务依赖拓扑排序:
-- 无依赖的任务并发执行
+- 无依赖的任务强制并发执行（Sub Agent 或新 Context）
 - 每个任务完成后立即写 checkpoint
 - 中断后可从最近 checkpoint 恢复
 
@@ -190,6 +214,52 @@ async def execute_plan(manifest, state):
     return state
 ```
 
+#### 1.1.1 Sub Agent 并行分发规则
+
+```python
+async def execute_level_parallel(tasks, resolver, state_persister):
+    """
+    同层任务并行分发 — 强制使用 Sub Agent 或新 Context
+    """
+    if supports_sub_agent():  # 优先判断当前环境是否支持 sub agent
+        # === 模式 1: Sub Agent 并行 ===
+        # 为每个任务创建独立 Sub Agent，完全隔离 context
+        agents = []
+        for task in tasks:
+            context = resolver.resolve(task['precise_context'])
+            agent = launch_sub_agent(
+                prompt=render_task_prompt(task, context),
+                task_id=task['id'],
+                isolated=True   # 每个 agent 拥有独立 context，互不干扰
+            )
+            agents.append((task['id'], agent))
+        
+        # 等待所有 sub agent 完成
+        results = await asyncio.gather(*[a.wait() for _, a in agents])
+        return results
+    
+    else:
+        # === 模式 2: 新 Context 并行（降级方案）===
+        # 在不支持 sub agent 的环境中，为每个任务开启独立 context 窗口
+        log("⚠️ 当前环境不支持 Sub Agent，启用新 Context 并行模式")
+        contexts = []
+        for task in tasks:
+            context = resolver.resolve(task['precise_context'])
+            ctx = open_new_context(
+                prompt=render_task_prompt(task, context),
+                task_id=task['id'],
+                output_path=get_task_output_path(task['id'])
+            )
+            contexts.append(ctx)
+        
+        # 等待所有 context 完成并收集结果
+        results = await asyncio.gather(*[c.wait() for c in contexts])
+        return results
+```
+
+> ⚠️ **调用者注意**: 主调度器 `execute_plan` 不得在 `for task in tasks` 循环中 `await` 单个任务——
+> 所有同层任务必须先全部提交（launch），再统一等待（gather）。
+
 #### 1.2 单个任务的完整执行生命周期
 
 ```mermaid
@@ -214,15 +284,16 @@ sequenceDiagram
         A->>A: 执行任务...
     end
     
-    alt TDD模式
-        A->>A: Step1: 写测试骨架 (红灯)
-        A->>A: Step2: 写实现代码 (绿灯)
-        A->>A: Step3: 运行测试
-    else 非TDD模式
-        A->>A: 直接实现
+    alt 编码任务（type=coding/implementation/feature）
+        A->>A: Step1: 写测试骨架 (红灯 ❌)
+        A->>A: Step2: 写实现代码 (绿灯 ✅)
+        A->>A: Step3: 运行单测，采集结果
+        A->>F: 将单测结果写入 tester_report.md
+    else 非编码任务
+        A->>A: 直接实现 + 冒烟校验
     end
     
-    A-->>M: 返回执行结果
+    A-->>M: 返回执行结果（含 test_result）
     
     M->>V: validate(result, checkpoint_items)
     V->>F: 检查文件是否存在
@@ -238,6 +309,23 @@ sequenceDiagram
 ```
 
 ### Phase 2: 子Agent调用 — 精准上下文版 ⭐ v2.0 核心
+
+#### 2.0 Sub Agent 启动规范
+
+在向子 Agent 下发任务前，主调度器必须明确以下内容：
+
+```yaml
+子 Agent 隔离要求:
+  - 每个子 Agent 拥有独立、全新的 Context Window（不继承主 context 的历史）
+  - 子 Agent 不得读取其他任务的工作目录
+  - 子 Agent 的唯一输入: 任务 Prompt + 精准上下文切片
+  - 子 Agent 的唯一输出: 修改的文件列表 + 单测结果（编码任务）+ 状态码
+
+并行约束:
+  - 同层所有 Sub Agent 必须同时 launch，不得等待某个完成再启动下一个
+  - 主调度器通过 gather/join 统一等待所有 Sub Agent 结束
+  - 任意 Sub Agent 失败不中断其他 Sub Agent 的执行
+```
 
 #### 2.1 子Agent Prompt 模板 (v2.0)
 
@@ -328,40 +416,62 @@ sequenceDiagram
 
 ### 🔧 执行步骤
 
-{{#if test_required}}
-#### TDD 模式
+{{#if is_coding_task}}
+#### TDD 模式（编码任务强制，不可跳过）
 
 **Step 1 — 红灯**: 创建测试文件
-创建 `{{test_file_path}}`,编写以下测试用例:
+创建 `{{test_file_path}}`，编写以下测试用例:
 {{#each test_cases}}
 - `Test{{this.name}}`: {{this.description}}
 {{/each}}
 
-运行测试确认红灯❌ (预期失败)
+运行测试，确认红灯 ❌（此时测试应失败，因为实现尚未存在）
 
 **Step 2 — 绿灯**: 创建实现文件
-创建 `{{impl_file_path}}`,实现上述函数使测试通过。
+创建 `{{impl_file_path}}`，实现上述函数，使所有测试通过。
 
-**Step 3 — 验证**: 运行测试
+**Step 3 — 运行单测并采集结果**
 执行: `{{test_command}}`
-确保全部通过 ✅
+
+⚠️ **强制要求**:
+- 必须实际运行测试命令，不得仅声称「测试通过」
+- 若测试失败，必须修复实现代码，循环直到全部通过 ✅
+- 测试全部通过后，将以下内容追加写入 `{{tester_report_path}}`:
+
+```markdown
+## {{task_id}} — {{title}}
+
+- **测试文件**: `{{test_file_path}}`
+- **执行命令**: `{{test_command}}`
+- **执行时间**: {{executed_at}}
+- **结果**: ✅ 通过 / ❌ 失败
+- **用例数**: {{total_cases}} 个（通过 {{passed}}，失败 {{failed}}）
+- **覆盖率**: {{coverage}}%（如工具支持）
+- **失败详情**（如有）:
+  ```
+  {{failure_output}}
+  ```
+```
+
 {{else}}
 
-#### 直接实现模式
+#### 直接实现模式（非编码任务）
 
-直接创建/修改实现文件,满足输出约束即可。
+直接创建/修改实现文件，满足输出约束即可。
 
-运行编译/类型检查确认无误。
+运行编译/类型检查确认无误。建议附上冒烟命令的输出结果。
 {{/if}}
 
 ---
 
 ### ⚠️ 重要规则
 
-1. **只使用上面提供的上下文**,不要读取其他文件
-2. **严格按照输出约束产出**,不要多也不要少
+1. **只使用上面提供的上下文**，不要读取其他文件
+2. **严格按照输出约束产出**，不要多也不要少
 3. **保持与参考代码一致的风格**
 4. **完成后列出所有修改的文件路径**
+5. **编码任务必须实际运行单测**，不得跳过或仅声称通过——测试未通过则任务视为失败
+6. **单测结果必须追加写入 `tester_report.md`**，格式严格按照模板填写
 ```
 
 #### 2.2 ContextResolver 实现
@@ -720,6 +830,104 @@ class IntegrationMerger:
         return len(conflicts) == 0, conflicts
 ```
 
+### Phase 5: 测试报告汇总 ⭐ v2.1 新增
+
+所有编码任务执行完成后（或每层结束后），主调度器负责将各子 Agent 写入的单测片段合并，生成完整的 `tester_report.md`。
+
+#### 5.1 tester_report.md 格式规范
+
+报告路径: `.aisdd/workspaces/session_xxx/tester_report.md`
+
+```markdown
+# 单元测试报告
+
+**计划 ID**: {{plan_id}}
+**生成时间**: {{generated_at}}
+**执行模式**: Sub Agent 并行 / 新 Context 并行
+
+---
+
+## 汇总
+
+| 指标 | 数值 |
+|------|------|
+| 编码任务总数 | {{total_coding_tasks}} |
+| 已运行单测 | {{tested_count}} |
+| 全部通过 ✅ | {{all_passed_count}} |
+| 存在失败 ❌ | {{failed_count}} |
+| 未运行单测 ⚠️ | {{skipped_count}} |
+| 平均覆盖率 | {{avg_coverage}}% |
+
+---
+
+## 各任务单测结果
+
+<!-- 以下内容由各子 Agent 在执行过程中追加写入，主调度器不覆盖 -->
+
+## T01 — 示例任务标题
+
+- **测试文件**: `src/__tests__/example.test.ts`
+- **执行命令**: `pnpm test src/__tests__/example.test.ts`
+- **执行时间**: 2026-04-22T10:30:00Z
+- **结果**: ✅ 通过
+- **用例数**: 8 个（通过 8，失败 0）
+- **覆盖率**: 92%
+
+---
+
+## 待人工介入
+
+> 以下任务的单测存在失败，需人工检查后重新执行:
+
+{{#each failed_tasks}}
+- [ ] **{{this.task_id}}** — {{this.title}}：{{this.failure_summary}}
+{{/each}}
+```
+
+#### 5.2 主调度器汇总逻辑
+
+```python
+def generate_tester_report(manifest, state, report_path):
+    """
+    所有任务执行完毕后，生成最终汇总报告
+    各任务片段已由子 Agent 追加写入，此处只更新 Header 汇总区
+    """
+    coding_tasks = [
+        t for t in manifest['tasks']
+        if t['type'] in ('coding', 'implementation', 'feature')
+    ]
+    
+    total   = len(coding_tasks)
+    passed  = sum(1 for t in coding_tasks
+                  if state['task_states'].get(t['id'], {}).get('test_result') == 'passed')
+    failed  = sum(1 for t in coding_tasks
+                  if state['task_states'].get(t['id'], {}).get('test_result') == 'failed')
+    skipped = total - passed - failed
+    
+    # 更新报告头部汇总表（不覆盖各任务详情区）
+    update_report_header(report_path, {
+        'total_coding_tasks': total,
+        'all_passed_count': passed,
+        'failed_count': failed,
+        'skipped_count': skipped,
+        'generated_at': datetime.utcnow().isoformat(),
+    })
+    
+    # 如有失败任务，追加「待人工介入」区块
+    failed_tasks = [
+        {'task_id': t['id'], 'title': t['title'],
+         'failure_summary': state['task_states'][t['id']].get('last_error', '未知')}
+        for t in coding_tasks
+        if state['task_states'].get(t['id'], {}).get('test_result') == 'failed'
+    ]
+    if failed_tasks:
+        append_failed_section(report_path, failed_tasks)
+        log(f"⚠️ {len(failed_tasks)} 个任务单测失败，请查看 tester_report.md")
+    
+    log(f"📊 测试报告已生成: {report_path}")
+    log(f"   总计 {total} 个编码任务 | ✅ {passed} 通过 | ❌ {failed} 失败 | ⚠️ {skipped} 未运行")
+```
+
 ## 执行状态管理
 
 ### 完整状态机
@@ -774,8 +982,10 @@ stateDiagram-v2
       "tokens_used": 5200,
       "files_modified": ["internal/refund/service/refund_service.go"],
       "tests_passed": true,
+      "test_result": "passed",
       "coverage": "87%",
-      "checkpoint_verified": true
+      "checkpoint_verified": true,
+      "tester_report_updated": true
     },
     {
       "task_id": "T13",
@@ -792,27 +1002,45 @@ stateDiagram-v2
 
 ## 配置项
 
-在 `.aisdd/config.md` 中可配置:
+在 `.aisdd/config.json` 中可配置:
 
-```markdown
-## 任务执行配置
-- **最大并行数**: 4
-- **单个任务最大重试次数**: 2
-- **心跳间隔(秒)**: 30
-- **心跳超时阈值(秒)**: 300 (5分钟无心跳视为超时)
-- **单任务Token上限**: 8000 (超过则警告)
-- **断点续跑**: true (默认开启)
-- **快速校验**: true (恢复时对已完成任务做轻量验证)
-- **状态持久化频率**: every_task (每个任务完成后) / every_level (每层完成后)
+```json
+{
+  "task_executor": {
+    "parallel_mode": "sub_agent",
+    "max_parallel": 4,
+    "max_retry": 2,
+    "heartbeat_interval_sec": 30,
+    "heartbeat_timeout_sec": 300,
+    "max_tokens_per_task": 8000,
+    "checkpoint_resume": true,
+    "fast_verify_on_resume": true,
+    "state_persist_freq": "every_task",
+    "force_tdd_for_coding": true,
+    "tester_report_path": ".aisdd/workspaces/{session_id}/tester_report.md"
+  }
+}
 ```
+
+| 配置项 | 默认值 | 说明 |
+|--------|--------|------|
+| `parallel_mode` | `sub_agent` | 并行模式：`sub_agent`（优先）或 `new_context`（降级）|
+| `max_parallel` | `4` | 最大并行任务数 |
+| `max_retry` | `2` | 单任务最大重试次数 |
+| `heartbeat_timeout_sec` | `300` | 超过此时间无心跳视为超时 |
+| `max_tokens_per_task` | `8000` | 超过则警告 |
+| `force_tdd_for_coding` | `true` | 编码任务强制 TDD + 单测，**不建议关闭** |
+| `tester_report_path` | 见上 | 测试报告输出路径 |
 
 ## 注意事项
 
-1. **上下文最小化是硬约束**: 子Agent收到的上下文不应超过 8K tokens,否则质量会下降
-2. **状态持久化是安全的**: 使用 write-to-temp + rename 模式,防止写到一半崩溃
+1. **上下文最小化是硬约束**: 子Agent收到的上下文不应超过 8K tokens，否则质量会下降
+2. **状态持久化是安全的**: 使用 write-to-temp + rename 模式，防止写到一半崩溃
 3. **幂等性是前提**: 所有任务必须是幂等的——重复执行不会产生副作用
-4. **心跳是必须的**: 子Agent必须定期更新 heartbeat,否则会被判定为超时
-5. **恢复优先于重跑**: 中断后优先尝试恢复,只有确定无法恢复时才重跑
+4. **心跳是必须的**: 子Agent必须定期更新 heartbeat，否则会被判定为超时
+5. **恢复优先于重跑**: 中断后优先尝试恢复，只有确定无法恢复时才重跑
+6. **Sub Agent 并行是硬约束** ⭐: 同层任务必须并行，任何情况下不得在同一 Context 内串行执行多个任务
+7. **编码任务单测不可省略** ⭐: 未提供单测运行结果的编码任务不得标记为 `success`，测试报告是交付物的一部分
 
 ## 相关 Skill
 
