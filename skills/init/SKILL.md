@@ -11,7 +11,7 @@ output:
   - 完整的 `.aisdd/` 目录骨架
   - 规范模板文件
   - 默认配置文件
-tags: [initialization, setup, infrastructure]
+tags: [initialization, setup, infrastructure, constitution]
 ---
 
 # 项目初始化 Skill
@@ -55,7 +55,8 @@ tags: [initialization, setup, infrastructure]
 │       ├── contracts/
 │       └── tests/
 ├── workspaces/               # 临时工作区（单次 Pipeline 产物）
-└── config.md               # 项目级配置
+├── config.md               # 项目级配置
+└── Constitution.md         # 项目宪法（由 constitution skill 生成）
 ```
 
 ### 3. 写入规范模板
@@ -146,7 +147,17 @@ tags: [initialization, setup, infrastructure]
 []
 ```
 
-### 6. 完成提示
+### 6. 触发 Constitution 生成
+
+初始化完成后，**立即自动触发 constitution skill**，为项目生成宪法文档。
+
+- 如果是**新项目**（无代码库），进入新项目模式，通过多轮提问收集项目信息。
+- 如果是**已有项目**（代码库存在），进入已有项目模式，自动分析代码库生成宪法草案。
+
+> **注意**：若用户希望跳过宪法生成，可在 `config.md` 中设置 `skip_constitution: true`。
+> 但强烈建议不要跳过——没有宪法的项目，AI Agent 将缺乏方向约束。
+
+### 7. 完成提示
 
 输出提示信息：
 ```
@@ -154,15 +165,17 @@ tags: [initialization, setup, infrastructure]
 
 请完成以下配置：
 1. 编辑 `.aisdd/config.md` 填写项目基本信息
-2. 将现有的业务文档放入 `.aisdd/knowledges/business/` 目录
-3. 运行 kb-manager skill 构建知识库
+2. 确认或完善 `.aisdd/Constitution.md` 项目宪法
+3. 将现有的业务文档放入 `.aisdd/knowledges/business/` 目录
+4. 运行 kb-manager skill 构建知识库
 
 目录结构：
 .aisdd/
-├── rules/          # 规范模板
-├── knowledges/     # 知识库
-├── workspaces/     # 工作区
-└── config.md     # 配置文件
+├── rules/             # 规范模板
+├── knowledges/        # 知识库
+├── workspaces/        # 工作区
+├── config.md          # 配置文件
+└── Constitution.md    # 项目宪法 ⭐
 ```
 
 ## 输出产物
@@ -173,6 +186,7 @@ tags: [initialization, setup, infrastructure]
 | 规范模板 | `.aisdd/rules/*.md` | 8 个内置规范文件(见上方清单) |
 | 配置文件 | `.aisdd/config.md` | 项目级配置（待填写） |
 | 知识库索引 | `.aisdd/knowledges/INDEX.md` | 初始索引文件 |
+| 项目宪法 | `.aisdd/Constitution.md` | 项目最高约束文档（由 constitution skill 生成） |
 
 ## 注意事项
 
@@ -183,5 +197,6 @@ tags: [initialization, setup, infrastructure]
 
 ## 相关 Skill
 
+- **自动触发**：[constitution](../constitution/SKILL.md) - 初始化后立即触发，生成项目宪法
 - **后续 Skill**：[kb-manager](../kb-manager/SKILL.md) - 初始化后应立即执行知识库构建
-- **配置依赖**：所有后续 Skill 均依赖 `config.md` 中的项目配置
+- **配置依赖**：所有后续 Skill 均依赖 `config.md` 中的项目配置，并受 `Constitution.md` 约束

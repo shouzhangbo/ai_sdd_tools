@@ -1,17 +1,25 @@
 ---
 skillId: tech-design-generate
 name: 技术文档生成
-version: 2.0.0
-description: 基于锁定的PRD和现有代码库上下文,生成技术方案设计文档。强制要求包含完整入口清单、数据流/信息流图、以及技术与业务的映射关系,确保技术文档与业务文档可双向追溯
+version: 3.2.0
+description: 基于锁定的PRD和现有代码库上下文,生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求包含完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
 trigger:
   - prd_final.lock.md 生成并通过评审后自动触发
   - 用户手动执行 tech-design
 dependencies:
   - prd-review
   - kb-manager
+  - constitution
+  - adr                   # commit 状态的 ADR 作为架构约束
 output:
-  - .aisdd/workspaces/session_xxx/tech_design_draft.md
-tags: [tech-design, architecture, api, entry-point, data-flow, traceability]
+  - .aisdd/workspaces/session_xxx/tech-design.md
+  - .aisdd/workspaces/session_xxx/contracts/api-contract.yaml
+  - .aisdd/workspaces/session_xxx/data-model/data-model.md
+templates:
+  - skills/tech-design-generate/templates/tech-design-template.md
+  - skills/tech-design-generate/templates/api-contract-template.yaml
+  - skills/tech-design-generate/templates/data-model-template.md
+tags: [tech-design, architecture, api, entry-point, data-flow, traceability, openapi, er-diagram, class-diagram, multi-scheme-comparison, tech-assessment, three-doc-split, adr-constraint]
 ---
 
 # 技术文档生成 Skill
@@ -21,6 +29,16 @@ tags: [tech-design, architecture, api, entry-point, data-flow, traceability]
 技术文档生成 Skill 负责将评审通过的 PRD 转化为可执行的技术设计方案。它遵循"规范驱动开发"理念,在编码前先完成设计文档的编写。
 
 > **v2.0 核心升级**: 强制要求技术文档必须建立**完整的入口清单 + 数据流/信息流追踪 + 技术↔业务双向映射**,确保技术设计与PRD之间可以无缝追溯。任何无法追溯到业务需求的技术设计都是过度工程;任何无法找到技术落地的业务需求都是空谈。
+
+> **v3.1 核心升级**：强制要求将技术设计输出**拆分为三份独立文档**，职责分离、便于独立评审和维护：
+>
+> | 文档 | 文件名 | 职责 | 模板 |
+> |------|--------|------|------|
+> | **技术设计文档** | `tech-design.md` | 整体架构、入口清单、数据流、时序图、技术特性评估、多方案对比 | [tech-design-template.md](./templates/tech-design-template.md) |
+> | **API 接口契约** | `contracts/api-contract.yaml` | 所有 HTTP API 的 OpenAPI 3.1 定义，包含请求/响应 Schema、错误码、枚举 | [api-contract-template.yaml](./templates/api-contract-template.yaml) |
+> | **数据模型文档** | `data-model/data-model.md` | E-R 图、类图、DDL、字段↔PRD术语对照表、索引设计、迁移方案 | [data-model-template.md](./templates/data-model-template.md) |
+>
+> 三份文档相互引用，通过 `EP-xxx` 入口编号和 `FR-xxx` 需求编号建立追溯链路。
 
 ## 核心原则
 
@@ -70,6 +88,128 @@ PRD 需求条目 ←→ 技术功能点 ←→ 接口/数据结构 ←→ 代码
 
 ## 执行流程
 
+### 0. Constitution 合规检查（前置强制步骤）
+
+> ⚠️ **此步骤是强制前置步骤，不可跳过。** 任何绕过此检查直接生成技术设计的行为都违反 Skill 规范。
+
+#### 0.1 检查 Constitution.md 是否存在
+
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 停止执行
+  - 输出错误: "❌ 未找到项目宪法文档 (.aisdd/Constitution.md)。请先执行 constitution skill 生成项目宪法后再继续。"
+  - 终止当前 Skill
+```
+
+#### 0.2 加载并解析 Constitution.md
+
+读取 `.aisdd/Constitution.md`，重点提取以下约束条款：
+
+| 章节 | 提取内容 | 用于约束 |
+|------|---------|--------|
+| 第一章 IN SCOPE | 功能范围边界 | 检查技术方案是否超出业务范围 |
+| 第一章 OUT OF SCOPE | 禁止实现的功能 | 阻止越界设计 |
+| 第二章 技术栈锁定 | 允许的语言/框架/组件 | 检查选型合规性 |
+| 第二章 架构约束规则 | 分层/调用规则 | 检查架构设计合规性 |
+| 第二章 通信规范 | API风格/协议要求 | 检查接口设计合规性 |
+| 第三章 业务域划分 | 各域的职责边界 | 检查是否跨域越权 |
+| 第三章 业务规则宪法 | 不可违背的业务规则 | 检查业务逻辑合规性 |
+| 第四章 外部交互约束 | 禁止的集成行为 | 检查外部依赖合规性 |
+| 第五章 禁止技术清单 | 禁止使用的技术/做法 | 检查技术选型合规性 |
+
+#### 0.3 PRD 与宪法边界核查
+
+在加载 PRD 之后，对照宪法进行边界核查：
+
+```
+宪法合规核查（技术设计生成前）:
+□ 本次 PRD 的功能是否在宪法第一章 IN SCOPE 范围内？
+□ 是否涉及宪法第一章 OUT OF SCOPE 中明确禁止的功能？
+□ 计划使用的技术选型是否在宪法第二章技术栈锁定范围内？
+□ 设计方案是否符合宪法第二章的架构约束规则？
+□ API 设计是否符合宪法第二章的通信规范？
+□ 是否存在跨越宪法第三章业务域边界的设计？
+□ 是否违反宪法第三章的业务规则宪法？
+□ 外部系统集成方式是否符合宪法第四章规定？
+□ 是否使用了宪法第五章禁止技术清单中的技术？
+```
+
+**如发现任何违规：**
+
+```
+⚠️ 宪法冲突检测
+
+【冲突描述】
+当前任务: 生成技术设计文档
+冲突条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+冲突内容: [详细描述冲突点]
+
+【选项】
+A. 调整技术设计方案，使其符合宪法约束
+B. 启动宪法修订程序（修改 Constitution.md，需人工确认）
+C. 确认此为已知豁免项（需提供充分理由）
+
+⛔ 等待人工决策后继续。严禁绕过宪法约束自动生成设计。
+```
+
+> **只有通过全部核查项（或人工明确豁免），才可继续执行后续步骤。**
+
+#### 0.4 ADR 架构约束检查
+
+> **重要**：commit 状态的 ADR 是项目已确认的架构决策，技术设计必须与之保持一致。
+
+```yaml
+检查路径: .aisdd/adr/commit/
+索引文件: .aisdd/adr/adr_index.json
+
+如果 commit/ 目录为空:
+  - 输出提示: "ℹ️ 未找到生效的 ADR 约束，技术设计不受历史决策约束。"
+  - 继续执行
+
+如果存在生效 ADR:
+  1. 读取 .aisdd/adr/adr_index.json，筛选 status=commit 的条目
+  2. 逐一读取 commit/ 目录下的 ADR 文件
+  3. 提取每条 ADR 的决策内容（Decision 章节）作为约束
+  4. 建立约束清单，用于后续技术方案校验
+```
+
+**ADR 约束提取规则**：
+
+| ADR decision_type | 约束内容 | 影响的技术设计部分 |
+|-------------------|---------|-------------------|
+| `tech-stack` | 技术选型决策 | 不得使用被否决的技术，必须使用选定的技术 |
+| `architecture` | 架构模式决策 | 必须遵循选定的架构模式（如微服务/单体） |
+| `communication` | 通信方式决策 | API 风格、协议必须符合决策（如 REST/gRPC） |
+| `data-storage` | 数据存储决策 | 数据库选型、存储策略必须符合决策 |
+| `security` | 安全机制决策 | 认证授权方式必须符合决策 |
+| `external-integration` | 外部集成决策 | 第三方系统集成方式必须符合决策 |
+
+**约束冲突处理**：
+
+```
+⚠️ ADR 约束冲突检测
+
+【冲突描述】
+当前技术设计: [设计内容]
+冲突 ADR: ADR-{NNN} - {标题}
+ADR 决策内容: [从 Decision 章节提取]
+
+【选项】
+A. 调整技术设计方案，遵循 ADR 决策
+B. 发起新 ADR 以替代旧决策（需执行 adr-generate + adr-commit）
+C. 确认此为特殊场景豁免（需提供充分理由并记录）
+
+⛔ 等待人工决策后继续。严禁绕过 ADR 约束自动生成设计。
+```
+
+> **ADR 与 Constitution 的优先级**：
+> - Constitution 定义的是**项目级规范**（适用于所有需求）
+> - ADR 记录的是**具体决策**（针对特定问题）
+> - 当两者存在冲突时，优先遵循 Constitution，同时提示用户考虑更新 ADR
+
+---
+
 ### 1. 加载输入
 
 #### 1.1 加载锁定PRD
@@ -99,7 +239,98 @@ PRD 需求条目 ←→ 技术功能点 ←→ 接口/数据结构 ←→ 代码
 用途: 确保生成的文档符合团队规范格式
 ```
 
-### 2. 需求规模评估
+#### 1.4 加载生效 ADR（可选但推荐）
+
+```yaml
+可选加载: .aisdd/adr/adr_index.json + .aisdd/adr/commit/*.md
+用途:
+  - 了解项目已有的架构决策约束
+  - 确保技术方案与历史决策保持一致
+  - 避免重复讨论已决策的问题
+注: 此步骤已在 0.4 ADR 架构约束检查 中执行，此处为再次确认
+```
+
+### 2. 技术方案选型（多方案对比）⭐
+
+> **强制要求**：技术方案设计必须包含多方案对比，严禁直接给出唯一方案而不提备选项。选型对比是技术决策透明化的核心，也是后续 ADR 生成的来源。
+
+#### 2.1 方案识别
+
+针对本次需求中涉及的每一个**关键技术决策点**，必须识别并提出至少 2 个可行方案：
+
+```
+需要进行多方案对比的决策点示例：
+  - 数据存储选型（关系型 / 文档型 / KV / 图数据库）
+  - 消息队列选型（Kafka / RabbitMQ / RocketMQ / Redis Stream）
+  - 缓存策略（本地缓存 / 分布式缓存 / 多级缓存）
+  - 服务通信方式（REST / gRPC / GraphQL / 事件驱动）
+  - 并发处理策略（线程池 / 响应式 / 协程 / 异步队列）
+  - 分布式锁方案（Redis / ZooKeeper / 数据库乐观锁）
+  - 认证方式（JWT / Session / OAuth2 / API Key）
+  - 部署模式（单体 / 微服务 / Serverless）
+  - 数据一致性方案（强一致 / 最终一致 / SAGA / TCC）
+```
+
+#### 2.2 方案对比表模板
+
+每个技术决策点使用以下结构输出对比：
+
+```markdown
+### 技术决策 TD-{N}：{决策点名称}
+
+> 🎯 **背景**：[为什么需要做这个选型决策，来自 PRD 哪个需求]
+
+#### 方案对比
+
+| 维度 | 方案 A：{名称} | 方案 B：{名称} | 方案 C：{名称}（可选）|
+|------|--------------|--------------|--------------------|
+| **技术成熟度** | ★★★★★ | ★★★★☆ | ★★★☆☆ |
+| **性能** | 高吞吐，低延迟 | 中等 | 极高延迟，适合批量 |
+| **运维复杂度** | 低（云托管）| 高（需要自建集群）| 中 |
+| **开发成本** | 低（SDK 成熟）| 中 | 高（学习曲线陡）|
+| **团队熟悉度** | 熟悉 | 不熟悉 | 不熟悉 |
+| **与现有架构兼容性** | 高（已在用）| 需改造 | 需重构 |
+| **社区/生态** | 活跃 | 活跃 | 较小 |
+| **许可证** | Apache 2.0 | MIT | 商业许可 |
+| **适用场景** | 高并发写多读少 | 低延迟 OLTP | 超大规模离线 |
+
+#### 优劣分析
+
+**方案 A：{名称}**
+- ✅ 优势：[详细描述]
+- ⚠️ 劣势/风险：[详细描述]
+- 📦 典型使用场景：[描述]
+
+**方案 B：{名称}**
+- ✅ 优势：[详细描述]
+- ⚠️ 劣势/风险：[详细描述]
+- 📦 典型使用场景：[描述]
+
+#### 适用性分析（结合本项目约束）
+
+| 约束因素 | 说明 | 影响哪个方案 |
+|---------|------|------------|
+| 团队技术栈 | [当前团队主要使用 X 技术] | 倾向方案 A |
+| 性能要求 | [PRD 要求 QPS ≥ N] | 方案 B 不满足 |
+| 宪法约束 | [Constitution.md 第二章锁定了 X] | 方案 C 违规 |
+| 成本约束 | [预算限制] | 方案 C 排除 |
+
+#### 采用建议
+
+> **推荐方案：方案 {X}（{名称}）**
+>
+> 理由：[综合以上对比，结合项目约束，给出清晰的推荐理由。必须说明为什么不选其他方案。]
+>
+> ⚠️ 注意事项：[使用本方案时需要关注的风险或前提条件]
+>
+> 📋 本决策将生成 ADR-{N}，归档至知识库。
+```
+
+> **禁止行为**：严禁只列出一个方案直接说明采用，必须有对比才能体现选型的合理性。
+
+---
+
+### 3-prev. 需求规模评估
 
 根据 PRD 的规模和复杂度,自动决定产出的文档层级:
 
@@ -109,7 +340,7 @@ PRD 需求条目 ←→ 技术功能点 ←→ 接口/数据结构 ←→ 代码
 | **中型需求** | 功能点 3~10 个,影响模块 2~5 个,预计工作量 ≤ 10 人天 | 概要设计 + 详细设计 |
 | **大型需求** | 功能点 > 10 个,影响模块 > 5 个,预计工作量 > 10 人天 | 总体设计 + 概要设计 + 详细设计 |
 
-### 3. 入口清单生成 ⭐ v2.0 核心
+### 4-entry. 入口清单生成 ⭐ v2.0 核心
 
 这是 v2.0 的**第一步核心工作**——在开始任何详细设计之前,先穷举所有入口。
 
@@ -308,7 +539,7 @@ flowchart TD
 
 ---
 
-### 4. 数据流与信息流设计 ⭐ v2.0 核心
+### 5-flow. 数据流与信息流设计 ⭐ v2.0 核心
 
 在完成入口清单后,绘制完整的数据流和信息流图。
 
@@ -461,17 +692,311 @@ stateDiagram-v2
 
 ---
 
-### 5. 详细设计内容生成
+### 6-design. 整体设计与详细设计的图表规范 ⭐
 
-#### 5.1 API 契约定义
+> **强制要求**：整体设计和详细设计都必须包含 Mermaid 可视化图表，禁止只有文字描述。以下图表类型为强制输出项。
 
-生成 OpenAPI / Proto 结构定义:
+#### 6.1 整体设计必须包含的图表
+
+| 图表类型 | Mermaid 语法 | 用途 | 强制程度 |
+|---------|------------|------|---------|
+| **系统架构图/模块图** | `flowchart TD` | 展示整体分层架构和模块划分 | ✅ 必须 |
+| **数据流图 (DFD)** | `flowchart LR` | 展示数据在系统各组件间的流动 | ✅ 必须 |
+| **用例图 (Use Case)** | `flowchart TD` (模拟UML) | 展示各类角色与功能的交互关系 | ✅ 必须 |
+| **状态机图** | `stateDiagram-v2` | 展示业务实体的状态流转 | ✅ 有状态时必须 |
+| **E-R 图** | `erDiagram` | 展示数据模型与表关系 | ✅ 必须 |
+| **类图** | `classDiagram` | 展示核心类的结构与关系 | ✅ 必须 |
+
+#### 6.2 详细设计必须包含的图表
+
+| 图表类型 | Mermaid 语法 | 用途 | 强制程度 |
+|---------|------------|------|---------|
+| **时序图** | `sequenceDiagram` | 按每个入口展示完整调用链 | ✅ 每入口必须 |
+| **活动图/流程图** | `flowchart TD` | 展示核心业务流程决策分支 | ✅ 复杂流程必须 |
+| **交互图** | `sequenceDiagram` | 展示组件间协作 | ✅ 跨模块调用必须 |
+
+#### 6.3 用例图规范（Use Case Diagram）
+
+> 用例图必须展示：**参与者（Actor）**、**用例（Use Case）**、**系统边界（System Boundary）** 三要素。
+
+**用例图示例（以退款为例）**：
+
+```mermaid
+flowchart TD
+    subgraph "退款系统边界"
+        UC1["💳 发起退款申请\n(FR-001)"]
+        UC2["📋 填写退款原因和金额\n(FR-002)"]
+        UC3["🔍 查询退款进度\n(FR-005)"]
+        UC4["❌ 取消退款申请\n(FR-011)"]
+        UC5["✅ 审核退款（自动）\n(FR-008)"]
+        UC6["👨‍💼 审核退款（人工）\n(FR-009)"]
+        UC7["💰 执行资金退还\n(FR-003)"]
+        UC8["⏰ 超时自动关闭\n(FR-007)"]
+        UC9["📱 发送退款结果通知\n(FR-004)"]
+    end
+
+    Buyer["👤 买家 (Buyer)"]
+    Reviewer["👨‍💼 审核人员\n(Reviewer)"]
+    PaySystem["💳 支付系统\n(External)"]
+    Scheduler["⏰ 调度系统\n(System)"]
+
+    Buyer --> UC1
+    Buyer --> UC3
+    Buyer --> UC4
+    UC1 --> UC2
+    UC5 --> UC6
+    Reviewer --> UC6
+    UC7 --> UC9
+    PaySystem --> UC7
+    Scheduler --> UC8
+
+    style UC1 fill:#d4edda
+    style UC5 fill:#fff3cd
+    style UC6 fill:#fff3cd
+    style UC7 fill:#cce5ff
+```
+
+**用例图要求**：
+- 每个用例标注关联的 PRD 功能需求编号（FR-xxx）
+- 清晰区分系统内部用例和外部触发用例
+- 标注主要业务流程和备选流程的差异
+
+#### 6.4 整体架构图规范
+
+整体设计中的架构图必须展示分层结构：
+
+```mermaid
+flowchart TD
+    subgraph "接入层 (Entry Layer)"
+        HTTP["🌐 HTTP API\n/api/v1/..."]
+        MQ_C["📨 MQ Consumer\nRefundResultConsumer"]
+        CRON["⏰ Cron Job\nRefundTimeoutJob"]
+        WH["🔗 Webhook\nPaymentCallback"]
+    end
+
+    subgraph "业务逻辑层 (Business Layer)"
+        RS["🔧 RefundService\n退款核心逻辑"]
+        OS["📦 OrderService\n订单查询"]
+        NS["📢 NotificationService\n通知发送"]
+        AuditS["📋 AuditService\n审计日志"]
+    end
+
+    subgraph "基础设施层 (Infrastructure Layer)"
+        RR["🗄️ RefundRepository"]
+        OR["🗄️ OrderRepository"]
+        EventBus["📤 EventBus"]
+        Cache["⚡ Redis Cache"]
+    end
+
+    subgraph "外部系统 (External Systems)"
+        DB[("💾 MySQL")]
+        Redis[("⚡ Redis")]
+        MQ[("📨 RabbitMQ")]
+        Push["📱 推送服务"]
+    end
+
+    HTTP --> RS
+    MQ_C --> RS
+    CRON --> RS
+    WH --> RS
+
+    RS --> OS
+    RS --> NS
+    RS --> AuditS
+
+    RS --> RR
+    OS --> OR
+    RS --> EventBus
+    RS --> Cache
+
+    RR --> DB
+    OR --> DB
+    EventBus --> MQ
+    Cache --> Redis
+    NS --> Push
+```
+
+#### 6.5 数据模型设计（E-R 图）⭐
+
+> **强制要求**：必须使用 Mermaid `erDiagram` 语法绘制 E-R 图，清晰展示实体关系和关键字段。
+
+**E-R 图规范**：
+
+```mermaid
+erDiagram
+    ORDERS {
+        bigint id PK "主键"
+        bigint user_id FK "用户ID"
+        varchar order_no "订单编号"
+        decimal total_amount "订单金额"
+        tinyint status "订单状态"
+        timestamp created_at "创建时间"
+    }
+
+    REFUND_RECORDS {
+        bigint id PK "主键"
+        varchar order_id FK "订单编号"
+        bigint user_id FK "买家ID"
+        decimal apply_amount "申请退款金额"
+        decimal actual_amount "实际退款金额"
+        tinyint status "退款状态"
+        varchar reason_code "退款原因编码"
+        varchar reason_detail "原因补充说明"
+        varchar channel "退款渠道"
+        varchar channel_trade_no "渠道交易号"
+        timestamp created_at "创建时间"
+        timestamp finished_at "完成时间"
+    }
+
+    EVIDENCE_IMAGES {
+        bigint id PK "主键"
+        bigint refund_id FK "退款记录ID"
+        varchar url "图片地址"
+        bigint file_size "文件大小(bytes)"
+        timestamp uploaded_at "上传时间"
+    }
+
+    REFUND_AUDIT_LOGS {
+        bigint id PK "主键"
+        bigint refund_id FK "退款记录ID"
+        bigint operator_id "操作人ID"
+        varchar action "操作类型"
+        varchar before_status "操作前状态"
+        varchar after_status "操作后状态"
+        varchar remark "备注"
+        timestamp operated_at "操作时间"
+    }
+
+    ORDERS ||--o{ REFUND_RECORDS : "一个订单可有多次退款申请"
+    REFUND_RECORDS ||--o{ EVIDENCE_IMAGES : "一个退款单可有多张凭证"
+    REFUND_RECORDS ||--o{ REFUND_AUDIT_LOGS : "一个退款单有多条审计记录"
+```
+
+**E-R 图注意事项**：
+- 标注每个实体的主键（PK）和外键（FK）
+- 使用语义化的关系描述（中文说明关系含义）
+- 包含本次需求涉及的所有数据实体
+- 对于已有表新增字段的情况，在字段旁标注 `"NEW"` 说明
+
+#### 6.6 类图设计（Class Diagram）⭐
+
+> **强制要求**：必须使用 Mermaid `classDiagram` 语法绘制核心类图，展示领域模型的结构和关系。
+
+**类图规范**：
+
+```mermaid
+classDiagram
+    class RefundRecord {
+        +Long id
+        +String orderId
+        +Long userId
+        +BigDecimal applyAmount
+        +BigDecimal actualAmount
+        +RefundStatus status
+        +String reasonCode
+        +String reasonDetail
+        +LocalDateTime createdAt
+        +LocalDateTime finishedAt
+        +approve() void
+        +reject(reason String) void
+        +close(reason String) void
+        +markSuccess(actualAmount BigDecimal, channel String) void
+        +markFailed(errorMsg String) void
+    }
+
+    class RefundStatus {
+        <<enumeration>>
+        PENDING_REVIEW
+        APPROVED
+        PROCESSING
+        SUCCESS
+        FAILED
+        TIMEOUT_CLOSED
+        CANCELLED
+    }
+
+    class RefundService {
+        -RefundRepository refundRepo
+        -OrderService orderService
+        -EventBus eventBus
+        +createRefund(cmd CreateRefundCommand) RefundRecord
+        +processResult(cmd ProcessResultCommand) void
+        +timeoutClose(refundIds List) int
+        -validateOrder(orderId String) Order
+        -checkEligibility(order Order, cmd CreateRefundCommand) void
+    }
+
+    class RefundRepository {
+        <<interface>>
+        +save(refund RefundRecord) RefundRecord
+        +findById(id Long) Optional~RefundRecord~
+        +findByOrderId(orderId String) List~RefundRecord~
+        +findPendingTimeout(before LocalDateTime, limit int) List~RefundRecord~
+        +batchUpdateStatus(ids List, status RefundStatus) int
+    }
+
+    class RefundRepositoryImpl {
+        -JdbcTemplate jdbcTemplate
+        +save(refund RefundRecord) RefundRecord
+        +findById(id Long) Optional~RefundRecord~
+        +findByOrderId(orderId String) List~RefundRecord~
+        +findPendingTimeout(before LocalDateTime, limit int) List~RefundRecord~
+        +batchUpdateStatus(ids List, status RefundStatus) int
+    }
+
+    class CreateRefundCommand {
+        +String orderId
+        +Long userId
+        +BigDecimal amount
+        +String reasonCode
+        +String reasonDetail
+        +List~String~ evidenceImages
+    }
+
+    class RefundCreatedEvent {
+        +Long refundId
+        +String orderId
+        +Long userId
+        +BigDecimal amount
+        +LocalDateTime occurredAt
+    }
+
+    RefundRecord --> RefundStatus : uses
+    RefundService --> RefundRepository : depends on
+    RefundRepositoryImpl ..|> RefundRepository : implements
+    RefundService ..> CreateRefundCommand : processes
+    RefundService ..> RefundCreatedEvent : publishes
+```
+
+**类图要求**：
+- 必须展示核心领域对象（Entity/Aggregate）
+- 必须展示 Service 层的主要方法签名
+- 必须展示 Repository 接口（不展示实现细节）
+- 使用 `<<enumeration>>` 标注枚举类型
+- 使用 `<<interface>>` 标注接口
+- 清晰展示依赖（`..>`）、实现（`..|>`）、组合（`*--`）等关系
+
+---
+
+### 7-api. API 契约定义（OpenAPI 3.1 规范）
+
+> **强制要求**：所有 HTTP API 必须符合 **OpenAPI 3.1** 规范（注意：不是 3.0）。
+> OpenAPI 3.1 与 3.0 的关键差异：
+> - `nullable` 字段废弃，改用 `type: ["string", "null"]` 语法
+> - `$schema` 使用 JSON Schema Draft 2020-12
+> - 支持 `webhooks` 顶层字段
+> - `exclusiveMinimum`/`exclusiveMaximum` 改为数值而非 boolean
+
+生成符合 OpenAPI 3.1 规范的 API 定义：
 
 ```yaml
-openapi: 3.0.0
+openapi: 3.1.0
 info:
   title: 订单退款 API
   version: 1.0.0
+  description: |
+    关联 PRD: prd_final.lock.md Vx.x.x
+    业务域: 退款域（Refund Domain）
 paths:
   /api/v1/orders/{orderId}/refund:
     post:
@@ -549,7 +1074,7 @@ components:
           description: '预计完成时间'
 ```
 
-#### 5.2 数据库变更(DDL)
+#### 7.2 数据库变更(DDL)
 
 生成数据库表结构变更脚本,**每个字段都标注业务含义**:
 
@@ -628,7 +1153,7 @@ CREATE TABLE `refund_records` (
 | review_type | 审核方式 | 系统判定 | UPDATE(审核时) | 只读 |
 | reject_reason | 拒绝原因 | 审核人填写 | UPDATE(拒绝时) | 只读 |
 
-#### 5.3 时序图(必须覆盖所有入口)
+#### 7.3 时序图（必须覆盖所有入口）
 
 **不再只有一个大时序图,而是按入口分别绘制**:
 
@@ -769,7 +1294,86 @@ sequenceDiagram
     Job-->>Scheduler: 完成 (耗时 < 4min)
 ```
 
-#### 5.4 影响范围评估
+#### 7.4 技术特性评估（并发参数、技术缺陷与特点）⭐
+
+> **强制要求**：每份技术设计文档必须包含技术特性评估章节，量化说明关键技术参数，并坦诚指出技术方案的缺陷与特点，为后续运维和演进提供参考依据。
+
+##### 7.4.1 并发与性能参数
+
+```markdown
+### 并发与性能参数评估
+
+| 参数 | 数值 | 依据/说明 |
+|------|------|----------|
+| **预估 QPS（峰值）** | X req/s | [来自 PRD 或历史数据估算] |
+| **预估 TPS（写入峰值）** | X tx/s | [并发写入事务数] |
+| **数据库连接池大小** | 推荐: min=10, max=50 | [基于 QPS × 平均响应时间估算] |
+| **线程池参数（核心线程）** | 推荐: CPU 核心数 × 2 | [IO 密集型任务推荐] |
+| **线程池参数（最大线程）** | 推荐: CPU 核心数 × 4 | [根据 P99 响应时间调整] |
+| **线程池队列容量** | 推荐: 1000 | [防止 OOM，超出后触发 Reject 策略] |
+| **MQ 消费并发数** | 推荐: 3~5 | [基于消费速率与分区数] |
+| **Redis 连接池大小** | 推荐: min=5, max=20 | [基于缓存调用频率] |
+| **接口超时时间（P99 目标）** | ≤ 500ms | [依据 PRD 非功能需求] |
+| **定时任务最大执行时长** | < 调度间隔的 80% | [防止任务堆叠] |
+
+> ⚠️ **说明**：以上参数为初始推荐值，需在压测后根据实际数据调整。
+```
+
+##### 7.4.2 技术缺陷与风险点
+
+```markdown
+### 技术缺陷与已知风险
+
+| # | 缺陷/风险点 | 严重程度 | 根因 | 缓解措施 | 是否可接受 |
+|---|------------|---------|------|---------|----------|
+| 1 | [缺陷描述] | 🔴 高 / 🟠 中 / 🟡 低 | [技术原因] | [缓解方案] | 是/否 |
+| 2 | 分布式锁超时导致重复执行 | 🟠 中 | Redis 锁未正确续期 | 使用 Redisson WatchDog / 幂等设计 | 是 |
+| 3 | 大事务性能瓶颈 | 🟠 中 | 多表操作在同一事务中 | 拆分事务 + 补偿机制 | 是 |
+| 4 | 消息堆积导致延迟 | 🟡 低 | MQ 消费者单点 | 水平扩展消费者 + 死信队列 | 是 |
+```
+
+##### 7.4.3 技术方案特点与适用说明
+
+```markdown
+### 技术方案特点
+
+**本方案的核心技术特点**：
+
+1. **[特点名称]**
+   - 描述：[详细说明该技术方案的特点]
+   - 对系统的影响：[正面或负面影响]
+   - 运维关注点：[运维人员需要关注的事项]
+
+2. **[特点名称]**
+   - 描述：...
+
+**与同类方案的差异**：
+| 维度 | 本方案 | 同类方案 A | 说明 |
+|------|--------|-----------|------|
+| 消息可靠性 | At-Least-Once | At-Most-Once | 需配合幂等设计 |
+| 状态一致性 | 最终一致 | 强一致 | 适合高吞吐场景 |
+
+**使用本技术方案的前提条件**：
+- [ ] [前提条件 1]
+- [ ] [前提条件 2]
+```
+
+##### 7.4.4 容量规划估算
+
+```markdown
+### 容量规划
+
+| 资源 | 当前估算 | 1年后估算 | 计算依据 |
+|------|---------|---------|--------|
+| 数据库存储 | X GB/月 | Y GB/月 | [单条记录大小 × 日均单量 × 30] |
+| Redis 内存 | X MB | Y MB | [缓存 Key 数 × 平均 Value 大小] |
+| 日志存储 | X GB/天 | Y GB/天 | [日志级别 × QPS × 平均日志大小] |
+| 带宽消耗 | X Mbps | Y Mbps | [平均响应包大小 × QPS] |
+```
+
+---
+
+#### 7.5 影响范围评估
 
 评估本次设计对现有系统的影响:
 
@@ -802,15 +1406,68 @@ sequenceDiagram
 | GET /api/v1/users/{id}/orders | 查询扩展 | 列表接口支持按退款状态筛选 |
 ```
 
-### 6. 输出草稿
+### 8-output. 输出产物（三份独立文档）
 
-生成技术设计草稿文件:
-- 路径: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/tech_design_draft.md`
-- 版本号: V1.0.0
+> **v3.1 强制要求**：必须生成以下**三份独立文档**，每份文档职责单一，相互引用，共同构成完整的技术设计体系。
+
+#### 文档 1：技术设计文档
+
+- **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/tech-design.md`
+- **模板**: `skills/tech-design-generate/templates/tech-design-template.md`
+- **版本号**: V1.0.0
+- **内容职责**:
+  - 文档信息 & 版本修订记录
+  - 需求映射（FR-xxx 追溯）
+  - 技术方案选型对比（多方案 + 采用建议）
+  - 系统入口清单（EP-xxx 枚举）
+  - 整体设计（架构图 + 用例图）
+  - 数据流与信息流（DFD + 状态机）
+  - 三角追溯矩阵
+  - 详细设计（时序图 + 交互图 + 前端设计）
+  - 技术特性评估（并发参数 + 缺陷 + 容量规划）
+  - 影响范围 & 测试要点 & 风险评估
+- **外部引用**:
+  - `> 详细接口契约请见: contracts/api-contract.yaml`
+  - `> 数据模型及 DDL 请见: data-model/data-model.md`
+
+#### 文档 2：API 接口契约
+
+- **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/contracts/api-contract.yaml`
+- **模板**: `skills/tech-design-generate/templates/api-contract-template.yaml`
+- **版本号**: 1.0.0（遵循 OpenAPI `info.version`）
+- **内容职责**:
+  - `openapi: 3.1.0` 规范头
+  - 所有 HTTP API 路径定义（对应 tech-design.md 中的 EP-xxx）
+  - 请求体 Schema（含 PRD 术语注释）
+  - 响应体 Schema（含状态码和错误响应）
+  - 枚举类型 Schema
+  - 安全认证方案（securitySchemes）
+  - 可复用参数和响应组件（components）
+- **注意事项**: 仅包含 HTTP API 契约；MQ/RPC/定时任务的契约在 tech-design.md 中内联定义
+
+#### 文档 3：数据模型设计文档
+
+- **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/data-model/data-model.md`
+- **模板**: `skills/tech-design-generate/templates/data-model-template.md`
+- **版本号**: V1.0.0
+- **内容职责**:
+  - E-R 图（Mermaid `erDiagram`，标注 PK/FK）
+  - 类图（Mermaid `classDiagram`，含 Entity/Service/Repository）
+  - 数据库 DDL（所有新建表 + ALTER TABLE）
+  - 字段 ↔ PRD 业务术语完整对照表
+  - 索引设计说明
+  - 数据迁移方案（如有）
+  - 存储方案选型说明
+  - 枚举值定义附录
 
 ---
 
 ## 文档结构模板
+
+> **v3.1 三文档拆分说明**：以下模板仅展示**技术设计文档**（tech-design.md）的结构大纲。  
+> - API 接口契约结构请参考模板文件：`templates/api-contract-template.yaml`  
+> - 数据模型文档结构请参考模板文件：`templates/data-model-template.md`  
+> - 技术设计文档内通过引用语句（`> 详细接口契约请见 ...` 和 `> 数据模型及 DDL 请见 ...`）指向另外两份文档，避免内容冗余。
 
 ### 小型需求(合并版)模板
 
@@ -833,43 +1490,61 @@ sequenceDiagram
 |------------|---------|-------|---------|
 | FR-001 | XXX | P0 | PRD V1.0.0 |
 
-## 4. 系统入口清单 ⭐
-### 4.1 入口总览表
-### 4.2 各入口详细定义 (含请求/响应/字段映射)
+## 4. 技术方案选型对比 ⭐（多方案）
+### 4.1 TD-001：[决策点名称] — 方案对比表 + 优劣分析 + 采用建议
 
-## 5. 整体设计概述
-### 5.1 设计目标
-### 5.2 技术方案简述
-### 5.3 模块结构图
+## 5. 系统入口清单 ⭐
+### 5.1 入口总览表
+### 5.2 各入口详细定义 (含请求/响应/字段映射)
 
-## 6. 数据流与信息流 ⭐
-### 6.1 数据流图 (DFD)
-### 6.2 业务实体映射表 (技术↔PRD术语)
-### 6.3 全链路数据变换追踪
-### 6.4 状态机图 (含PRD术语注释)
+## 6. 整体设计概述
+### 6.1 设计目标
+### 6.2 技术方案简述
+### 6.3 系统架构图（Mermaid flowchart — 分层结构）
+### 6.4 用例图（Mermaid flowchart — 参与者 + 用例 + 系统边界）
 
-## 7. 三角追溯矩阵 ⭐
-### 7.1 接口→功能→数据表 映射
+## 7. 数据流与信息流 ⭐
+### 7.1 数据流图 (DFD)
+### 7.2 业务实体映射表 (技术↔PRD术语)
+### 7.3 全链路数据变换追踪
+### 7.4 状态机图 (含PRD术语注释)
 
-## 8. 详细设计
-### 8.1 后端设计
-- 接口定义(URL、Method、请求/响应参数)
+## 8. 三角追溯矩阵 ⭐
+### 8.1 接口→功能→数据表 映射
+
+## 9. 数据模型设计 ⭐
+### 9.1 E-R 图（Mermaid erDiagram）
+### 9.2 类图（Mermaid classDiagram — 核心类结构与关系）
+
+## 10. 详细设计
+### 10.1 API 接口文档（OpenAPI 3.1 规范）
+- 所有接口使用 `openapi: 3.1.0` 规范
+- 每个接口标注关联 PRD 需求编号
+
+### 10.2 后端设计
 - 数据库变更(DDL 语句 + 字段业务含义标注)
-- 核心业务逻辑(按时序图分入口绘制)
+- 核心业务逻辑(按时序图分入口绘制，每入口独立时序图)
+- 交互图（跨模块调用）
 
-### 8.2 前端设计 (如有)
+### 10.3 前端设计 (如有)
 - UI 组件设计
 - 页面路由
 - 状态管理
 - 接口调用封装
 
-## 9. 影响范围与依赖
-### 9.1 影响的现有模块
-### 9.2 外部依赖
-### 9.3 入口影响清单
+## 11. 技术特性评估 ⭐
+### 11.1 并发与性能参数（线程池/连接池/QPS 估算）
+### 11.2 技术缺陷与已知风险
+### 11.3 技术方案特点
+### 11.4 容量规划估算
 
-## 10. 测试要点
-## 11. 风险评估
+## 12. 影响范围与依赖
+### 12.1 影响的现有模块
+### 12.2 外部依赖
+### 12.3 入口影响清单
+
+## 13. 测试要点
+## 14. 风险评估
 ```
 
 ### 概要设计模板(中型及以上需求)
@@ -885,36 +1560,49 @@ sequenceDiagram
 ### 3.3 非功能需求
 ### 3.4 UI 设计概述 (如有)
 
-## 4. 系统架构设计
-### 4.1 整体架构图
-### 4.2 技术栈选型与理由
-### 4.3 模块划分与职责
-### 4.4 模块间依赖关系图
+## 4. 技术方案选型对比 ⭐（多方案）
+### 4.1 技术决策点识别
+### 4.2 TD-001：[决策点] — 方案对比表 + 优劣分析 + 适用性分析 + 采用建议
+### 4.N 其他关键技术决策...
 
-## 5. 系统入口清单 ⭐
-### 5.1 入口总览表 (全类型)
-### 5.2 HTTP API 入口详解
-### 5.3 RPC / MQ / 定时任务 / 回调入口详解
+## 5. 系统架构设计
+### 5.1 整体架构图（Mermaid flowchart — 分层结构）
+### 5.2 用例图（Mermaid flowchart — 参与者 + 用例 + 系统边界）
+### 5.3 模块划分与职责
+### 5.4 模块间依赖关系图
 
-## 6. 数据架构设计
-### 6.1 核心数据模型(ER 图)
-### 6.2 数据流转设计 (DFD)
-### 6.3 业务实体映射 (技术↔PRD术语对照)
-### 6.4 存储方案选型
+## 6. 系统入口清单 ⭐
+### 6.1 入口总览表 (全类型)
+### 6.2 HTTP API 入口详解
+### 6.3 RPC / MQ / 定时任务 / 回调入口详解
 
-## 7. 接口总体设计
-### 7.1 内部接口规范
-### 7.2 外部接口规范
+## 7. 数据架构设计
+### 7.1 E-R 图（Mermaid erDiagram — 核心数据模型）
+### 7.2 类图（Mermaid classDiagram — 核心类结构与关系）
+### 7.3 数据流转设计 (DFD)
+### 7.4 业务实体映射 (技术↔PRD术语对照)
+### 7.5 存储方案选型
 
-## 8. 信息流与追溯设计 ⭐
-### 8.1 全链路数据变换追踪
-### 8.2 状态机定义 (含PRD术语)
-### 8.3 三角追溯矩阵 (接口→功能→数据表)
+## 8. 接口总体设计（OpenAPI 3.1 规范）
+### 8.1 内部接口规范
+### 8.2 外部接口规范
+> 所有外部对外 HTTP API 使用 `openapi: 3.1.0` 规范输出 YAML
 
-## 9. 部署架构设计
-## 10. 关键技术决策与折衷
-## 11. 风险评估与应对策略
-## 12. 后续详细设计任务拆解
+## 9. 信息流与追溯设计 ⭐
+### 9.1 全链路数据变换追踪
+### 9.2 状态机定义 (含PRD术语)
+### 9.3 三角追溯矩阵 (接口→功能→数据表)
+
+## 10. 技术特性评估 ⭐
+### 10.1 并发与性能参数（线程池/连接池/QPS）
+### 10.2 技术缺陷与已知风险
+### 10.3 技术方案特点
+### 10.4 容量规划估算
+
+## 11. 部署架构设计
+## 12. 关键技术决策与折衷
+## 13. 风险评估与应对策略
+## 14. 后续详细设计任务拆解
 ```
 
 ### 详细设计模板
@@ -931,26 +1619,34 @@ sequenceDiagram
 
 ## 4. 入口级详细设计 ⭐ (按入口组织,而非按功能组织)
 ### 4.1 EP-xxx: [入口名称] 详细设计
-#### 4.1.1 接口契约 (OpenAPI/Proto)
+#### 4.1.1 接口契约（OpenAPI 3.1 语法 `openapi: 3.1.0`）
 #### 4.1.2 请求/响应字段 → PRD术语映射表
-#### 4.1.3 处理流程 (Mermaid时序图)
+#### 4.1.3 处理流程（Mermaid sequenceDiagram 时序图）
 #### 4.1.4 数据变换追踪表
 #### 4.1.5 异常分支处理
 ### 4.2 EP-xxx: [下一个入口] 详细设计
 ...
 
 ## 5. 数据结构详细设计
-### 5.1 数据库表结构(DDL + 每个字段的业务含义)
-### 5.2 字段 → PRD术语 完整对照表
-### 5.3 索引设计及理由
-### 5.4 数据迁移方案
+### 5.1 E-R 图（Mermaid erDiagram）
+### 5.2 类图（Mermaid classDiagram — 核心领域对象与服务类）
+### 5.3 数据库表结构(DDL + 每个字段的业务含义)
+### 5.4 字段 → PRD术语 完整对照表
+### 5.5 索引设计及理由
+### 5.6 数据迁移方案
 
-## 6. 核心算法/业务规则说明
-## 7. 异常处理设计 (按异常场景→对应入口组织)
-## 8. 配置项说明
-## 9. 性能设计
-## 10. 安全设计
-## 11. 测试要点 (按入口组织测试用例)
+## 6. 技术特性评估 ⭐
+### 6.1 并发与性能参数（线程池/连接池/QPS 估算）
+### 6.2 技术缺陷与已知风险
+### 6.3 技术方案特点与适用说明
+### 6.4 容量规划估算
+
+## 7. 核心算法/业务规则说明
+## 8. 异常处理设计 (按异常场景→对应入口组织)
+## 9. 配置项说明
+## 10. 性能设计
+## 11. 安全设计
+## 12. 测试要点 (按入口组织测试用例)
 ```
 
 ---
@@ -982,47 +1678,100 @@ sequenceDiagram
 
 Agent 在生成文档后、交付前必须执行以下自检:
 
-| # | 检查项 | 通过标准 | v2.0新增 |
-|---|-------|---------|---------|
-| 1 | PRD 依赖检查 | 文档中明确标注了关联 PRD 的版本号 | |
-| 2 | 需求映射检查 | 每个设计功能点都能追溯到 PRD 需求条目 | |
-| 3 | **入口完整性检查**⭐ | 所有入口(HTTP/RPC/MQ/Cron/Webhook/事件)均已枚举,无遗漏 | ✅ 新增 |
-| 4 | **入口→需求关联检查**⭐ | 每个入口都标注了关联的 PRD 需求编号 | ✅ 新增 |
-| 5 | **数据流完整性检查**⭐ | 每个入口都有对应的完整数据流(从输入到持久化) | ✅ 新增 |
-| 6 | **业务术语映射检查**⭐ | PRD 中的每个业务术语都能找到对应的技术字段 | ✅ 新增 |
-| 7 | **三角追溯检查**⭐ | 接口→功能→数据表的追溯矩阵无断裂 | ✅ 新增 |
-| 8 | **时序图覆盖检查**⭐ | 每个入口都有独立的时序图,不是笼统的一个大图 | ✅ 新增 |
-| 9 | 接口完整性检查 | 每个接口定义了完整的请求/响应参数和错误码 | |
-| 10 | DDL字段标注检查 | 每个数据库字段都有业务含义注释和PRD术语映射 | ✅ 增强 |
-| 11 | 异常处理检查 | 覆盖了主要异常场景及处理方式 | |
-| 12 | 影响范围检查 | 标注了对现有模块和入口的影响 | ✅ 增强 |
-| 13 | 引用完整性检查 | 所有文档内引用和外部引用均可追溯 | |
-| 14 | 模板完整性检查 | 各章节无缺失,无空占位符 | |
+| # | 检查项 | 通过标准 | 版本 |
+|---|-------|---------|------|
+| 1 | PRD 依赖检查 | 文档中明确标注了关联 PRD 的版本号 | v1 |
+| 2 | 需求映射检查 | 每个设计功能点都能追溯到 PRD 需求条目 | v1 |
+| 3 | **入口完整性检查**⭐ | 所有入口(HTTP/RPC/MQ/Cron/Webhook/事件)均已枚举,无遗漏 | v2 |
+| 4 | **入口→需求关联检查**⭐ | 每个入口都标注了关联的 PRD 需求编号 | v2 |
+| 5 | **数据流完整性检查**⭐ | 每个入口都有对应的完整数据流(从输入到持久化) | v2 |
+| 6 | **业务术语映射检查**⭐ | PRD 中的每个业务术语都能找到对应的技术字段 | v2 |
+| 7 | **三角追溯检查**⭐ | 接口→功能→数据表的追溯矩阵无断裂 | v2 |
+| 8 | **时序图覆盖检查**⭐ | 每个入口都有独立的时序图,不是笼统的一个大图 | v2 |
+| 9 | 接口完整性检查 | 每个接口定义了完整的请求/响应参数和错误码 | v1 |
+| 10 | DDL字段标注检查 | 每个数据库字段都有业务含义注释和PRD术语映射 | v2 |
+| 11 | 异常处理检查 | 覆盖了主要异常场景及处理方式 | v1 |
+| 12 | 影响范围检查 | 标注了对现有模块和入口的影响 | v2 |
+| 13 | 引用完整性检查 | 所有文档内引用和外部引用均可追溯 | v1 |
+| 14 | 模板完整性检查 | 各章节无缺失,无空占位符 | v1 |
+| 15 | **多方案对比检查**⭐ | 每个关键技术决策点都有 ≥2 个方案的对比表 + 优劣分析 + 采用建议 | v3 |
+| 16 | **用例图检查**⭐ | 整体设计包含用例图，体现参与者/用例/系统边界三要素 | v3 |
+| 17 | **系统架构图检查**⭐ | 整体设计包含分层架构图（Mermaid flowchart） | v3 |
+| 18 | **E-R 图检查**⭐ | 包含使用 Mermaid `erDiagram` 绘制的 E-R 图，标注 PK/FK 和关系描述 | v3 |
+| 19 | **类图检查**⭐ | 包含使用 Mermaid `classDiagram` 绘制的核心类图，含 Service/Entity/Repository | v3 |
+| 20 | **OpenAPI 3.1 检查**⭐ | 所有 HTTP API 文档使用 `openapi: 3.1.0`，不是 3.0.0 | v3 |
+| 21 | **技术特性评估检查**⭐ | 包含并发参数估算（线程池/连接池/QPS）+ 技术缺陷列表 + 容量规划 | v3 |
+| 22 | **三文档完整性检查**⭐ | 必须同时生成 tech-design.md + api-contract.yaml + data-model.md 三份文档，缺一不可 | v3.1 |
+| 23 | **文档交叉引用检查**⭐ | tech-design.md 中有引用链接指向 api-contract.yaml 和 data-model.md；operationId 与 EP-xxx 编号一致 | v3.1 |
+| 24 | **数据模型独立性检查**⭐ | E-R 图、类图、DDL 均在 data-model.md 中，tech-design.md 中通过引用指向而非重复内容 | v3.1 |
+| 25 | **API 契约独立性检查**⭐ | 所有 HTTP API 的 Schema 均在 api-contract.yaml 中定义，tech-design.md 不重复定义 Schema | v3.1 |
 
 ## 禁止行为
 
 Agent 在生成文档时严禁以下行为:
 
 - ❌ 在 PRD 缺失或 PRD 版本无效的情况下生成技术设计文档
-- ❌ **遗漏任何类型的入口**(特别是 MQ Consumer 和定时任务这类"隐形入口") ⭐ v2.0
+- ❌ **遗漏任何类型的入口**（特别是 MQ Consumer 和定时任务这类"隐形入口"） ⭐ v2.0
 - ❌ **只画一个大时序图而不按入口拆分** ⭐ v2.0
 - ❌ **DDL 字段缺少业务含义注释** ⭐ v2.0
 - ❌ **缺少技术字段与 PRD 业务术语的映射关系** ⭐ v2.0
-- ❌ 在有 UI 文档的情况下忽略 UI 信息,生成与设计稿不一致的前端设计
-- ❌ 跳过规模评估,盲目套用模板
-- ❌ 生成空洞的章节内容(如"待补充"、"略"等占位语)
-- ❌ 忽略 PRD 更新,仍基于旧版本 PRD 生成或更新文档
+- ❌ 在有 UI 文档的情况下忽略 UI 信息，生成与设计稿不一致的前端设计
+- ❌ 跳过规模评估，盲目套用模板
+- ❌ 生成空洞的章节内容（如"待补充"、"略"等占位语）
+- ❌ 忽略 PRD 更新，仍基于旧版本 PRD 生成或更新文档
 - ❌ 在更新文档时遗漏修改版本修订记录
 - ❌ 生成的技术方案与 PRD 需求无追溯关系
+- ❌ **只给出唯一技术方案而不提备选项**——每个关键技术决策必须有 ≥2 个方案对比 ⭐ v3.0
+- ❌ **整体设计缺少 Mermaid 图表**——禁止只有文字描述，必须有架构图、用例图、E-R 图等可视化图表 ⭐ v3.0
+- ❌ **缺少用例图（Use Case Diagram）**——整体设计必须包含展示参与者、用例、系统边界的用例图 ⭐ v3.0
+- ❌ **缺少 E-R 图**——数据模型设计必须使用 Mermaid `erDiagram` 绘制实体关系图 ⭐ v3.0
+- ❌ **缺少类图**——核心领域设计必须使用 Mermaid `classDiagram` 展示类结构与关系 ⭐ v3.0
+- ❌ **使用 OpenAPI 3.0.0 而非 3.1.0**——所有 HTTP API 文档必须使用 `openapi: 3.1.0` ⭐ v3.0
+- ❌ **缺少技术特性评估**——必须量化并发参数（线程池/连接池/QPS）并列出已知技术缺陷 ⭐ v3.0
+- ❌ **方案对比只列表格不做结论**——每个技术决策对比必须有"采用建议"章节，给出明确的推荐和理由 ⭐ v3.0
+- ❌ **只生成一份文档而不拆分**——必须同时输出 tech-design.md、api-contract.yaml、data-model.md 三份独立文档 ⭐ v3.1
+- ❌ **将 API Schema 内联在技术设计文档中**——HTTP API 的请求/响应 Schema 必须在 api-contract.yaml 中定义，tech-design.md 通过引用指向 ⭐ v3.1
+- ❌ **将 E-R 图/DDL 重复写在多份文档中**——E-R 图、类图、DDL 属于 data-model.md 的专属内容，其他文档通过引用链接指向 ⭐ v3.1
+- ❌ **文档间 EP-xxx 编号不一致**——tech-design.md 的入口编号（EP-001 等）必须与 api-contract.yaml 的 operationId 保持一致 ⭐ v3.1
 
 ## 输出产物
 
-| 产物类型 | 路径 | 说明 |
-|---------|------|------|
-| 技术设计草稿 | `.aisdd/workspaces/session_xxx/tech_design_draft.md` | 技术设计初稿(含入口清单+数据流+追溯矩阵) |
-| API 契约 | `.aisdd/workspaces/session_xxx/contracts/api.md` | OpenAPI 定义文件(含PRD术语标注) |
-| DDL 脚本 | `.aisdd/workspaces/session_xxx/ddl/` | 数据库变更脚本(含字段业务含义注释) |
-| 入口清单 | `.aisdd/workspaces/session_xxx/entry_registry.md` | 独立的入口清单文件(可选,用于快速查阅) |
+> **v3.1 规范**：每次执行必须生成以下三份独立文档，各文档有独立版本号，相互交叉引用。
+
+### 核心输出文档（三份，必须全部生成）
+
+| 产物类型 | 输出路径 | 模板文件 | 核心内容 |
+|---------|---------|---------|---------|
+| **📄 技术设计文档** | `.aisdd/workspaces/session_xxx/tech-design.md` | `templates/tech-design-template.md` | 架构图、用例图、入口清单(EP-xxx)、数据流、时序图、交互图、技术特性评估、多方案对比 |
+| **📋 API 接口契约** | `.aisdd/workspaces/session_xxx/contracts/api-contract.yaml` | `templates/api-contract-template.yaml` | OpenAPI 3.1 定义，含所有 HTTP API 的请求/响应 Schema、枚举、错误码 |
+| **🗄️ 数据模型文档** | `.aisdd/workspaces/session_xxx/data-model/data-model.md` | `templates/data-model-template.md` | E-R 图、类图、DDL、字段↔PRD术语对照表、索引设计、迁移方案 |
+
+### 可选补充文档
+
+| 产物类型 | 输出路径 | 说明 |
+|---------|---------|------|
+| 入口清单（可选） | `.aisdd/workspaces/session_xxx/entry_registry.md` | 独立的入口清单文件，用于快速查阅（已包含在技术设计文档中，可按需独立输出） |
+| DDL 脚本（可选） | `.aisdd/workspaces/session_xxx/ddl/` | 独立 DDL 脚本文件，用于数据库变更执行（已包含在数据模型文档中，可按需独立输出） |
+
+### 文档间引用规范
+
+三份文档通过以下方式建立追溯链路：
+
+```
+tech-design.md
+├── "详细接口契约请见: contracts/api-contract.yaml #EP-001"  →  api-contract.yaml
+├── "数据模型及 DDL 请见: data-model/data-model.md"         →  data-model.md
+└── 入口 EP-xxx 编号、需求 FR-xxx 编号贯穿三份文档
+
+api-contract.yaml
+├── operationId: ep001-xxx  (对应 tech-design.md EP-001)
+└── 字段描述中注明 PRD术语 和 FR-xxx
+
+data-model.md
+├── DDL 字段 COMMENT 注明 PRD术语
+├── 字段对照表关联 FR-xxx
+└── 类图方法签名与 tech-design.md 的时序图保持一致
+```
 
 ## 相关 Skill
 

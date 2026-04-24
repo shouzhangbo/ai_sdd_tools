@@ -1,8 +1,8 @@
 ---
 skillId: kb-manager
 name: 知识库生成与维护
-version: 2.0.0
-description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的双模知识库,支持增量更新与全量重建
+version: 3.0.0
+description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.0 新增宏观架构图谱、可视化图表生成、工程使用手册(快速开始/贡献指南/FAQ/ADR/外部集成)等能力,同时为所有文档类型提供标准模板。
 trigger:
   - 执行 init 后自动触发
   - 每次 Git 合并/提交 PR 后触发增量更新
@@ -13,16 +13,70 @@ output:
   - .aisdd/knowledges/INDEX.md
   - .aisdd/knowledges/business/**/*
   - .aisdd/knowledges/tech/**/*
-tags: [knowledge-base, indexing, documentation, rag, codebase-analysis]
+  - .aisdd/knowledges/manual/project-overview.md
+  - .aisdd/knowledges/manual/quickstart.md
+  - .aisdd/knowledges/manual/contribution-guide.md
+  - .aisdd/knowledges/manual/faq.md
+  - .aisdd/knowledges/manual/external-integrations.md
+  - .aisdd/knowledges/manual/adr/*.md
+  - .aisdd/knowledges/tech/diagrams/*.md
+tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wiki, engineering-manual]
 ---
 
 # 知识库生成与维护 Skill
 
 ## 概述
 
-知识库生成与维护 Skill 是整个 SDD/TDD 流程的**核心基础设施**。它负责从代码库、已有文档和用户输入中提取结构化知识,构建**双模知识库**(Business + Tech),为后续 PRD 生成、技术设计、任务规划等所有环节提供精准的上下文支撑。
+知识库生成与维护 Skill 是整个 SDD/TDD 流程的**核心基础设施**。它负责从代码库、已有文档和用户输入中提取结构化知识,构建**三模知识库**(Business + Tech + Engineering Manual),为后续 PRD 生成、技术设计、任务规划等所有环节提供精准的上下文支撑。
 
 > **核心理念**: 知识库是 AI Agent 理解项目的"长期记忆"。没有高质量的知识库,AI Agent 只能基于单次对话上下文工作,无法形成对项目的系统性理解。
+
+### v3.0 核心升级
+
+| 升级点 | v2.0 | v3.0 |
+|--------|------|------|
+| 知识库模式 | 双模 (Business + Tech) | **三模** (Business + Tech + Engineering Manual) |
+| 架构分析 | 目录结构 + 依赖图 | 新增**宏观引用关系图谱**、**组件图**、**时序图**、**类图** |
+| 工程手册 | ❌ 缺失 | ✅ 项目概述、快速开始、贡献指南、FAQ、外部集成视图 |
+| 隐性知识 | ❌ 缺失 | ✅ ADR（架构决策记录）沉淀设计决策 |
+| 文档模板 | 部分有模板 | ✅ **所有**文档类型均有标准 Markdown 模板 |
+| 视角层次 | 细节视角为主 | **宏观视角 + 细节视角 + 工程手册**三层完整覆盖 |
+
+### 三模知识库结构
+
+```
+.aisdd/knowledges/
+├── INDEX.md                    # 全局索引(入口)
+├── business/                   # 📚 业务知识库
+│   ├── glossary.md             #   业务术语表
+│   ├── capabilities.md         #   业务能力清单
+│   ├── domain-model.md         #   领域模型(ER图+状态机)
+│   ├── rules-config.md         #   业务规则配置
+│   └── requirements/           #   需求文档归档
+├── tech/                       # 🔧 技术知识库
+│   ├── fingerprint.md          #   技术指纹
+│   ├── architecture/           #   架构文档
+│   │   ├── overview.md         #     架构概览
+│   │   └── adr-*.md            #     架构决策记录(旧项目时在 manual/adr/)
+│   ├── diagrams/               #   🆕 可视化图谱
+│   │   ├── component-diagram.md  #   组件图
+│   │   ├── sequence-diagrams.md  #   核心流程时序图
+│   │   ├── class-diagram.md      #   核心类图
+│   │   └── reference-graph.md   #   模块引用关系图
+│   ├── dependency-graph.md     #   依赖关系图
+│   ├── code_blocks/            #   模块功能清单
+│   ├── contracts/              #   API契约文档
+│   ├── patterns.md             #   代码模式与规范
+│   └── tests/                  #   测试覆盖报告
+└── manual/                     # 🆕 📖 工程使用手册
+    ├── project-overview.md     #   项目概述(项目简介+技术栈+架构速览)
+    ├── quickstart.md           #   快速开始(环境搭建+启动步骤+示例)
+    ├── contribution-guide.md   #   贡献指南(分支规范+提交规范+PR流程)
+    ├── faq.md                  #   FAQ & 最佳实践
+    ├── external-integrations.md #  外部系统集成视图
+    └── adr/                    #   架构决策记录
+        └── ADR-001-*.md
+```
 
 ## 执行前置检查
 
@@ -166,8 +220,14 @@ flowchart TD
     D --> D3[API 契约文档生成]
     D --> D4[代码模式与规范识别]
     D --> D5[测试覆盖分析]
+    D --> D6[🆕 可视化图谱生成]
+
+    D6 --> D6a[组件图]
+    D6 --> D6b[核心流程时序图]
+    D6 --> D6c[核心类图]
+    D6 --> D6d[宏观引用关系图]
     
-    D1 & D2 & D3 & D4 & D5 --> E[Phase 4: 用户验证与补充]
+    D1 & D2 & D3 & D4 & D5 & D6a & D6b & D6c & D6d --> E[Phase 4: 用户验证与补充]
     E --> E1[展示生成的知识库摘要]
     E --> E2[请求用户确认/修正]
     E --> E3[合并用户补充信息]
@@ -176,8 +236,16 @@ flowchart TD
     F --> F1[生成完整 INDEX.md]
     F --> F2[写入所有知识文档]
     F --> F3[输出构建报告]
+
+    F1 & F2 & F3 --> W[🆕 Phase 6: 工程使用手册生成]
+    W --> W1[项目概述 project-overview.md]
+    W --> W2[快速开始 quickstart.md]
+    W --> W3[贡献指南 contribution-guide.md]
+    W --> W4[FAQ & 最佳实践 faq.md]
+    W --> W5[外部集成视图 external-integrations.md]
+    W --> W6[架构决策记录 adr/*.md]
     
-    F1 & F2 & F3 --> G[✅ 知识库构建完成]
+    W1 & W2 & W3 & W4 & W5 & W6 --> G[✅ 知识库构建完成]
 ```
 
 #### Phase 1: 项目指纹采集
@@ -757,6 +825,282 @@ title: 测试覆盖分析报告
 3. **持续改进**: 目标行覆盖率 > 80%, 分支覆盖率 > 70%
 ```
 
+##### 3.6 可视化图谱生成 🆕
+
+> **目标**: 用 Mermaid 图表生成宏观工程架构的可视化全景，让 AI Agent 和开发者一眼看清系统全貌。
+
+**生成规则**: 每类图表独立存放在 `tech/diagrams/` 目录下，均嵌入 Mermaid 语法。
+
+---
+
+**3.6.1 组件图 (Component Diagram)**
+
+描述系统各组件/服务及其通信关系，适用于微服务和模块化单体。
+
+**扫描策略**:
+1. 分析顶级包结构和 `@Component`/`@Service`/`@Controller` 等注解
+2. 识别跨模块/跨服务的调用关系（RPC、HTTP、消息队列）
+3. 识别数据库、缓存、消息队列等基础设施组件
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-tech-diagram-component-001
+type: tech.diagram.component
+title: 系统组件图
+source_files: ["src/main/java/com/example/"]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 系统组件图
+
+> 展示系统各组件及其交互关系
+
+\```mermaid
+C4Component
+  title 系统组件图 - {项目名称}
+
+  Container_Boundary(api, "API 层") {
+    Component(orderCtrl, "OrderController", "Spring MVC", "订单相关 REST 接口")
+    Component(userCtrl, "UserController", "Spring MVC", "用户相关 REST 接口")
+    Component(productCtrl, "ProductController", "Spring MVC", "商品相关 REST 接口")
+  }
+
+  Container_Boundary(svc, "业务层") {
+    Component(orderSvc, "OrderService", "Spring Service", "订单核心业务逻辑")
+    Component(userSvc, "UserService", "Spring Service", "用户管理")
+    Component(stockSvc, "StockService", "Spring Service", "库存管理")
+    Component(paymentSvc, "PaymentService", "Spring Service", "支付集成")
+  }
+
+  Container_Boundary(infra, "基础设施") {
+    ComponentDb(mysql, "MySQL", "Database", "业务数据存储")
+    ComponentDb(redis, "Redis", "Cache", "会话 & 热点缓存")
+    Component(kafka, "Kafka", "Message Queue", "异步事件总线")
+  }
+
+  Rel(orderCtrl, orderSvc, "调用")
+  Rel(userCtrl, userSvc, "调用")
+  Rel(orderSvc, stockSvc, "校验库存")
+  Rel(orderSvc, paymentSvc, "发起支付")
+  Rel(orderSvc, kafka, "发布 OrderCreated 事件")
+  Rel(orderSvc, mysql, "读写")
+  Rel(userSvc, redis, "缓存 Session")
+\```
+
+## 组件清单
+
+| 组件名 | 类型 | 职责 | 依赖 |
+|--------|------|------|------|
+| OrderService | 业务服务 | 订单全生命周期管理 | StockService, PaymentService, MySQL, Kafka |
+| UserService | 业务服务 | 用户注册/登录/权限 | MySQL, Redis |
+| StockService | 业务服务 | 库存校验与锁定 | MySQL, Redis |
+| PaymentService | 集成服务 | 第三方支付适配 | 支付宝/微信 API |
+```
+
+---
+
+**3.6.2 核心流程时序图 (Sequence Diagrams)**
+
+为最核心的业务流程生成时序图，通常选取 3-5 个高频或高复杂度流程。
+
+**扫描策略**:
+1. 识别最复杂的 Service 方法（代码行数最多、调用链最长）
+2. 优先选取涉及跨服务/跨中间件的流程
+3. 覆盖核心状态变更流程
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-tech-diagram-sequence-001
+type: tech.diagram.sequence
+title: 核心流程时序图
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 核心业务流程时序图
+
+## 1. 创建订单流程
+
+\```mermaid
+sequenceDiagram
+  autonumber
+  actor Buyer as 买家
+  participant OrderCtrl as OrderController
+  participant OrderSvc as OrderService
+  participant StockSvc as StockService
+  participant PaySvc as PaymentService
+  participant MySQL as MySQL
+  participant Kafka as Kafka
+
+  Buyer->>OrderCtrl: POST /api/orders
+  OrderCtrl->>OrderSvc: create(OrderCreateDTO)
+  OrderSvc->>StockSvc: checkAndLock(items)
+  StockSvc-->>OrderSvc: 库存锁定成功
+  OrderSvc->>MySQL: 写入 orders + order_items
+  OrderSvc->>PaySvc: createPaySession(orderId, amount)
+  PaySvc-->>OrderSvc: payQrCode
+  OrderSvc->>Kafka: publish(OrderCreatedEvent)
+  OrderSvc-->>OrderCtrl: OrderVO(orderId, payQrCode)
+  OrderCtrl-->>Buyer: 201 Created
+\```
+
+## 2. 支付回调处理流程
+
+\```mermaid
+sequenceDiagram
+  autonumber
+  participant PayGateway as 支付网关
+  participant PayCtrl as PayCallbackController
+  participant OrderSvc as OrderService
+  participant MySQL as MySQL
+  participant Kafka as Kafka
+
+  PayGateway->>PayCtrl: POST /api/pay/callback
+  PayCtrl->>PayCtrl: 验签(HMAC)
+  PayCtrl->>OrderSvc: handlePayCallback(dto)
+  OrderSvc->>MySQL: UPDATE order SET status=PAID
+  OrderSvc->>Kafka: publish(OrderPaidEvent)
+  OrderSvc-->>PayCtrl: success
+  PayCtrl-->>PayGateway: 200 OK
+\```
+```
+
+---
+
+**3.6.3 核心类图 (Class Diagram)**
+
+展示核心领域类之间的继承、组合、依赖关系。
+
+**扫描策略**:
+1. 识别核心 Entity / Model 类及其继承关系
+2. 识别 Service 接口与实现类
+3. 识别重要的设计模式类（策略、工厂等）
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-tech-diagram-class-001
+type: tech.diagram.class
+title: 核心类图
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 核心类图
+
+\```mermaid
+classDiagram
+  class BaseEntity {
+    +Long id
+    +LocalDateTime createdAt
+    +LocalDateTime updatedAt
+  }
+
+  class Order {
+    +String orderNo
+    +Long userId
+    +BigDecimal totalAmount
+    +BigDecimal payAmount
+    +OrderStatus status
+    +create(OrderCreateDTO dto) Long
+    +cancel(Long orderId) void
+    +confirmReceive(Long orderId) void
+  }
+
+  class OrderItem {
+    +Long orderId
+    +Long productId
+    +Long skuId
+    +Integer quantity
+    +BigDecimal price
+  }
+
+  class OrderService {
+    <<interface>>
+    +create(OrderCreateDTO) Long
+    +getById(Long) OrderVO
+    +cancel(Long, Long) void
+  }
+
+  class OrderServiceImpl {
+    -StockService stockService
+    -PaymentService paymentService
+    +create(OrderCreateDTO) Long
+  }
+
+  BaseEntity <|-- Order
+  BaseEntity <|-- OrderItem
+  Order "1" *-- "N" OrderItem : contains
+  OrderService <|.. OrderServiceImpl : implements
+  OrderServiceImpl --> StockService : depends
+  OrderServiceImpl --> PaymentService : depends
+\```
+```
+
+---
+
+**3.6.4 宏观引用关系图 (Reference Graph)**
+
+展示整个工程的宏观模块引用图谱，包括每个模块的被引用次数（热度）。
+
+**扫描策略**:
+1. 统计每个包/模块被其他模块 import 的次数
+2. 识别核心基础模块（高被引用 = 修改风险高）
+3. 识别叶子模块（低被引用 = 可安全重构）
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-tech-diagram-reference-001
+type: tech.diagram.reference
+title: 宏观模块引用关系图
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 模块引用关系图
+
+> 节点大小 = 被引用次数（越大越核心，修改风险越高）
+
+\```mermaid
+graph TD
+  common["common/utils\n(被引用 18次) 🔴核心"]
+  entity["entity\n(被引用 12次) 🔴核心"]
+  mapper["mapper\n(被引用 8次) 🟡重要"]
+  service["service\n(被引用 6次) 🟡重要"]
+  controller["controller\n(被引用 0次) 🟢叶子"]
+  config["config\n(被引用 3次) 🟢一般"]
+
+  controller --> service
+  service --> mapper
+  service --> common
+  mapper --> entity
+  service --> entity
+  config --> service
+  config --> mapper
+\```
+
+## 热点模块分析
+
+| 模块 | 被引用次数 | 风险等级 | 说明 |
+|------|----------|--------|------|
+| common/utils | 18 | 🔴 高风险 | 全局工具类,修改影响范围极广 |
+| entity | 12 | 🔴 高风险 | 领域实体,字段变动需同步多处 |
+| mapper | 8 | 🟡 中风险 | DAO层,SQL变更需注意兼容性 |
+| service | 6 | 🟡 中风险 | 业务层,核心逻辑所在 |
+| config | 3 | 🟢 低风险 | 配置类,影响范围较小 |
+| controller | 0 | 🟢 低风险 | 入口层,可安全修改接口定义 |
+```
+
+---
+
 #### Phase 4: 用户验证与补充
 
 **这是确保知识库质量的关键环节!**
@@ -829,9 +1173,10 @@ title: 测试覆盖分析报告
 ✅ 知识库全量构建完成!
 
 📁 输出目录: .aisdd/knowledges/
-📄 文档总数: 18 个
+📄 文档总数: 26 个
    • business/: 6 个文档
-   • tech/:    12 个文档
+   • tech/:    14 个文档 (含 4 个可视化图谱)
+   • manual/:   6 个文档 (🆕 工程使用手册)
 
 📊 INDEX.md 已生成,包含:
    • 24 条业务术语
@@ -839,11 +1184,502 @@ title: 测试覆盖分析报告
    • 6 个领域实体
    • 8 个核心模块索引
    • 4 项技术债务
+   • 4 个可视化图谱 (🆕)
+   • 6 份工程手册文档 (🆕)
 
 💡 后续操作:
    1. 查看 .aisdd/knowledges/INDEX.md 了解全貌
-   2. 执行 prd-generate 开始生成需求文档
-   3. 定期执行 kb-update 保持同步
+   2. 查看 .aisdd/knowledges/manual/quickstart.md 快速上手
+   3. 执行 prd-generate 开始生成需求文档
+   4. 定期执行 kb-update 保持同步
+```
+
+#### Phase 6: 工程使用手册生成 🆕
+
+> **目标**: 生成面向**开发者和新成员**的工程使用手册，将隐性知识显性化，实现从"AI的上下文参考"到"人可阅读的项目百科"的双重覆盖。
+
+所有手册文档存放在 `.aisdd/knowledges/manual/` 目录下。
+
+---
+
+##### 6.1 项目概述 (`manual/project-overview.md`)
+
+整合技术指纹、架构概览、业务摘要，生成一份**宏观的项目一页纸**。
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-overview-001
+type: manual.project.overview
+title: 项目概述
+generated_from: [tech.fingerprint, tech.architecture.overview, business.glossary]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# {项目名称} 项目概述
+
+> 本文档由 kb-manager 自动生成，提供项目全貌的一页纸摘要。
+
+## 📌 项目简介
+
+{用 2-3 句话描述：项目是什么、解决什么问题、主要用户是谁}
+
+**核心领域**: {领域1} / {领域2} / {领域3}
+**主要角色**: {角色1}、{角色2}、{角色3}
+
+## 🛠️ 技术栈
+
+| 类别 | 技术选型 | 版本 |
+|------|----------|------|
+| 主语言 | Java | 17 |
+| Web框架 | Spring Boot | 3.2.0 |
+| ORM | MyBatis-Plus | 3.5.5 |
+| 数据库 | MySQL | 8.0 |
+| 缓存 | Redis | 7.x |
+| 消息队列 | Kafka | 3.x |
+| 权限 | Sa-Token | 1.37.0 |
+
+## 🏗️ 架构速览
+
+\```mermaid
+graph LR
+  Client[客户端] --> Gateway[API Gateway]
+  Gateway --> OrderSvc[订单服务]
+  Gateway --> UserSvc[用户服务]
+  Gateway --> ProductSvc[商品服务]
+  OrderSvc --> MySQL[(MySQL)]
+  OrderSvc --> Redis[(Redis)]
+  OrderSvc --> Kafka[Kafka]
+\```
+
+**架构模式**: {分层架构 / DDD / 微服务}
+**API 风格**: RESTful | {GraphQL / gRPC}
+**部署方式**: {Docker + K8s / 物理机 / 云函数}
+
+## 📊 项目规模
+
+| 指标 | 数值 |
+|------|------|
+| 源文件数 | ~{N} 个 |
+| API 接口数 | {N} 个 |
+| 核心业务模块 | {N} 个 |
+| 测试覆盖率 | {N}% |
+| 技术债务项 | {N} 项 |
+
+## 🔗 重要链接
+
+| 资源 | 链接 |
+|------|------|
+| 代码仓库 | {git remote url} |
+| API 文档 | {Swagger/Postman URL} |
+| 测试环境 | {test env url} |
+| 监控看板 | {monitoring url} |
+```
+
+---
+
+##### 6.2 快速开始 (`manual/quickstart.md`)
+
+**扫描策略**:
+1. 从 `pom.xml`/`package.json`/`go.mod` 提取运行时依赖和版本
+2. 从 `application.yml`/`.env.example` 提取必填配置项
+3. 从 `Dockerfile`/`Makefile`/`scripts/` 提取启动命令
+4. 识别数据库初始化脚本（Flyway/Liquibase/init.sql）
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-quickstart-001
+type: manual.quickstart
+title: 快速开始
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 快速开始 (Quick Start)
+
+## 🔧 环境要求 (Prerequisites)
+
+| 软件 | 最低版本 | 推荐版本 | 安装参考 |
+|------|----------|----------|----------|
+| JDK | 17 | 17.0.x | [adoptium.net](https://adoptium.net) |
+| Maven | 3.8 | 3.9.x | `brew install maven` |
+| MySQL | 8.0 | 8.0.x | Docker: `docker run -p 3306:3306 mysql:8.0` |
+| Redis | 6.0 | 7.x | Docker: `docker run -p 6379:6379 redis:7` |
+| Kafka | 3.0 | 3.x | 见 docker-compose.yml |
+
+## 🚀 安装与启动
+
+### 方式一: Docker Compose (推荐)
+
+\```bash
+# 1. 克隆仓库
+git clone {仓库地址}
+cd {项目名}
+
+# 2. 启动基础设施 (MySQL + Redis + Kafka)
+docker-compose up -d
+
+# 3. 初始化数据库
+mysql -h 127.0.0.1 -uroot -p{password} < scripts/init.sql
+
+# 4. 构建并启动应用
+mvn clean package -DskipTests
+java -jar target/{项目名}.jar
+\```
+
+### 方式二: 本地开发环境
+
+\```bash
+# 1. 配置环境变量
+cp src/main/resources/application-example.yml \
+   src/main/resources/application-local.yml
+# 编辑 application-local.yml，填入本地 DB/Redis 配置
+
+# 2. 安装依赖并启动
+mvn clean install
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+\```
+
+## ⚙️ 必填配置项
+
+| 配置项 | 说明 | 示例值 |
+|--------|------|--------|
+| `spring.datasource.url` | 数据库连接 | `jdbc:mysql://localhost:3306/db_name` |
+| `spring.datasource.password` | 数据库密码 | `your_password` |
+| `spring.redis.host` | Redis 地址 | `localhost` |
+| `spring.kafka.bootstrap-servers` | Kafka 地址 | `localhost:9092` |
+
+## ✅ 验证安装
+
+\```bash
+# 健康检查
+curl http://localhost:8080/actuator/health
+# 预期: {"status":"UP"}
+
+# 接口冒烟测试
+curl -X POST http://localhost:8080/api/users/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"test","password":"Test@123"}'
+\```
+
+## 💡 基本使用示例
+
+\```java
+// 创建订单 - 最简示例
+POST /api/orders
+Authorization: Bearer {token}
+
+{
+  "items": [{"productId": 1, "skuId": 1, "quantity": 1}],
+  "receiverName": "张三",
+  "receiverPhone": "13800138000",
+  "receiverAddress": "北京市朝阳区xxx"
+}
+// 响应: {"code":200,"data":{"orderId":123,"payQrCode":"..."}}
+\```
+```
+
+---
+
+##### 6.3 贡献指南 (`manual/contribution-guide.md`)
+
+**扫描策略**:
+1. 从 `.git/config` 获取远程仓库地址和分支策略
+2. 从 `.commitlintrc`/`CONTRIBUTING.md` 获取提交规范
+3. 从 `checkstyle.xml`/`.eslintrc`/`golangci.yml` 获取代码规范工具
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-contribution-001
+type: manual.contribution.guide
+title: 贡献指南
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 贡献指南 (Contribution Guide)
+
+## 🌿 分支策略
+
+\```
+main          ← 生产分支，只接受来自 release/* 的 PR
+develop       ← 开发主干，日常集成
+feature/*     ← 新功能开发，从 develop 切出
+fix/*         ← Bug 修复，从 develop 切出
+release/*     ← 发布准备，从 develop 切出
+hotfix/*      ← 紧急修复，从 main 切出
+\```
+
+**命名规范**: `{type}/{ones-task-id}-{简短描述}`
+- 示例: `feature/ONES-1234-add-refund-flow`
+- 示例: `fix/ONES-5678-order-status-bug`
+
+## 📝 提交信息规范 (Conventional Commits)
+
+\```
+{type}({scope}): {简短描述}
+
+[可选: 详细描述]
+
+[可选: 关联 Issue/任务]
+\```
+
+**type 枚举**:
+| type | 说明 |
+|------|------|
+| `feat` | 新功能 |
+| `fix` | Bug 修复 |
+| `refactor` | 重构（不影响功能） |
+| `perf` | 性能优化 |
+| `test` | 增加/修改测试 |
+| `docs` | 文档变更 |
+| `chore` | 构建/工具变更 |
+| `revert` | 回滚提交 |
+
+## 🔍 代码规范
+
+\```bash
+# 运行代码检查
+mvn checkstyle:check
+
+# 运行单元测试
+mvn test
+
+# 运行集成测试
+mvn verify -P integration-test
+\```
+
+**规范工具**: {Checkstyle / ESLint / golangci-lint}
+**配置文件**: `{checkstyle.xml / .eslintrc.json}`
+
+## 🔄 PR 提交流程
+
+1. 从 `develop` 切出 `feature/*` 分支
+2. 完成开发，保证本地测试通过
+3. 执行 `git rebase develop` 保持提交历史整洁
+4. 提交 PR，填写 PR 模板（背景/变更内容/测试方案/风险点）
+5. 至少 **1 人** Code Review 通过
+6. CI 检查全部绿色后合入
+
+## ✅ PR 合入 Checklist
+
+- [ ] 单元测试覆盖核心逻辑
+- [ ] 不包含 System.out.println / console.log
+- [ ] 无硬编码密钥/密码
+- [ ] API 变更已更新接口文档
+- [ ] DB Schema 变更已添加 Migration 脚本
+```
+
+---
+
+##### 6.4 FAQ & 最佳实践 (`manual/faq.md`)
+
+> 这是沉淀**隐性知识**的关键文档。初次生成时基于代码模式推断，后续由团队持续补充。
+
+**生成策略**:
+1. 从 `tech.code.patterns` 的技术债务中推断常见问题
+2. 从 `tech.test.coverage` 的缺失测试中推断易错场景
+3. 从架构特征推断最佳实践
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-faq-001
+type: manual.faq
+title: FAQ & 最佳实践
+confidence: medium
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# FAQ & 最佳实践
+
+> ⚠️ 本文档初始内容由 AI 从代码推断生成，置信度为中等。
+> 团队成员请在此基础上补充真实踩坑经验。
+
+## ❓ 常见问题 (FAQ)
+
+### Q1: 启动时报 "Cannot connect to Redis"
+**A**: 检查 `application.yml` 中 `spring.redis.host` 配置，确认 Redis 服务已启动。
+本地开发可使用 `docker run -d -p 6379:6379 redis:7`。
+
+### Q2: 下单接口返回 "库存不足" 但商品有库存
+**A**: 库存使用 Redis 分布式锁，可能存在缓存与 DB 不一致。
+执行 `StockService.syncFromDB(productId)` 可强制同步。
+
+### Q3: 支付回调收不到通知
+**A**: 检查 `PayCallbackController` 的白名单配置，测试环境需将支付网关 IP 加入白名单。
+配置位置: `application.yml → pay.callback.allowed-ips`
+
+### Q4: 单元测试跑不起来，报 ApplicationContext 加载失败
+**A**: 使用 `@SpringBootTest(webEnvironment = NONE)` + MockBean 替代完整启动。
+参考: `OrderServiceTest.java` 的测试写法。
+
+### Q5: 如何本地调试 Kafka 消息
+**A**: 在测试环境可用 `@MockBean KafkaTemplate<...>` 跳过实际发送。
+或使用 `docker-compose` 启动本地 Kafka，配置 `spring.kafka.bootstrap-servers=localhost:9092`。
+
+## 💡 最佳实践 (Best Practices)
+
+### 1. 订单模块不要直接调用 PaymentService 的同步接口
+支付结果应通过 **Kafka 回调事件** 异步处理，避免因网络超时导致订单状态不一致。
+
+### 2. 所有跨服务调用必须设置超时和降级
+使用 `@HystrixCommand(fallbackMethod = "...")` 或 Resilience4j，
+超时时间默认 2s，重要接口最长不超过 5s。
+
+### 3. 禁止在 Service 层直接捕获 RuntimeException
+统一抛出 `BizException(ErrorCode, message)`，由全局异常处理器统一响应，
+避免各处 catch 导致错误日志丢失。
+
+### 4. Entity 变更必须同步更新 Migration 脚本
+新增/修改字段请在 `resources/db/migration/` 添加 Flyway 脚本，
+命名格式: `V{版本号}__{描述}.sql`，如 `V20260420__add_refund_reason.sql`。
+
+### 5. 单元测试覆盖核心分支，而不是 getter/setter
+优先为 `OrderService.create()`、`RefundService.apply()` 等核心方法补充测试，
+避免为 getter/setter 刷覆盖率。
+```
+
+---
+
+##### 6.5 外部系统集成视图 (`manual/external-integrations.md`)
+
+**扫描策略**:
+1. 扫描 HTTP 客户端调用（`RestTemplate`/`WebClient`/`HttpClient`/`Feign`）
+2. 扫描 `application.yml` 中的 `url`、`host`、`endpoint` 等配置项
+3. 识别第三方 SDK 依赖（支付宝、微信、阿里云等）
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-external-integrations-001
+type: manual.external.integrations
+title: 外部系统集成视图
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 外部系统集成视图
+
+\```mermaid
+graph LR
+  App["{项目名称}"] -->|HTTP REST| AliPay[支付宝 OpenAPI]
+  App -->|HTTP REST| WechatPay[微信支付 API]
+  App -->|gRPC| LogService[日志服务]
+  App -->|MQ Event| EmailService[邮件通知服务]
+  App -->|HTTP REST| SMSGateway[短信网关]
+  App -->|JDBC| MySQL[(MySQL)]
+  App -->|TCP| Redis[(Redis)]
+  App -->|TCP| Kafka[(Kafka)]
+\```
+
+## 外部依赖清单
+
+| 系统名称 | 调用方式 | 配置项 | 超时设置 | 降级策略 | 负责人 |
+|----------|----------|--------|----------|----------|--------|
+| 支付宝 OpenAPI | HTTP + 私钥签名 | `pay.alipay.*` | 5s | 返回失败，等待回调 | 支付组 |
+| 微信支付 API | HTTP + HMAC | `pay.wechat.*` | 5s | 返回失败，等待回调 | 支付组 |
+| 短信网关 | HTTP REST | `sms.gateway.url` | 2s | 忽略，不影响主流程 | 基础平台 |
+| 邮件服务 | Kafka 事件 | `kafka.topic.email` | 异步 | Kafka 重试 3 次 | 基础平台 |
+
+## 各集成详情
+
+### 支付宝 OpenAPI
+
+**用途**: 创建支付会话、查询支付结果、退款申请
+
+**调用入口**: `PaymentService.createAlipaySession()`
+
+**关键配置**:
+\```yaml
+pay:
+  alipay:
+    app-id: {appId}
+    private-key: {RSA私钥}
+    public-key: {支付宝公钥}
+    gateway: https://openapi.alipay.com/gateway.do
+    notify-url: https://{your-domain}/api/pay/callback/alipay
+\```
+
+**错误码映射**:
+| 支付宝错误码 | 含义 | 系统处理方式 |
+|------------|------|------------|
+| ACQ.SYSTEM_ERROR | 系统繁忙 | 重试 3 次，间隔 1s |
+| ACQ.TRADE_NOT_EXIST | 交易不存在 | 标记订单为支付失败 |
+```
+
+---
+
+##### 6.6 架构决策记录 (`manual/adr/`)
+
+ADR（Architecture Decision Record）沉淀重要的架构决策，**防止知识流失**。
+
+**生成策略**:
+1. 从 `tech.stack.decision` 文档提炼为标准 ADR 格式
+2. 从代码中识别明显的设计选择（如"为什么用 Kafka 而不是 RabbitMQ"）
+3. 标记置信度为 `low`，需用户确认和补充
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-adr-001
+type: manual.adr
+adr_id: ADR-001
+title: 选择 Kafka 作为消息队列
+status: accepted
+date: YYYY-MM-DD
+confidence: low
+deciders: ["架构师", "后端负责人"]
+---
+
+# ADR-001: 选择 Kafka 作为消息队列
+
+> ⚠️ 本 ADR 由 AI 从代码推断生成，置信度低，请团队成员确认并补充决策背景。
+
+## 状态
+
+`accepted`
+
+## 背景
+
+系统需要支持订单创建后的异步通知（邮件、短信、库存扣减）。
+备选方案: RabbitMQ、RocketMQ、Kafka、Redis Pub/Sub。
+
+## 决策
+
+选择 **Kafka** 作为消息队列中间件。
+
+## 理由
+
+- **高吞吐**: 系统峰值 QPS 预估 5000+，Kafka 可支撑百万级消息/秒
+- **消息持久化**: 支持消息回放，便于问题排查和数据补偿
+- **团队熟悉度**: 团队已有 Kafka 运维经验
+- **生态**: Spring Kafka 集成成熟
+
+## 权衡与代价
+
+- 运维复杂度高于 RabbitMQ（需要 ZooKeeper/KRaft）
+- 不支持复杂的路由规则（适合简单的发布/订阅模式）
+- 消费延迟略高于 RabbitMQ（毫秒级 vs 微秒级）
+
+## 后续
+
+- 考虑 KRaft 模式替代 ZooKeeper（Kafka 3.x 支持）
+- 监控消费者 lag，超过阈值时告警
+
+## 相关 ADR
+
+- [ADR-002: 选择 MySQL 作为主数据库](./ADR-002-mysql.md)
 ```
 
 ---
@@ -880,742 +1716,91 @@ flowchart TD
 
 ### 变更文件到知识库条目的映射规则
 
-| 变更文件类型 | 影响的知识库条目 | 操作 |
-|-------------|-----------------|------|
-| `*/entity/*.java` | 领域模型文档 | 更新实体字段 |
-| `*/controller/*.java` | API 契约文档 | 更新/新增接口定义 |
-| `*/service/*.java` | 模块功能清单 | 更新方法签名和描述 |
-| `*/mapper/*.java` 或 `*.xml` | 领域模型文档 | 更新字段映射 |
-| `application*.yml` | 业务规则配置文档 | 更新配置值 |
-| `*Test.java` | 测试覆盖报告 | 更新覆盖率数据 |
-| `docs/*.md` | 业务知识文档 | 重新解析/新增 |
-| `pom.xml` / `package.json` | 技术指纹文档 | 更新依赖版本 |
+| 变更文件类型 | 影响的知识库条目 | 操作 | 优先级 |
+|-------------|-----------------|------|--------|
+| `*/entity/*.java` / `*/model/*.go` | 领域模型文档 + **类图** + **引用关系图** | 更新实体字段、类图 | 🔴 高 |
+| `*/controller/*.java` / `*/handler/*.go` | API 契约文档 + **时序图** | 更新/新增接口定义 | 🔴 高 |
+| `*/service/*.java` / `*/service/*.go` | 模块功能清单 + **时序图** + **组件图** | 更新方法签名和描述 | 🔴 高 |
+| `*/mapper/*.java` 或 `*.xml` | 领域模型文档 | 更新字段映射 | 🟡 中 |
+| `application*.yml` / `*.env` | 业务规则配置文档 + **快速开始手册** | 更新配置值 | 🟡 中 |
+| `*Test.java` / `*_test.go` / `*.spec.ts` | 测试覆盖报告 | 更新覆盖率数据 | 🟡 中 |
+| `docs/*.md` / `README.md` | 业务知识文档 | 重新解析/新增 | 🟡 中 |
+| `pom.xml` / `package.json` / `go.mod` | 技术指纹文档 + **快速开始手册** | 更新依赖版本 | 🟡 中 |
+| `Dockerfile` / `docker-compose.yml` / `Makefile` | **快速开始手册** | 更新启动命令 | 🟢 低 |
+| `*.sql` / Flyway/Liquibase 迁移脚本 | 领域模型文档 + **引用关系图** | 更新 DB Schema | 🟡 中 |
+| `.commitlintrc` / `CONTRIBUTING.md` / `.github/PULL_REQUEST_TEMPLATE.md` | **贡献指南** | 更新规范说明 | 🟢 低 |
+| 大规模重构 (≥10 个文件) | **引用关系图** + **组件图** + **类图** | 全量重生成图谱 | 🔴 高 |
+
+### 增量更新触发示例
+
+**示例 1: 新增一个退款 Service 方法**
+
+```diff
+# Git Diff 摘要: 1 file changed
++ src/main/java/com/example/service/impl/RefundServiceImpl.java
+
+  + public RefundVO applyRefund(Long orderId, RefundApplyDTO dto) { ... }
+```
+
+→ 触发更新: `tech/code_blocks/refund-service.md` (方法清单) + `tech/diagrams/sequence-diagrams.md` (可能新增时序图)
+
+**示例 2: 修改数据库表结构(Flyway 迁移)**
+
+```diff
+# Git Diff 摘要: 1 file changed
++ src/main/resources/db/migration/V20_add_refund_reason_column.sql
+
+  + ALTER TABLE refund ADD COLUMN reason VARCHAR(255) COMMENT '退款原因';
+```
+
+→ 触发更新: `business/domain-model.md` (更新 Refund 实体字段) + `tech/diagrams/class-diagram.md` (更新类图) + `tech/diagrams/reference-graph.md` (引用关系图)
+
+**示例 3: 依赖升级**
+
+```diff
+# Git Diff 摘要: pom.xml
+- <spring-boot.version>3.1.0</spring-boot.version>
++ <spring-boot.version>3.2.0</spring-boot.version>
+```
+
+→ 触发更新: `tech/fingerprint.md` (技术指纹版本) + `manual/quickstart.md` (更新 Spring Boot 版本说明)
+
+**示例 4: 大型重构(微服务拆分, 15 个文件变更)**
+
+```diff
+# Git Diff 摘要: 15 files changed
+M src/main/java/com/example/service/OrderService.java
+D src/main/java/com/example/service/PaymentService.java  ← 迁移到独立服务
++ src/main/java/com/example/client/PaymentServiceClient.java ← 新增 HTTP 客户端
+...
+```
+
+→ 触发: **图谱全量重建** (组件图 + 时序图 + 类图 + 引用关系图) + 建议记录 ADR
 
 ---
+
 
 ## 知识库文档规范
 
-### 文档类型总览
-
-| 类型标识 | 类型名称 | 存放目录 | 数据来源 | 适用阶段 |
-|----------|----------|----------|----------|----------|
-| `business.glossary` | 业务术语表 | `business/` | 代码注释+用户确认 | 新项目/旧项目 |
-| `business.capabilities` | 业务能力清单 | `business/` | API路由逆向 | 旧项目 |
-| `business.domain.model` | 领域模型 | `business/` | 数据库模型逆向 | 新项目/旧项目 |
-| `business.rules.config` | 业务规则配置 | `business/` | 配置文件提取 | 旧项目 |
-| `business.requirement` | 需求文档 | `business/requirements/` | 用户输入/PRD | 新项目 |
-| `tech.fingerprint` | 技术指纹 | `tech/` | 依赖文件分析 | 旧项目 |
-| `tech.architecture.overview` | 架构概览 | `tech/architecture/` | 目录结构分析 | 旧项目 |
-| `tech.dependency.graph` | 依赖关系图 | `tech/` | import分析 | 旧项目 |
-| `tech.module.catalog` | 模块功能清单 | `tech/code_blocks/` | Service分析 | 旧项目 |
-| `tech.api.contract` | API契约文档 | `tech/contracts/` | Controller分析 | 旧项目 |
-| `tech.code.patterns` | 代码模式与规范 | `tech/` | 全局代码分析 | 旧项目 |
-| `tech.test.coverage` | 测试覆盖报告 | `tech/tests/` | 测试文件分析 | 旧项目 |
-| `tech.stack.decision` | 技术选型决策 | `tech/architecture/` | 用户输入 | 新项目 |
-
-### 通用元数据规范
-
-所有知识库文档**必须**包含 YAML Frontmatter 元数据头部:
-
-```yaml
----
-# === 必填字段 ===
-uuid: kb-{type}-{domain}-{name}-{seq}   # 全局唯一标识
-type: {类型标识}                           # 见上方类型总览表
-title: "{文档标题}"                       # 人可读标题
-source_files: ["相对路径/文件"]            # 关联源文件(可为空)
-last_updated: YYYY-MM-DD                  # 最后更新日期
-status: active                            # active / stale / deprecated
-
-# === 可选字段 ===
-language: {编程语言}                       # 技术文档建议填写
-module: {所属模块}                         # 模块归属
-confidence: high/medium/low                # 置信度(逆向工程时)
-extraction_source: [code_comments, api_routes, ...]  # 数据来源
-tags: [{标签}]                            # 便于检索
----
-```
-
-### 各类型文档详细规范
-
-#### 1. 业务术语表 (`business.glossary`)
-
-**用途**: 定义项目中所有业务术语,统一团队语言
-
-**必须包含的内容**:
-- 术语名称、英文对照、定义
-- 出现位置(代码中的哪里使用了该术语)
-- 同义词/别名
-- 所属业务领域
-
-**模板**:
-
-```markdown
----
-uuid: kb-biz-glossary-{project}-{seq}
-type: business.glossary
-title: {项目名}业务术语表
-extraction_source: [code_comments, user_input, docs]
-last_updated: YYYY-MM-DD
-status: active
----
-
-# 业务术语表
-
-## 核心术语
-
-| 术语 | 英文 | 定义 | 出现位置 | 同义词 | 所属领域 |
-|------|------|------|----------|--------|----------|
-| ... | ... | ... | ... | ... | ... |
-
-## 业务角色
-
-| 角色 | 英文 | 职责描述 | 代码体现 | 权限范围 |
-|------|------|----------|----------|----------|
-| ... | ... | ... | ... | ... |
-```
-
-#### 2. 业务能力清单 (`business.capabilities`)
-
-**用途**: 从 API 视角列出系统提供的所有业务能力
-
-**必须包含的内容**:
-- 按领域分组的 API 清单
-- 每个 API 的 HTTP 方法、路径、对应方法、业务描述
-- 与用户角色的权限映射关系
-
-**模板**:
-
-```markdown
----
-uuid: kb-biz-capabilities-{project}-{seq}
-type: business.capabilities
-title: 业务能力清单
-extraction_source: [api_routes, user_input]
-last_updated: YYYY-MM-DD
-status: active
----
-
-# 业务能力清单
-
-## {领域A} Domain
-
-| 能力名称 | HTTP方法 | 路径 | 对应方法 | 业务描述 | 所需角色 |
-|----------|----------|------|----------|----------|----------|
-| ... | ... | ... | ... | ... | ... |
-```
-
-#### 3. 领域模型 (`business.domain.model`)
-
-**用途**: 描述系统的核心业务实体及其关系
-
-**必须包含的内容**:
-- ER 图(Mermaid 格式)
-- 每个实体的字段表(字段名、类型、约束、业务含义)
-- 关键业务的状态机图
-- 实体间的关联关系说明
-
-**模板**:
-
-```markdown
----
-uuid: kb-biz-domain-model-{project}-{seq}
-type: business.domain.model
-title: 领域模型
-extraction_source: [entity_classes, db_schema, user_input]
-last_updated: YYYY-MM-DD
-status: active
----
-
-# 领域模型
-
-## 实体关系图
-
-\```mermaid
-erDiagram
-  ...
-\```
-
-## 实体详情
-
-### {EntityName}
-
-| 字段 | 类型 | 约束 | 业务含义 | 备注 |
-|------|------|------|----------|------|
-| ... | ... | ... | ... | ... |
-
-## 关键状态机
-
-\```mermaid
-stateDiagram-v2
-  ...
-\```
-```
-
-#### 4. 业务规则配置 (`business.rules.config`)
-
-**用途**: 记录系统中可配置的业务规则及其默认值
-
-**必须包含的内容**:
-- 规则名称、当前配置值、默认值
-- 规则的业务说明
-- 配置文件中的位置(便于查找修改)
-
-**模板**:
-
-```markdown
----
-uuid: kb-biz-rules-config-{project}-{seq}
-type: business.rules.config
-title: 可配置业务规则
-extraction_source: [application_config, constants, enums]
-last_updated: YYYY-MM-DD
-status: active
----
-
-# 业务规则配置
-
-## {规则分类}
-
-| 规则名称 | 配置值 | 默认值 | 说明 | 配置位置 | 影响范围 |
-|----------|--------|--------|------|----------|----------|
-| ... | ... | ... | ... | ... | ... |
-```
-
-#### 5. 需求文档 (`business.requirement`)
-
-**用途**: 记录业务需求,可能来自用户口述、PRD 文档等
-
-**必须包含的内容**:
-- 需求背景和目标
-- 功能描述和验收标准
-- 利益相关者(stakeholders)
-- 优先级和状态
-
-**模板**:
-
-```markdown
----
-uuid: kb-biz-req-{feature}-{seq}
-type: business.requirement
-title: {需求标题}
-stakeholders: ["角色1", "角色2"]
-priority: P0/P1/P2/P3
-status: drafting/approved/in_progress/done
-source_files: []
-last_updated: YYYY-MM-DD
----
-
-# {需求标题}
-
-## 背景
-{为什么需要这个需求}
-
-## 功能描述
-{详细的 functional requirements}
-
-## 验收标准
-{Acceptance Criteria}
-- AC-1: ...
-- AC-2: ...
-```
-
-#### 6. 技术指纹 (`tech.fingerprint`)
-
-**用途**: 记录项目的技术栈全景
-
-**必须包含的内容**:
-- 语言、框架、中间件及其版本
-- 构建工具和环境要求
-- 关键依赖及版本
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-fingerprint-{project}-001
-type: tech.fingerprint
-title: 项目技术指纹
-scan_time: YYYY-MM-DDTHH:mm:ssZ
----
-
-# 技术指纹
-
-## 语言与框架
-| 类别 | 检测值 | 置信度 | 依据文件 |
-|------|--------|--------|----------|
-
-## 构建工具
-| 工具 | 版本 | 配置文件 |
-
-## 关键依赖版本
-| 依赖 | 版本 | 用途 |
-```
-
-#### 7. 架构概览 (`tech.architecture.overview`)
-
-**用途**: 描述项目的整体架构设计和目录结构
-
-**必须包含的内容**:
-- 识别出的架构模式
-- 目录结构树
-- 分层说明和职责
-- 架构特征表(分层、DDD、API风格等)
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-arch-overview-{project}-001
-type: tech.architecture.overview
-title: 项目架构概览
-analysis_depth: full
-source_files: ["..."]
----
-
-# 架构概览
-
-## 架构模式识别
-{检测结果}
-
-## 目录结构映射
-\```
-{目录树}
-\```
-
-## 架构特征
-| 特征 | 值 | 说明 |
-```
-
-#### 8. 模块功能清单 (`tech.module.catalog`)
-
-**用途**: 每个核心模块的功能索引
-
-**必须包含的内容**:
-- 模块基本信息(名称、主类、职责)
-- 依赖关系(依赖谁、被谁依赖)
-- 所有公开方法的签名和描述
-- 关键业务流程的伪代码
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-module-{module}-{seq}
-type: tech.module.catalog
-title: {模块名}功能清单
-module: {module-name}
-source_files: ["..."]
----
-
-# {模块名} 功能清单
-
-## 模块概要
-| 属性 | 值 |
-
-## 公开方法清单
-| 方法名 | 签名 | 功能描述 | 复杂度 | 测试覆盖 |
-
-## 关键业务流程
-### {流程名}
-\```
-{伪代码}
-\```
-```
-
-#### 9. API 契约文档 (`tech.api.contract`)
-
-**用途**: 所有 API 接口的详细契约
-
-**必须包含的内容**:
-- API 统计概览
-- 每个接口的: 认证方式、请求参数、响应格式、错误码
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-api-contract-{project}-{seq}
-type: tech.api.contract
-title: API 契约文档
-source_files: ["..."]
----
-
-# API 契约
-
-## API 总览
-| 统计项 | 数值 |
-
-## 详细接口定义
-
-### {METHOD} {path} - {标题}
-**认证**: ...
-**请求体**: ...
-**响应**: ...
-**错误码**: ...
-```
-
-#### 10. 代码模式与规范 (`tech.code.patterns`)
-
-**用途**: 记录项目中的设计模式使用、编码规范遵循度和技术债务
-
-**必须包含的内容**:
-- 设计模式使用表(模式名、位置、评价)
-- 编码规范遵循度表
-- 技术债务清单(ID、严重度、描述、建议)
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-patterns-{project}-{seq}
-type: tech.code.patterns
-title: 代码模式与规范识别
-source_files: ["..."]
----
-
-# 代码模式与规范
-
-## 设计模式使用情况
-| 模式 | 使用位置 | 评价 |
-
-## 编码规范约定
-| 规范类别 | 约定内容 | 遵循度 |
-
-## 技术债务警告
-| ID | 严重度 | 描述 | 位置 | 建议 |
-```
-
-#### 11. 测试覆盖报告 (`tech.test.coverage`)
-
-**用途**: 项目测试情况的全面分析
-
-**必须包含的内容**:
-- 测试统计数据(文件数、用例数、覆盖率)
-- 各模块覆盖情况表
-- 缺失的关键测试
-- 改进建议
-
-**模板**:
-
-```markdown
----
-uuid: kb-tech-test-coverage-{project}-{seq}
-type: tech.test.coverage
-title: 测试覆盖分析报告
----
-
-# 测试覆盖分析
-
-## 测试统计
-| 指标 | 数值 |
-
-## 各模块覆盖情况
-| 模块 | 测试文件数 | 用例数 | 覆盖评估 | 缺失的关键测试 |
-
-## 建议
-1. ...
-2. ...
-```
-
----
-
-## INDEX.md 规范
-
-INDEX.md 是知识库的**核心索引文件**,是 AI Agent 快速了解项目全貌的入口。
-
-### 完整模板
-
-```markdown
----
-index_version: 2.0
-project_name: "{项目名称}"
-generated_by: kb-manager
-created_at: YYYY-MM-DDTHH:mm:ssZ
-last_updated: YYYY-MM-DDTHH:mm:ssZ
-generation_mode: fresh_init | codebase_full | incremental_update
-total_documents: {数字}
----
-
-# 知识库索引 - {项目名称}
-
-> **最后更新**: {日期} | **文档总数**: {数字} | **模式**: {生成模式}
-
-## 📋 快速导航
-
-| 分类 | 文档数 | 最后更新 | 说明 |
-|------|--------|----------|------|
-| [业务术语](#业务术语) | N | date | 核心业务概念定义 |
-| [业务能力](#业务能力) | N | date | API视角的功能清单 |
-| [领域模型](#领域模型) | N | date | 实体与关系 |
-| [业务规则](#业务规则) | N | date | 可配置的业务约束 |
-| [需求文档](#需求文档) | N | date | 业务需求记录 |
-| [技术指纹](#技术指纹) | 1 | date | 技术栈全景 |
-| [架构概览](#架构概览) | 1 | date | 架构设计与分层 |
-| [模块索引](#模块索引) | N | date | 核心模块功能清单 |
-| [API契约](#api契约) | 1 | date | 接口定义汇总 |
-| [代码规范](#代码规范) | 1 | date | 模式与技术债务 |
-| [测试覆盖](#测试覆盖) | 1 | date | 测试分析报告 |
-
----
-
-## 📖 全局上下文
-
-### 技术概要
-
-| 属性 | 值 |
-|------|-----|
-| 主语言 | {Java/Go/Python/TypeScript} |
-| 核心框架 | {Spring Boot/Gin/FastAPI/Next.js} |
-| 架构模式 | {分层/DDD/微服务/单体} |
-| 数据库 | {MySQL/PostgreSQL/MongoDB} |
-| 缓存 | {Redis/None} |
-| 消息队列 | {Kafka/RabbitMQ/None} |
-
-### 业务概要
-
-| 属性 | 值 |
-|------|-----|
-| 核心领域 | [{领域1}, {领域2}, ...] |
-| 主要角色 | [{角色1}, {角色2}, ...] |
-| API 总数 | {N} 个 |
-| 核心模块数 | {N} 个 |
-
-### 领域术语速查
-
-| 术语 | 简要定义 |
-|------|----------|
-| {术语1} | {一句话定义} |
-| {术语2} | {一句话定义} |
-| {术语3} | {一句话定义} |
-
----
-
-## 📚 业务知识库
-
-### 业务术语
-
-| UUID | 标题 | 术语数 | 来源 | 状态 | 路径 |
-|------|------|--------|------|------|------|
-| uuid | 业务术语表 | 24 | code+user | ✅ active | business/glossary.md |
-
-### 业务能力
-
-| UUID | 标题 | API数 | 覆盖领域 | 状态 | 路径 |
-|------|------|-------|----------|------|------|
-| uuid | 业务能力清单 | 28 | 订单/用户/商品 | ✅ active | business/capabilities.md |
-
-### 领域模型
-
-| UUID | 标题 | 实体数 | 关系数 | 状态 | 路径 |
-|------|------|--------|--------|------|------|
-| uuid | 领域模型 | 6 | 8 | ✅ active | business/domain-model.md |
-
-### 业务规则
-
-| UUID | 标题 | 规则数 | 分类 | 状态 | 路径 |
-|------|------|--------|------|------|------|
-| uuid | 可配置业务规则 | 12 | 订单/退款/金额 | ✅ active | business/rules-config.md |
-
-### 需求文档
-
-| UUID | 标题 | 优先级 | 状态 | 利益相关人 | 路径 |
-|------|------|--------|------|-----------|------|
-| uuid | 初始需求记录 | - | drafting | 产品 | business/requirements/initial.md |
-
----
-
-## 🔧 技术知识库
-
-### 技术指纹
-
-| UUID | 标题 | 语言 | 框架 | 扫描时间 | 路径 |
-|------|------|------|------|----------|------|
-| uuid | 项目技术指纹 | Java | Spring Boot | 2026-04-19 | tech/fingerprint.md |
-
-### 架构概览
-
-| UUID | 标题 | 架构模式 | 分层数 | 路径 |
-|------|------|----------|--------|------|
-| uuid | 项目架构概览 | 分层架构 | 5层 | tech/architecture/overview.md |
-
-### 模块索引
-
-| UUID | 模块名 | 方法数 | 依赖数 | 测试覆盖 | 路径 |
-|------|--------|--------|--------|----------|------|
-| uuid | order-service | 7 | 4 | 72% | tech/code_blocks/order-service.md |
-| uuid | user-service | 6 | 2 | 85% | tech/code_blocks/user-service.md |
-| uuid | payment-service | 5 | 3 | 45% ⚠️ | tech/code_blocks/payment-service.md |
-
-### API 契约
-
-| UUID | 标题 | API总数 | 认证比例 | 路径 |
-|------|------|---------|----------|------|
-| uuid | API 契约文档 | 28 | 89% | tech/contracts/api-contract.md |
-
-### 代码规范
-
-| UUID | 标题 | 模式数 | 技术债务 | 规范遵循度 | 路径 |
-|------|------|--------|----------|-----------|------|
-| uuid | 代码模式与规范 | 5 | 4项 | 92% | tech/patterns.md |
-
-### 测试覆盖
-
-| UUID | 标题 | 行覆盖率 | 分支覆盖率 | 目标差距 | 路径 |
-|------|------|----------|------------|----------|------|
-| uuid | 测试覆盖报告 | 67% | 54% | -13% | tech/tests/test-coverage.md |
-
----
-
-## ⚠️ 技术债务追踪
-
-| ID | 严重度 | 模块 | 描述 | 建议 | 状态 |
-|----|--------|------|------|------|------|
-| TD-001 | 🔴 高 | OrderService | create方法过长 | 拆分方法 | open |
-| TD-002 | 🟡 中 | Service层 | 循环依赖 | 引入事件 | open |
-| TD-003 | 🟡 中 | RefundService | 魔法数字 | 提取常量 | open |
-| TD-004 | 🟢 低 | 多处 | 缺少测试 | 补充测试 | open |
-
----
-
-## 📊 变更日志
-
-| 日期 | 操作 | 变更内容 | 操作者 |
-|------|------|----------|--------|
-| 2026-04-19 | INIT | 全量构建(旧项目codebase模式) | kb-manager |
-| ... | UPDATE | 增量更新: OrderService | kb-manager |
-
----
-
-## 🔗 相关文件
-
-| 用途 | 路径 |
-|------|------|
-| 项目配置 | ../config.md |
-| 规范文档 | ../rules/ |
-| 工作区 | ../workspaces/ |
-```
+> 📖 完整文档规范与模板见: [docs/templates.md](./docs/templates.md)
+>
+> 包含所有文档类型定义、通用元数据规范、各类型 Markdown 模板（业务术语表、领域模型、API契约等共11种）以及 INDEX.md 完整模板。
 
 ---
 
 ## 输出产物
 
-| 产物类型 | 路径 | 说明 |
-|---------|------|------|
-| 索引文件 | `.aisdd/knowledges/INDEX.md` | 全局索引,项目知识入口 |
-| 业务术语 | `.aisdd/knowledges/business/glossary.md` | 业务术语统一定义 |
-| 业务能力 | `.aisdd/knowledges/business/capabilities.md` | API视角功能清单 |
-| 领域模型 | `.aisdd/knowledges/business/domain-model.md` | 实体关系与状态机 |
-| 业务规则 | `.aisdd/knowledges/business/rules-config.md` | 可配置业务约束 |
-| 需求文档 | `.aisdd/knowledges/business/requirements/*.md` | 业务需求记录 |
-| 技术指纹 | `.aisdd/knowledges/tech/fingerprint.md` | 技术栈全景 |
-| 架构概览 | `.aisdd/knowledges/tech/architecture/overview.md` | 架构设计 |
-| 模块索引 | `.aisdd/knowledges/tech/code_blocks/*.md` | 各模块功能清单 |
-| API契约 | `.aisdd/knowledges/tech/contracts/api-contract.md` | 接口定义 |
-| 代码规范 | `.aisdd/knowledges/tech/patterns.md` | 模式与技术债务 |
-| 测试报告 | `.aisdd/knowledges/tech/tests/test-coverage.md` | 测试分析 |
+> 📋 完整输出产物列表见: [docs/outputs.md](./docs/outputs.md)
+>
+> 包含业务知识库、技术知识库、可视化图谱、工程使用手册所有产物的路径、说明及适用模式。
 
 ---
 
-## 使用场景
+## 使用场景 & 注意事项
 
-### 场景 1: 旧项目首次接入 (推荐 ⭐)
-
-```bash
-# 1. 先执行 init
-> init
-✅ 初始化完成
-
-# 2. 自动触发 kb-manager (检测到无 knowledges/)
-> kb-manager --mode=codebase-full
-🔍 正在进行旧项目全量构建...
-   Phase 1: 项目指纹采集... ✅
-   Phase 2: 业务知识逆向工程... ✅ (发现 24 个术语, 28 个 API)
-   Phase 3: 技术知识深度索引... ✅ (8 个模块, 67% 覆盖率)
-   Phase 4: 等待用户验证...
-   
-   📊 发现 4 项技术债务,请确认:
-   > [用户确认/修正]
-   
-✅ 知识库构建完成! 共 18 个文档
-```
-
-### 场景 2: 新项目初始化
-
-```bash
-# 1. 执行 init
-> init
-✅ 初始化完成
-
-# 2. 触发 kb-manager (检测到代码稀少,走新项目模式)
-> kb-manager --mode=fresh-init
-📝 新项目模式 - 请提供以下信息:
-   > 项目名称? 电商订单系统
-   > 核心领域? 订单,支付,库存,用户
-   > 技术栈偏好? Go + Gin
-   
-✅ 新项目知识库初始化完成!
-   💡 代码产生后请执行: kb-update --mode=codebase-full
-```
-
-### 场景 3: 日常增量更新
-
-```bash
-# Git 提交后自动触发
-git commit -m "feat: add refund flow"
-
-# 或者手动触发
-> kb-update
-🔍 检测到 3 个文件变更...
-   • internal/order/refund.go (修改) → 更新 order-service 模块文档
-   • internal/order/refund_test.go (新增) → 更新测试覆盖报告
-📝 已更新 2 个知识库条目
-✅ 知识库已同步
-```
-
-### 场景 4: 全量重建
-
-```bash
-# 当知识库严重滞后或损坏时
-> kb-update --full
-🔄 正在全量重建知识库...
-   (同场景1的完整流程)
-✅ 知识库已重建
-```
-
----
-
-## 注意事项
-
-### 1. 质量保证
-
-- **置信度标记**: 所有从代码逆向的知识都应标记 `confidence` 字段,`low` 置信度的内容必须经用户确认后才可用于 PRD 生成等关键环节
-- **用户验证环节**: 旧项目全量构建后**必须**经过用户验证,不能跳过
-- **渐进式完善**: 首次构建不追求完美,后续通过增量更新持续优化
-
-### 2. 性能优化
-
-- **大型项目**(>1000 源文件): 采用采样策略,优先分析核心目录
-- **增量更新的优势**: 仅处理变更文件,避免全量扫描
-- **并行分析**: 不同模块可以并行分析,提高效率
-
-### 3. 版本控制
-
-- `INDEX.md` 应纳入版本控制,便于团队共享知识库状态
-- 建议将 `.aisdd/knowledges/` 整体纳入版本控制
-- `.aisdd/workspaces/` 不纳入版本控制(临时产物)
-
-### 4. 冲突处理
-
-- 多人协作时,不同分支的知识库更新可能冲突
-- 建议在 PR 合并前执行 `kb-update` 解决冲突
-- 以 main 分支的知识库为准
-
-### 5. 隐私保护
-
-- 扫描时自动跳过 `.env`, `secrets`, `credentials` 等敏感文件
-- 不提取密码、密钥、Token 等敏感信息
-- 配置中可指定额外的排除路径
+> 🚀 典型使用场景与注意事项见: [docs/scenarios.md](./docs/scenarios.md)
+>
+> 包含旧项目首次接入、新项目初始化、日常增量更新、可视化图谱查看、ADR记录、工程手册刷新等8个场景示例，以及质量保证、性能优化、版本控制等注意事项。
 
 ---
 

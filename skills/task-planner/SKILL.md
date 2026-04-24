@@ -8,6 +8,7 @@ trigger:
 dependencies:
   - tech-design-review
   - kb-manager
+  - constitution
 output:
   - .aisdd/workspaces/session_xxx/task_manifest.json
   - .aisdd/workspaces/session_xxx/task_state.json (运行时状态,支持断点续跑)
@@ -102,6 +103,61 @@ stateDiagram-v2
 
 ## 执行流程
 
+### Phase 0: Constitution 合规检查（前置强制步骤）
+
+> ⚠️ **此步骤是强制前置步骤，不可跳过。** 任务拆分直接决定了编码实现的方向，如果任务方向违反宪法约束，所有后续编码工作都将无效。
+
+#### 0.1 检查 Constitution.md 是否存在
+
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 停止执行
+  - 输出错误: "❌ 未找到项目宪法文档 (.aisdd/Constitution.md)。请先执行 constitution skill 生成项目宪法后再继续。"
+  - 终止当前 Skill
+```
+
+#### 0.2 加载宪法并进行任务边界核查
+
+读取 `.aisdd/Constitution.md`，在拆分任务之前，对技术设计文档的实现范围进行宪法边界核查：
+
+```
+宪法合规核查（任务拆分前）:
+□ 待拆分的技术设计文档是否经过宪法合规确认（tech-design-review 已通过）？
+□ 技术实现中涉及的技术选型是否在宪法第二章技术栈锁定范围内？
+□ 拆分出的任务是否会触及宪法第一章 OUT OF SCOPE 中的禁止功能？
+□ 任务实现路径是否遵守宪法第二章的架构约束规则（如分层禁止跨层调用）？
+□ 涉及外部系统的任务是否符合宪法第四章的外部交互规范？
+□ 代码实现要求是否符合宪法第五章的工程规范宪法？
+□ 是否有任务隐含了宪法第三章业务规则宪法中禁止的业务逻辑？
+```
+
+**如发现任何违规，停止任务拆分并报告：**
+
+```
+⚠️ 宪法冲突检测（任务拆分阶段）
+
+【冲突描述】
+当前任务: 任务拆分
+冲突条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+冲突内容: [详细描述技术设计中的哪个部分违反了宪法哪条约束]
+
+【影响范围】
+受影响的技术设计条目: [列出]
+如继续拆分任务将导致: [描述后果]
+
+【选项】
+A. 回退到 tech-design-generate，调整技术设计方案
+B. 启动宪法修订程序（修改 Constitution.md，需人工确认）
+C. 确认此为已知豁免项（需提供充分理由）
+
+⛔ 等待人工决策后继续。严禁绕过宪法约束进行任务拆分。
+```
+
+> **只有通过全部核查项（或人工明确豁免），才可进入 Phase 1 开始任务拆分。**
+
+---
+
 ### Phase 1: 输入分析与预处理
 
 #### 1.1 加载必要输入(最小集)
@@ -111,6 +167,7 @@ stateDiagram-v2
   必须加载:
     - .aisdd/workspaces/session_xxx/tech_design_final.lock.md (完整,因为需要拆分)
     - .aisdd/knowledges/INDEX.md (全局上下文)
+    - .aisdd/Constitution.md (宪法约束，已在 Phase 0 完成合规核查，拆分时持续参考)
   可选加载:
     - prd_final.lock.md (仅在需要追溯需求来源时按需读取特定章节)
   

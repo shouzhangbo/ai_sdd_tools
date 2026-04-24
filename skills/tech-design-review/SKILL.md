@@ -12,7 +12,9 @@ output:
   - .aisdd/workspaces/session_xxx/tech_design_final.lock.md
   - .aisdd/workspaces/session_xxx/review_reports/tech_review.json
   - .aisdd/workspaces/session_xxx/review_reports/tech_review_discussion.md (讨论记录)
-tags: [review, architecture, quality, reasonableness, scalability, cost, react]
+  - .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md（架构决策记录草案，由 adr-generator 生成）
+  - .aisdd/workspaces/session_xxx/adr/adr_index.json
+tags: [review, architecture, quality, reasonableness, scalability, cost, react, adr]
 ---
 
 # 技术评审 Skill
@@ -507,12 +509,66 @@ WHERE order_id = 'ORD123456' AND status IN (0, 1);
 
 ## 评审执行流程
 
+### Step 0: Constitution 合规检查（前置强制步骤）
+
+> ⚠️ **此步骤是强制前置步骤，不可跳过。** 技术评审的核心任务之一就是验证技术设计是否合于项目宪法，因此宪法文档必须先于评审阅读。
+
+#### Step 0.1 检查 Constitution.md 是否存在
+
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 停止执行
+  - 输出错误: "❌ 未找到项目宪法文档 (.aisdd/Constitution.md)。请先执行 constitution skill 生成项目宪法后再继续。"
+  - 终止当前 Skill
+```
+
+#### Step 0.2 宪法合规作为独立评审维度
+
+宪法评审作为评审流程中的**独立强制维度**，不并入其他评审维度。宪法核查有**一票否决权**：
+
+- 如果宪法检查不通过，即使其他评审维度全部满分，**整体评审也必须判定为不通过**
+- 宪法冲突属于阻塞性问题，必须先解决宪法冲突才能进行其他修改
+
+**宪法评审核查项（技术评审专用）**：
+
+```
+宪法合规检查（技术评审维度）:
+□ 技术设计所选技术栈是否在宪法第二章锁定范围内？
+□ 分层架构设计是否遵守宪法第二章的架构约束规则？
+□ API 设计是否符合宪法第二章的通信规范？
+□ 数据库设计是否符合宪法要求？
+□ 外部依赖方式是否符合宪法第四章的外部交互宪法？
+□ 业务逻辑实现是否遵守宪法第三章的业务规则宪法？
+□ 是否使用了宪法第五章禁止技术清单中的技术？
+□ 功能干地是否在宪法第一章应有的业务范围内？
+```
+
+**如发现宪法冲突，评审需明确输出：**
+
+```
+🚨 宪法冲突（阻塞性问题，优先级 P0）
+
+冲突条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+冲突内容: [详细描述冲突点]
+
+技术设计必须将该冲突列入 P0 必修项。当前评审结果: 不通过。
+评审建议:
+A. 修改技术设计，使其符合宪法约束 → [具体修改建议]
+B. 启动宪法修订程序（需人工确认）
+
+⛔ 严禁对宪法冲突项直接打分通过。
+```
+
+---
+
 ### Step 1: 加载输入
 
 1. 读取 `tech_design_draft.md` (技术设计草稿)
 2. 读取 `prd_final.lock.md` (已锁定的PRD,用于对照)
 3. 读取 `.aisdd/knowledges/INDEX.md` (了解项目技术现状)
 4. 读取 `.aisdd/config.md` (了解项目配置和约束)
+5. 读取 `.aisdd/Constitution.md` (项目宪法，已在 Step 0 完成宪法合规检查)
 
 ### Step 2: 多角色评估委员会 (CoT)
 
@@ -795,6 +851,47 @@ V{x.y.z} → V{x.(y+1).0}
 #### 8.3 讨论记录 `tech_review_discussion.md` (新增!)
 
 保存完整的角色间讨论过程,格式同 prd-review 的 discussion 文件。
+
+---
+
+### Step 9: 触发 ADR 生成 ⭐
+
+> **此步骤在 `tech_design_final.lock.md` 生成后自动触发**，无需用户手动执行。
+
+技术设计通过评审意味着架构决策已达成共识，此时是生成 ADR 的**最佳时机**。
+
+#### 9.1 触发 adr-generator
+
+在输出 `tech_design_final.lock.md` 后，立即调用 [adr-generator](../adr-generator/SKILL.md) Skill：
+
+```yaml
+触发条件: tech_design_final.lock.md 成功生成（评审状态 approved）
+传入上下文:
+  - tech_design_final.lock.md  # 已确认状态的技术设计文档
+  - tech_review.json           # 评审报告（含多角色讨论）
+  - prd_final.lock.md          # PRD（提供业务背景）
+```
+
+#### 9.2 ADR 生成结果提示
+
+adr-generator 完成后，向用户展示识别到的架构决策清单，并提示：
+
+```
+📋 ADR 生成完成！技术设计评审已通过，同时识别到以下架构决策：
+
+  • ADR-{NNN}: {标题}（置信度: high）
+  • ADR-{NNN}: {标题}（置信度: medium，建议补充背景）
+  ...
+
+📁 ADR 草案保存于: .aisdd/workspaces/session_xxx/adr/
+
+⚠️  ADR 当前状态为 proposed（草案），请在执行 delivery-and-archive 前：
+  1. 审阅并确认 ADR 内容的准确性
+  2. 将已确认的 ADR 状态改为 accepted
+  3. 补充 deciders（决策参与者）字段
+
+  只有 accepted 状态的 ADR 才会归档进知识库。
+```
 
 ---
 

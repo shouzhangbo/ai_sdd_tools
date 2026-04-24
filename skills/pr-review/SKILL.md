@@ -9,6 +9,7 @@ trigger:
   - 用户提到 "PR 评审"、"review PR"、"帮我 review 这个 PR"、"给 PR 提建议"、"check PR"
 dependencies:
   - gh CLI (GitHub CLI，需已登录：gh auth login)
+  - constitution
 output:
   - 结构化评审建议报告（本地 Markdown）
   - 提交到 GitHub PR 的 Review Comments（可选）
@@ -45,13 +46,47 @@ gh auth login
 
 ```mermaid
 flowchart TD
-    A["🎯 接收 PR 编号或 URL"] --> B["Step 1: 通过 gh CLI 拉取 PR 信息\n元数据 + diff + 评论 + CI"]
+    A["🎯 接收 PR 编号或 URL"] --> A0["Step 0: Constitution 合规检查\n加载宪法并提取评审维度"]
+    A0 --> B["Step 1: 通过 gh CLI 拉取 PR 信息\n元数据 + diff + 评论 + CI"]
     B --> C["Step 2: 变更解析\n文件分类 + hunk 索引"]
     C --> D["Step 3: Codebase 上下文加载\n语义搜索周边代码"]
-    D --> E["Step 4: 生成评审建议\n按文件 + 行号定位"]
+    D --> E["Step 4: 生成评审建议\n按文件 + 行号定位\n⭐ 包含宪法合规维度"]
     E --> F["Step 5: 确认 & 提交\n用户确认后推送 Review Comments"]
     F --> G["Step 6: 提交整体 Review\napprove / request-changes / comment"]
 ```
+
+---
+
+## Step 0: Constitution 合规检查（前置强制步骤）
+
+> ⚠️ **此步骤是强制前置步骤，不可跳过。** PR 评审的核心职责之一就是检测代码变更是否违反项目宪法约束。
+
+### 0.1 检查 Constitution.md 是否存在
+
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 发出警告: "⚠️ 未找到项目宪法文档 (.aisdd/Constitution.md)。宪法合规维度将被跳过，建议先执行 constitution skill 生成项目宪法。"
+  - 继续执行后续步骤（宪法检查不为阵止性错误，但宪法合规维度将被标记为不可用）
+```
+
+> 注： pr-review 允许在无宪法时继续执行（即考虑外部项目或初期项目的 PR review 场景），但宪法合规维度将被跳过。
+
+### 0.2 加载宪法内容，提取 PR 评审维度
+
+读取 `.aisdd/Constitution.md`，提取以下内容作为**宪法合规**评审维度的检查基准：
+
+| 宪法章节 | 对应的 PR 评审检查点 |
+|----------|--------------------|
+| 第一章 IN SCOPE | PR 实现的功能是否在项目业务范围内 |
+| 第一章 OUT OF SCOPE | PR 是否实现了宪法明确禁止的功能 |
+| 第二章 技术栈锁定 | PR 中是否引入了宪法禁止的第三方库/语言/框架 |
+| 第二章 架构约束规则 | PR 中的代码分层调用是否符合宪法规定 |
+| 第二章 通信规范 | PR 中新增接口是否符合宪法的 API 风格和认证要求 |
+| 第三章 业务规则宪法 | PR 的业务逻辑实现是否遵守不可违背的业务规则 |
+| 第四章 外部交互宪法 | PR 中外部系统调用方式是否符合宪法规定 |
+| 第五章 安全规范 | PR 中是否存在宪法禁止的安全实践（如敏感信息泳露） |
+| 第五章 禁止技术清单 | PR 中是否引入了宪法禁止使用的技术或实践 |
 
 ---
 
@@ -224,6 +259,7 @@ gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments \
 
 | 维度 | 权重 | 关注点 |
 |------|------|--------|
+| **⚖️ 宪法合规（一票否决）** | **🚨 最高（阻塞性）** | **技术栈合规、架构约束合规、业务范围合规、API规范合规、外部集成合规、禁止技术合规** |
 | 潜在风险（安全/稳定性） | 🔴 最高 | SQL注入、权限越权、未设超时、并发安全、资金精度 |
 | 业务逻辑正确性 | 🔴 最高 | 状态流转、边界条件、幂等性、事务完整性 |
 | 架构一致性 | 🟠 高 | 分层约定、命名规范、设计模式一致性 |
@@ -231,6 +267,18 @@ gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments \
 | 测试覆盖 | 🟡 中 | 是否有对应单测、异常路径覆盖 |
 | API 兼容性 | 🟡 中 | 是否有破坏性变更 |
 | 配置/部署影响 | 🟡 中 | 新配置项、迁移脚本、Feature Flag |
+
+> ⚠️ **宪法合规维度说明**：此维度具有**一票否决权**。如 PR 存在宪法违规（需 Step 0 成功加载 Constitution.md），无论其他维度评分多高，整体 Review 结论必须为 **request-changes**，且宪法违规须列为 P0 必须修改项。宪法合规问题对应的 Review Comment 格式：
+>
+> ```
+> 🚨 宪法违规（P0 必须修改）
+>
+> 违规条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+> 违规内容: [具体描述违规点]
+> 修改建议: [具体修改方向]
+>
+> ⛔ 此 PR 在解决上述宪法违规之前不可合并。
+> ```
 
 ### 4.2 建议格式规范
 

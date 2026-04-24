@@ -1,0 +1,536 @@
+# ==============================================================
+# API 接口契约文档模板 (OpenAPI 3.1.0 规范)
+# 模板版本: v3.0.0
+# 使用说明:
+#   1. 将此文件复制到 .aisdd/workspaces/session_xxx/contracts/api-contract.yaml
+#   2. 替换所有 [占位符] 为实际内容
+#   3. 确保使用 openapi: 3.1.0（注意：不是 3.0.0）
+#   4. 每个接口标注关联的 PRD 需求编号（FR-xxx）
+#   5. 每个入口使用 operationId 对应 tech-design.md 中的 EP-xxx 编号
+# 关联文档:
+#   - 技术设计文档: tech-design.md
+#   - 数据模型文档: data-model.md
+# ==============================================================
+openapi: 3.1.0
+
+info:
+  title: "[系统/模块名称] API"
+  version: 1.0.0
+  description: |
+    关联 PRD: [PRD 文档标题] Vx.x.x
+    业务域: [业务域名称，如：订单域、退款域]
+    
+    ## 版本修订记录
+    | 版本 | 日期 | 变更说明 |
+    |------|------|---------|
+    | 1.0.0 | YYYY-MM-DD | 初始版本 |
+  contact:
+    name: "[团队名称]"
+    email: "[联系邮箱]"
+
+servers:
+  - url: "https://api.[domain].com/api/v1"
+    description: 生产环境
+  - url: "https://api-staging.[domain].com/api/v1"
+    description: 测试环境
+
+# ==============================================================
+# 安全认证方案
+# ==============================================================
+security:
+  - BearerAuth: []
+
+# ==============================================================
+# 接口路径定义
+# 每个入口对应 tech-design.md 中的 EP-xxx 编号
+# ==============================================================
+paths:
+
+  # ----------------------------------------------------------
+  # EP-001: [接口名称]
+  # 关联PRD: FR-001, FR-002
+  # ----------------------------------------------------------
+  /[resource]:
+    post:
+      operationId: ep001-[camelCaseName]
+      summary: "[接口功能简述，如：创建退款申请]"
+      description: |
+        关联PRD: FR-001, FR-002
+        入口类型: HTTP API
+        幂等性: 支持 / 不支持 (基于 [幂等键] 去重)
+        
+        **业务规则**:
+        1. [业务规则1，引用PRD需求编号，如：FR-001 - 仅买家可发起]
+        2. [业务规则2，如：FR-002 - 必须填写退款原因]
+      tags:
+        - "[资源分组名称，如：Refund]"
+      parameters:
+        # 路径参数示例（如有）
+        # - name: resourceId
+        #   in: path
+        #   required: true
+        #   schema:
+        #     type: string
+        #     pattern: '^[A-Z]{3}\d{14}$'
+        #     description: '[资源ID (PRD术语: "[业务术语]")]'
+        
+        # 查询参数示例（如有）
+        # - name: status
+        #   in: query
+        #   required: false
+        #   schema:
+        #     $ref: '#/components/schemas/[XxxStatusEnum]'
+        #     description: '[状态过滤 (PRD术语: "[业务术语]")]'
+        []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/[XxxCreateRequest]'
+            examples:
+              normal:
+                summary: 正常请求示例
+                value:
+                  # 填入示例值
+                  fieldA: "示例值A"
+                  fieldB: 100
+              boundary:
+                summary: 边界值示例
+                value:
+                  fieldA: "最大长度字符串..."
+                  fieldB: 0.01
+      responses:
+        '200':
+          description: "[操作]成功"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/[XxxCreateResponse]'
+              examples:
+                success:
+                  summary: 成功响应示例
+                  value:
+                    code: 0
+                    message: "success"
+                    data:
+                      id: "[xxx-id]"
+                      status: "PENDING"
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidParam:
+                  summary: 参数校验失败
+                  value:
+                    code: 400001
+                    message: "参数校验失败"
+                    details: "fieldA 不能为空"
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 业务冲突（如：重复操作、状态不允许）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                conflict:
+                  summary: 重复提交
+                  value:
+                    code: 409001
+                    message: "已存在处理中的申请，请勿重复提交"
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ----------------------------------------------------------
+  # EP-002: [接口名称] - GET 查询接口示例
+  # 关联PRD: FR-005
+  # ----------------------------------------------------------
+  /[resource]/{resourceId}:
+    get:
+      operationId: ep002-get[XxxName]ById
+      summary: "[查询接口功能简述，如：查询退款详情]"
+      description: |
+        关联PRD: FR-005
+        入口类型: HTTP API
+        缓存策略: [有缓存/无缓存，如：Redis 缓存 60s]
+      tags:
+        - "[资源分组名称]"
+      parameters:
+        - name: resourceId
+          in: path
+          required: true
+          schema:
+            type: string
+            description: '[资源ID (PRD术语: "[业务术语]")]'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/[XxxDetailResponse]'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ----------------------------------------------------------
+  # EP-003: [接口名称] - 分页列表查询示例
+  # 关联PRD: FR-006
+  # ----------------------------------------------------------
+  /[resource]/list:
+    get:
+      operationId: ep003-list[XxxName]
+      summary: "[列表查询功能简述]"
+      description: |
+        关联PRD: FR-006
+        入口类型: HTTP API
+        分页方式: offset/limit 分页
+      tags:
+        - "[资源分组名称]"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            description: '页码，从1开始'
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            description: '每页条数，最大100'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/[XxxStatusEnum]'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/[XxxPageResponse]'
+
+# ==============================================================
+# 数据模型定义 (Schema)
+# 命名规范:
+#   - Request Schema:  [XxxName]CreateRequest / [XxxName]UpdateRequest
+#   - Response Schema: [XxxName]CreateResponse / [XxxName]DetailResponse / [XxxName]PageResponse
+#   - 枚举类型:        [XxxName]Enum
+#   - 通用响应:        ErrorResponse / PageInfo
+# ==============================================================
+components:
+  schemas:
+
+    # ----------------------------------------------------------
+    # 请求体 Schema
+    # ----------------------------------------------------------
+    "[XxxCreateRequest]":
+      type: object
+      required:
+        - fieldA
+        - fieldB
+      description: "[接口名称] 请求体 (对应 EP-001)"
+      properties:
+        fieldA:
+          type: string
+          maxLength: 256
+          description: '[字段含义 (PRD术语: "[业务术语]")]'
+          example: "示例值"
+        fieldB:
+          type: number
+          format: decimal
+          minimum: 0.01
+          description: '[字段含义 (PRD术语: "[业务术语]"), 单位: 元, 必须 > 0]'
+          example: 99.00
+        fieldC:
+          # OpenAPI 3.1 中可空字段写法（不再使用 nullable，改用 type 数组）
+          type: ["string", "null"]
+          description: '[可选字段含义 (PRD术语: "[业务术语]")]'
+          example: null
+        fieldD:
+          type: array
+          items:
+            type: string
+            format: uri
+          maxItems: 5
+          description: '[数组字段含义 (PRD术语: "[业务术语]")]'
+          example: ["https://cdn.example.com/img/001.jpg"]
+
+    # ----------------------------------------------------------
+    # 响应体 Schema
+    # ----------------------------------------------------------
+    "[XxxCreateResponse]":
+      type: object
+      description: "[接口名称] 响应体 (对应 EP-001)"
+      properties:
+        code:
+          type: integer
+          description: '业务状态码，0 表示成功'
+          example: 0
+        message:
+          type: string
+          description: '状态描述'
+          example: "success"
+        data:
+          type: object
+          properties:
+            id:
+              type: string
+              description: '[资源ID (PRD术语: "[业务术语]")]'
+              example: "[xxx-20260419001]"
+            status:
+              $ref: '#/components/schemas/[XxxStatusEnum]'
+            createdAt:
+              type: string
+              format: date-time
+              description: '创建时间 (ISO 8601 格式)'
+              example: "2026-04-19T10:00:00Z"
+
+    "[XxxDetailResponse]":
+      type: object
+      description: "[资源名称] 详情响应 (对应 EP-002)"
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: "success"
+        data:
+          $ref: '#/components/schemas/[XxxDetail]'
+
+    "[XxxDetail]":
+      type: object
+      description: "[资源名称] 详情数据对象"
+      properties:
+        id:
+          type: string
+          description: '[主键ID]'
+        fieldA:
+          type: string
+          description: '[字段含义 (PRD术语: "[业务术语]")]'
+        status:
+          $ref: '#/components/schemas/[XxxStatusEnum]'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    "[XxxPageResponse]":
+      type: object
+      description: "[资源名称] 分页列表响应 (对应 EP-003)"
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: "success"
+        data:
+          type: object
+          properties:
+            total:
+              type: integer
+              description: '总记录数'
+              example: 100
+            page:
+              type: integer
+              description: '当前页码'
+              example: 1
+            pageSize:
+              type: integer
+              description: '每页条数'
+              example: 20
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/[XxxDetail]'
+
+    # ----------------------------------------------------------
+    # 枚举类型 Schema
+    # 使用 const 代替 enum 以兼容 OpenAPI 3.1 + JSON Schema
+    # ----------------------------------------------------------
+    "[XxxStatusEnum]":
+      type: string
+      description: |
+        [资源名称] 状态枚举 (PRD术语: "[业务状态名称]")
+        - PENDING: 待处理 (PRD: "待处理状态")
+        - APPROVED: 已审核 (PRD: "审核通过")
+        - PROCESSING: 处理中 (PRD: "处理中")
+        - SUCCESS: 成功 (PRD: "成功状态")
+        - FAILED: 失败 (PRD: "失败状态")
+        - CANCELLED: 已取消 (PRD: "取消")
+      enum:
+        - PENDING
+        - APPROVED
+        - PROCESSING
+        - SUCCESS
+        - FAILED
+        - CANCELLED
+      example: PENDING
+
+    "[XxxReasonEnum]":
+      type: string
+      description: |
+        [操作原因] 枚举 (PRD术语: "[业务术语]")
+        - REASON_A: [原因A说明]
+        - REASON_B: [原因B说明]
+        - OTHER: 其他原因（需填写说明）
+      enum:
+        - REASON_A
+        - REASON_B
+        - OTHER
+      example: REASON_A
+
+    # ----------------------------------------------------------
+    # 通用响应 Schema
+    # ----------------------------------------------------------
+    ErrorResponse:
+      type: object
+      description: "通用错误响应体"
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: |
+            业务错误码规范:
+            - 4xxxxx: 客户端错误 (400xxx 参数错误, 401xxx 未认证, 403xxx 无权限, 404xxx 不存在, 409xxx 冲突)
+            - 5xxxxx: 服务端错误 (500xxx 内部错误, 503xxx 服务不可用)
+          example: 400001
+        message:
+          type: string
+          description: '错误描述（面向开发者，非用户友好型）'
+          example: "参数校验失败: fieldA 不能为空"
+        details:
+          type: ["string", "null"]
+          description: '错误详情（可选，用于调试）'
+          example: null
+        traceId:
+          type: ["string", "null"]
+          description: '链路追踪ID，用于排查问题'
+          example: "abc-def-123-456"
+
+  # ----------------------------------------------------------
+  # 安全方案定义
+  # ----------------------------------------------------------
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT Bearer Token 认证
+        
+        获取方式: POST /api/v1/auth/login
+        
+        Token 格式: `Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...`
+        
+        Token 有效期: 2小时（可通过 refresh_token 续期）
+
+  # ----------------------------------------------------------
+  # 可复用参数
+  # ----------------------------------------------------------
+  parameters:
+    pageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: '页码，从1开始'
+    pageSizeParam:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: '每页条数'
+
+  # ----------------------------------------------------------
+  # 可复用响应
+  # ----------------------------------------------------------
+  responses:
+    UnauthorizedError:
+      description: 未认证（Token 缺失或无效）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: 401001
+            message: "Token 无效或已过期，请重新登录"
+    ForbiddenError:
+      description: 无权限（已认证但无操作权限）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: 403001
+            message: "无权限执行此操作"
+    NotFoundError:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: 404001
+            message: "指定的资源不存在"
+    InternalError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: 500001
+            message: "服务器内部错误，请稍后重试"
+
+# ==============================================================
+# 标签分组
+# ==============================================================
+tags:
+  - name: "[资源分组名称，如：Refund]"
+    description: "[分组描述，如：退款相关接口，对应PRD第N章]"
+  - name: "[资源分组名称2]"
+    description: "[分组描述2]"

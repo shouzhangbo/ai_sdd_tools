@@ -22,6 +22,7 @@ ai-skill init          # 一键初始化（推荐）
 your-project/
 ├── .claude/skills/        # Claude Code 自动识别
 │   ├── init/
+│   ├── constitution/      # ← 项目宪法（全局最高约束）
 │   ├── kb-manager/
 │   ├── prd-generate/
 │   ├── prd-review/
@@ -137,12 +138,44 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 2. 创建上述目录结构。
 3. 将内置的规范文档模板写入 `rules/` 目录（包括：PRD 模板、技术设计模板、评分卡定义等）。
 4. 生成默认 `config.yaml`。
-5. 输出提示：“✅ 初始化完成，请配置 `.aisdd/config.yaml` 中的项目基本信息。”
+5. **自动触发 `constitution` Skill**，生成项目宪法。
+6. 输出提示：“✅ 初始化完成，请配置 `.aisdd/config.yaml` 中的项目基本信息。”
 
 **依赖**：无。
 
 **输出**：
 - 完整的 `.aisdd/` 骨架。
+- `.aisdd/Constitution.md`（项目宪法，由 constitution skill 生成）
+
+---
+
+### Skill 0.5：项目宪法 (`constitution`) ⭐
+
+**目的**：生成项目宪法文档 `Constitution.md`，作为项目的**最高约束文档**，明确规定技术架构、业务架构与业务边界。
+
+**两种生成模式**：
+
+| 模式 | 触发时机 | 生成方式 |
+|------|---------|----------|
+| 🆕 新项目模式 | 代码库不存在 | 向用户多轮提问，收集完整信息后生成 |
+| 🔍 已有项目模式 | 代码库已存在 | 自动分析代码库生成草案，请用户确认后生效 |
+
+**宪法内容**：
+- **第一章**：项目定义（使命、IN SCOPE / OUT OF SCOPE）
+- **第二章**：技术架构宪法（技术栈锁定、分层规范、通信规范）
+- **第三章**：业务架构宪法（业务域划分、核心实体、业务规则宪法）
+- **第四章**：外部交互宪法（上下游依赖、禁止行为）
+- **第五章**：工程规范宪法（提交规范、安全规范、禁止技术清单）
+- **第六章**：宪法修订程序
+
+**核心约束机制**：
+> 所有下游 Skill（prd-generate、tech-design-generate、task-executor 等）在执行前必须读取 Constitution.md。
+> 如发现需求或设计与宪法冲突，必须停止执行并向用户报告冲突，等待人工决策。
+
+**依赖**：init。
+
+**输出**：
+- `.aisdd/Constitution.md`
 
 ---
 

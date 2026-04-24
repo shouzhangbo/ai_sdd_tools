@@ -1,515 +1,347 @@
 ---
 skillId: e2e-generator
 name: 端到端测试用例生成
-version: 1.0.0
-description: 根据锁定的PRD(Gherkin场景)和技术设计(API契约),生成可执行的E2E测试脚本
+version: 2.0.0
+description: 在 git push 完成后，根据技术文档（api-contract.yaml、tech-design.md）和 PRD 验收标准（Gherkin），生成标准化的 E2E API/RPC 接口测试用例文件。测试用例以独立的 YAML 格式存储，供 e2e-executor 执行。
 trigger:
-  - task-executor 完成后自动触发
-  - 用户手动执行 e2e-generate
+  - task-executor 完成后代码 git push 后自动触发
+  - 用户手动执行 e2e-generate（需先确认 git push 已完成）
+commands:
+  e2e-generate: 生成 E2E 测试用例，输出到 .aisdd/workspaces/session_xxx/e2e/
 dependencies:
   - task-executor
   - prd-review
   - tech-design-review
+  - constitution
 output:
-  - test/e2e/specs/feature_name.spec.ts
-  - 更新后的 INDEX.md
-tags: [e2e, testing, gherkin, playwright]
+  - .aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md（测试用例文件）
+  - .aisdd/workspaces/session_xxx/e2e/e2e_index.json（用例索引）
+templates:
+  - skills/e2e-generator/templates/e2e-testcase-template.md
+tags: [e2e, testing, api, rpc, testcase, coverage, gherkin]
 ---
 
 # 端到端测试用例生成 Skill
 
 ## 概述
 
-端到端测试用例生成 Skill 负责根据锁定的 PRD(Gherkin 场景)和技术设计(API 契约),生成可执行的 E2E 测试脚本。它将业务验收标准转化为自动化测试,确保实现的功能符合需求预期。
+E2E 测试用例生成 Skill 负责在代码 **git push 完成后**，从技术文档（API 接口契约、技术设计文档）和 PRD 验收标准中提取信息，生成标准化的 E2E 接口测试用例。
 
-## 核心原则
+> **核心理念**：测试用例必须严格对应 API 接口契约（`api-contract.yaml`）中的每个 `operationId`，并能追溯到 PRD 中的 Gherkin 验收场景。生成的测试用例由 `e2e-executor` 执行，两者通过签名绑定，防止用例篡改或绕过生成直接执行。
 
-### 1. 业务驱动
+### 两阶段工作流
 
-测试用例直接映射 PRD 中的验收标准(Gherkin 场景):
-- Given: 前置条件
-- When: 用户行为
-- Then: 预期结果
+```
+e2e-generate                          e2e-executor
+──────────────                        ─────────────────────────
+git push 确认                          读取测试用例
+↓                                      ↓
+API 契约 + PRD → 生成用例文件          校验签名 → curl/代码执行
+↓                                      ↓
+{feature}.testcase.md                  采集覆盖率 → 生成报告
+```
 
-### 2. API 契约一致性
-
-测试用例遵循技术设计中的 API 契约:
-- URL、Method 与设计一致
-- 请求参数、响应格式与设计一致
-
-### 3. 可执行性
-
-生成的测试脚本可直接执行:
-- 使用 Playwright / Cypress 等主流测试框架
-- 包含完整的环境配置和断言
+---
 
 ## 执行流程
 
-### 1. 读取 PRD 验收标准
+### Phase 0：前置强制检查
 
-从 `prd_final.lock.md` 中提取 Gherkin 场景:
+> ⚠️ **此阶段的所有检查均为强制前置步骤，任何一项失败都必须阻塞执行。**
 
-```markdown
-## 验收标准
-
-### 场景 1: 正常退款流程
-
-**Given** 用户已登录且订单状态为"已支付"
-**When** 用户发起退款请求,金额为订单实付金额
-**Then** 系统应返回退款成功,退款状态为"处理中"
-**And** 用户收到退款通知
-
-### 场景 2: 退款金额超限
-
-**Given** 用户已登录且订单状态为"已支付"
-**When** 用户发起退款请求,金额超过订单实付金额
-**Then** 系统应返回错误"退款金额超过订单实付"
-**And** 退款状态不变
-
-### 场景 3: 订单不存在
-
-**Given** 用户已登录
-**When** 用户对不存在的订单发起退款请求
-**Then** 系统应返回错误"订单不存在"
-```
-
-### 2. 读取技术设计 API 定义
-
-从 `tech_design_final.lock.md` 中提取 API 契约:
+#### 0.1 git push 状态校验
 
 ```yaml
-POST /api/v1/orders/{orderId}/refund
-Request:
-  orderId: string (path, required)
-  amount: number (body, required)
-  reason: string (body, optional)
+检查目标: 确认本次开发代码已推送到远端分支
+
+执行步骤:
+  1. 执行: git status
+     - 检查工作区是否干净（无未提交修改）
+     - 如有未提交文件 → 阻塞，输出错误
+
+  2. 执行: git log origin/{branch}..HEAD --oneline
+     - 检查是否存在未 push 的本地提交
+     - 如有未 push 提交 → 阻塞，输出错误
+
+  3. 执行: git rev-parse HEAD
+     - 记录当前 commit hash，写入测试用例文件的 git_commit 字段
+
+阻塞输出（未提交修改）:
+  ❌ Git 工作区不干净，存在未提交的修改：
+     [修改文件列表]
+  请先执行 git add && git commit，然后重新执行 e2e-generate。
+
+阻塞输出（未 push 提交）:
+  ❌ 存在 {N} 个本地提交尚未 push 到远端：
+     [commit 列表]
+  请先执行 git push，然后重新执行 e2e-generate。
   
-Response:
-  success: boolean
-  data:
-    refundId: string
-    status: string
-  error:
-    code: string
-    message: string
+  原因：E2E 测试用例与代码版本绑定，必须基于已推送的代码生成，
+        以确保测试用例与远端代码状态一致。
+
+通过输出:
+  ✅ Git 状态检查通过
+     当前 commit: {commit_hash}
+     远端分支: origin/{branch}
 ```
 
-### 3. 检索历史测试模式
+#### 0.2 Constitution 合规检查
 
-从 `knowledges/tech/tests/e2e_examples` 中检索历史测试模式:
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 停止执行
+  - 输出错误: "❌ 未找到项目宪法文档 (.aisdd/Constitution.md)。"
 
-```markdown
+如果存在，核查以下内容:
+  □ 测试覆盖的功能是否在宪法第一章 IN SCOPE 范围内？
+  □ 是否试图测试宪法第一章 OUT OF SCOPE 中明确排除的功能？
+  □ 测试用例中涉及的 API 调用方式是否符合宪法第二章通信规范？
+  □ 测试用例触发的业务流程是否遵守宪法第三章的业务规则宪法？
+  □ 如测试涉及外部系统 Mock，Mock 方式是否符合宪法第四章外部交互宪法？
+  □ 测试环境配置中是否有宪法第五章禁止的做法？
+
+如发现违规，阻塞执行:
+  ⚠️ 宪法冲突检测（E2E 测试生成阶段）
+  冲突条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+  冲突内容: [描述冲突点]
+  
+  选项:
+  A. 调整测试用例范围，使其符合宪法约束
+  B. 启动宪法修订程序（需人工确认）
+```
+
+#### 0.3 技术文档完整性校验
+
+```yaml
+必须存在:
+  - .aisdd/workspaces/session_xxx/contracts/api-contract.yaml   # API 接口契约
+  - .aisdd/workspaces/session_xxx/tech-design.md                # 技术设计文档
+
+如果缺少 api-contract.yaml:
+  阻塞执行:
+    ❌ 未找到 API 接口契约文件 (contracts/api-contract.yaml)。
+       请先执行 tech-design-generate 生成技术文档后再运行 e2e-generate。
+
+可选加载:
+  - .aisdd/workspaces/session_xxx/prd_final.lock.md             # PRD Gherkin 场景
+  - .aisdd/workspaces/session_xxx/data-model/data-model.md      # 数据模型（用于数据准备）
+```
+
 ---
-uuid: kb-tech-test-e2e-refund-001
-type: tech.test.e2e
-title: 退款功能E2E测试示例
-framework: playwright
-last_updated: 2026-04-18
+
+### Phase 1：读取输入文档
+
+#### 1.1 解析 API 接口契约
+
+读取 `.aisdd/workspaces/session_xxx/contracts/api-contract.yaml`，提取所有接口定义：
+
+```yaml
+提取内容:
+  - 所有 paths 下的每个接口（method + path）
+  - 每个接口的 operationId（作为用例 ID 前缀）
+  - 请求体 Schema（requestBody）
+  - 响应 Schema（responses，含 200/400/401/404/500）
+  - 路径参数、查询参数（parameters）
+  - 安全认证方案（security）
+  - 枚举类型（components/schemas 中的 enum）
+
+提取 RPC 接口（如 tech-design.md 中有定义）:
+  - Service 名称
+  - Method 名称
+  - 请求/响应结构
+  - endpoint 配置
+```
+
+#### 1.2 读取 PRD Gherkin 场景（如存在）
+
+从 `prd_final.lock.md` 中提取验收标准，建立 **Gherkin 场景 → API 接口** 的映射：
+
+```
+Gherkin 场景 → Given/When/Then
+Given  → 测试前置条件（setup）
+When   → 请求构造（request）
+Then   → 断言（assertions）
+And    → 额外断言或副作用验证
+```
+
+#### 1.3 识别项目主语言
+
+```yaml
+检测规则:
+  - 存在 pom.xml / build.gradle → Java（执行工具: jacoco）
+  - 存在 setup.py / pyproject.toml / requirements.txt → Python（执行工具: coverage.py）
+  - 存在 package.json → Node.js（执行工具: istanbul/c8）
+  - 其他 → 默认使用 curl 执行，不采集覆盖率
+
+写入测试用例文件:
+  language: java | python | nodejs | unknown
+  coverage_tool: jacoco | coverage.py | istanbul | none
+```
+
 ---
 
-## 测试模式
+### Phase 2：生成测试用例
 
-```typescript
-test('正常退款流程', async ({ request }) => {
-  // 1. 准备数据: 创建已支付订单
-  const order = await createPaidOrder();
-  
-  // 2. 发起退款请求
-  const response = await request.post(`/api/v1/orders/${order.id}/refund`, {
-    data: { amount: order.amount }
-  });
-  
-  // 3. 断言响应
-  expect(response.status()).toBe(200);
-  const body = await response.json();
-  expect(body.success).toBe(true);
-  expect(body.data.status).toBe('PROCESSING');
-});
+#### 2.1 用例生成规则
+
+针对 `api-contract.yaml` 中的每个接口，**必须**生成以下类型的测试用例：
+
+| 用例类型 | 触发条件 | 优先级 |
+|---------|---------|--------|
+| **正向用例 (happy_path)** | 每个接口都必须生成 | P0 |
+| **参数校验异常 (validation_error)** | 接口有 `required` 参数或格式约束时 | P1 |
+| **业务异常 (business_error)** | 接口有 4xx 业务错误码时 | P1 |
+| **认证异常 (auth)** | 接口有 security 定义时 | P0 |
+| **权限异常 (permission)** | 接口有角色/权限限制时 | P0 |
+| **幂等性 (idempotency)** | POST/PUT 接口，且有幂等性要求时 | P1 |
+| **边界值 (boundary)** | 有数值范围或字符串长度约束时 | P2 |
+
+> **最低要求**：每个接口至少生成 3 个用例（1 个正向 + 1 个认证异常 + 1 个业务异常）。
+
+#### 2.2 用例文件结构
+
+每个功能模块（对应 `api-contract.yaml` 中的一个 `tag`）生成一个独立的测试用例文件：
+
 ```
-```
-
-### 4. 生成测试文件
-
-根据 Gherkin 场景生成 Playwright 测试脚本:
-
-```typescript:test/e2e/specs/refund.spec.ts
-import { test, expect, APIRequestContext } from '@playwright/test';
-
-interface Order {
-  id: string;
-  amount: number;
-  status: string;
-}
-
-interface RefundResponse {
-  success: boolean;
-  data?: {
-    refundId: string;
-    status: string;
-  };
-  error?: {
-    code: string;
-    message: string;
-  };
-}
-
-/**
- * E2E Tests for Refund Feature
- * 
- * @requirement REQ-20260412143052012
- * @prd_ref prd_final.lock.md - 验收标准章节
- * @tech_ref tech_design_final.lock.md - 接口设计章节
- */
-
-test.describe('退款功能 E2E 测试', () => {
-  let apiContext: APIRequestContext;
-  let authToken: string;
-
-  test.beforeAll(async ({ playwright }) => {
-    // 创建 API 上下文
-    apiContext = await playwright.request.newContext({
-      baseURL: process.env.API_BASE_URL || 'http://localhost:8080',
-    });
-    
-    // 获取认证 Token
-    const loginResponse = await apiContext.post('/api/v1/auth/login', {
-      data: {
-        phone: '13800138000',
-        code: '123456'
-      }
-    });
-    const loginBody = await loginResponse.json();
-    authToken = loginBody.data.token;
-  });
-
-  test.afterAll(async () => {
-    await apiContext.dispose();
-  });
-
-  /**
-   * 场景 1: 正常退款流程
-   * 
-   * Given: 用户已登录且订单状态为"已支付"
-   * When: 用户发起退款请求,金额为订单实付金额
-   * Then: 系统应返回退款成功,退款状态为"处理中"
-   */
-  test('场景1_正常退款流程', async () => {
-    // Given: 创建已支付订单
-    const order = await createPaidOrder(apiContext, authToken, 100.00);
-    expect(order.status).toBe('PAID');
-
-    // When: 发起退款请求
-    const response = await apiContext.post(`/api/v1/orders/${order.id}/refund`, {
-      headers: {
-        'Authorization': `Bearer ${authToken}`
-      },
-      data: {
-        amount: order.amount,
-        reason: '测试退款'
-      }
-    });
-
-    // Then: 断言响应
-    expect(response.status()).toBe(200);
-    const body: RefundResponse = await response.json();
-    expect(body.success).toBe(true);
-    expect(body.data?.status).toBe('PROCESSING');
-    expect(body.data?.refundId).toBeDefined();
-  });
-
-  /**
-   * 场景 2: 退款金额超限
-   * 
-   * Given: 用户已登录且订单状态为"已支付"
-   * When: 用户发起退款请求,金额超过订单实付金额
-   * Then: 系统应返回错误"退款金额超过订单实付"
-   */
-  test('场景2_退款金额超限', async () => {
-    // Given: 创建已支付订单
-    const order = await createPaidOrder(apiContext, authToken, 100.00);
-
-    // When: 发起超额退款请求
-    const response = await apiContext.post(`/api/v1/orders/${order.id}/refund`, {
-      headers: {
-        'Authorization': `Bearer ${authToken}`
-      },
-      data: {
-        amount: order.amount + 50.00, // 超过实付金额
-        reason: '测试超额退款'
-      }
-    });
-
-    // Then: 断言错误响应
-    expect(response.status()).toBe(400);
-    const body: RefundResponse = await response.json();
-    expect(body.success).toBe(false);
-    expect(body.error?.code).toBe('REFUND_AMOUNT_EXCEEDED');
-    expect(body.error?.message).toContain('退款金额超过订单实付');
-  });
-
-  /**
-   * 场景 3: 订单不存在
-   * 
-   * Given: 用户已登录
-   * When: 用户对不存在的订单发起退款请求
-   * Then: 系统应返回错误"订单不存在"
-   */
-  test('场景3_订单不存在', async () => {
-    // When: 对不存在的订单发起退款
-    const response = await apiContext.post('/api/v1/orders/NONEXISTENT_ORDER/refund', {
-      headers: {
-        'Authorization': `Bearer ${authToken}`
-      },
-      data: {
-        amount: 100.00,
-        reason: '测试不存在的订单'
-      }
-    });
-
-    // Then: 断言错误响应
-    expect(response.status()).toBe(404);
-    const body: RefundResponse = await response.json();
-    expect(body.success).toBe(false);
-    expect(body.error?.code).toBe('ORDER_NOT_FOUND');
-    expect(body.error?.message).toContain('订单不存在');
-  });
-
-  /**
-   * 场景 4: 未登录用户退款
-   * 
-   * Given: 用户未登录
-   * When: 发起退款请求
-   * Then: 系统应返回 401 未授权
-   */
-  test('场景4_未登录用户退款', async () => {
-    const order = await createPaidOrder(apiContext, authToken, 100.00);
-
-    // When: 不带 Token 发起退款
-    const response = await apiContext.post(`/api/v1/orders/${order.id}/refund`, {
-      data: {
-        amount: 100.00,
-        reason: '测试未授权'
-      }
-    });
-
-    // Then: 断言未授权
-    expect(response.status()).toBe(401);
-  });
-
-  /**
-   * 场景 5: 重复退款(幂等性测试)
-   * 
-   * Given: 订单已退款成功
-   * When: 再次发起退款请求
-   * Then: 系统应返回错误"订单已退款"
-   */
-  test('场景5_重复退款', async () => {
-    const order = await createPaidOrder(apiContext, authToken, 100.00);
-
-    // 第一次退款
-    const firstResponse = await apiContext.post(`/api/v1/orders/${order.id}/refund`, {
-      headers: {
-        'Authorization': `Bearer ${authToken}`
-      },
-      data: {
-        amount: order.amount,
-        reason: '第一次退款'
-      }
-    });
-    expect(firstResponse.status()).toBe(200);
-
-    // 第二次退款(重复)
-    const secondResponse = await apiContext.post(`/api/v1/orders/${order.id}/refund`, {
-      headers: {
-        'Authorization': `Bearer ${authToken}`
-      },
-      data: {
-        amount: order.amount,
-        reason: '重复退款'
-      }
-    });
-
-    // Then: 断言错误
-    expect(secondResponse.status()).toBe(400);
-    const body: RefundResponse = await secondResponse.json();
-    expect(body.error?.code).toBe('REFUND_ALREADY_PROCESSED');
-  });
-});
-
-/**
- * Helper: 创建已支付订单
- */
-async function createPaidOrder(
-  apiContext: APIRequestContext,
-  authToken: string,
-  amount: number
-): Promise<Order> {
-  // 创建订单
-  const createResponse = await apiContext.post('/api/v1/orders', {
-    headers: {
-      'Authorization': `Bearer ${authToken}`
-    },
-    data: {
-      items: [{ productId: 'PROD001', quantity: 1, price: amount }],
-      addressId: 'ADDR001'
-    }
-  });
-  
-  const order = await createResponse.json();
-  
-  // 模拟支付成功(测试环境)
-  await apiContext.post(`/api/v1/orders/${order.data.id}/pay`, {
-    headers: {
-      'Authorization': `Bearer ${authToken}`
-    },
-    data: {
-      paymentMethod: 'MOCK'
-    }
-  });
-  
-  return order.data;
-}
+.aisdd/workspaces/session_xxx/e2e/
+├── {feature-slug}.testcase.md     # 按 API tag 分文件
+├── e2e_index.json                 # 用例索引
+└── fixtures/                     # 测试数据（可选）
+    └── {feature}-data.json
 ```
 
-### 5. 生成测试配置
+#### 2.3 测试用例文件生成规范
 
-生成 Playwright 配置文件:
+> **模板文件**：[templates/e2e-testcase-template.md](./templates/e2e-testcase-template.md)
 
-```typescript:playwright.config.ts
-import { defineConfig, devices } from '@playwright/test';
+生成每个测试用例文件时，严格遵循模板格式：
 
-export default defineConfig({
-  testDir: './test/e2e/specs',
-  fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: 'html',
-  
-  use: {
-    baseURL: process.env.API_BASE_URL || 'http://localhost:8080',
-    trace: 'on-first-retry',
+| 章节 | 内容职责 |
+|------|---------|
+| **YAML frontmatter** | `uuid`、`feature`、`git_commit`、`language`、`coverage_tool`、文档来源引用 |
+| **一、用例概览** | 用例统计、类型分布 |
+| **二、测试环境** | `base_url`、认证方式、超时配置 |
+| **三、前置条件（Setup）** | 认证 Token 获取、测试数据准备 |
+| **四、测试用例列表** | HTTP API 用例（TC-xxx），含 given/when/then |
+| **五、RPC 用例（如有）** | RPC 接口用例（RPC-xxx） |
+| **六、数据清理（Teardown）** | 清理步骤，保证测试幂等 |
+| **七、用例与需求追溯** | TC-xxx ↔ Gherkin 场景 ↔ FR-xxx ↔ operationId |
+
+**YAML frontmatter 中的 `git_commit` 字段**：
+- 填入 Phase 0.1 检查到的当前 commit hash
+- `e2e-executor` 执行前会校验此 hash，防止用例与代码版本不匹配
+
+#### 2.4 用例断言规范
+
+```yaml
+断言操作符（op）:
+  eq: 完全相等
+  ne: 不等于
+  gt: 大于
+  gte: 大于等于
+  lt: 小于
+  lte: 小于等于
+  contains: 字符串包含
+  starts_with: 字符串开头
+  regex: 正则匹配
+  not_null: 不为空
+  is_null: 为空
+  array_length: 数组长度相等
+  array_contains: 数组包含某元素
+
+JSON Path 示例:
+  "$.success"              → 顶层字段
+  "$.data.id"              → 嵌套字段
+  "$.data.items[0].name"   → 数组元素
+  "$.error.code"           → 错误码
+```
+
+---
+
+### Phase 3：生成用例索引文件
+
+```json
+// .aisdd/workspaces/session_xxx/e2e/e2e_index.json
+{
+  "version": "2.0",
+  "generated_at": "{ISO timestamp}",
+  "git_commit": "{commit_hash}",
+  "sources": {
+    "api_contract": "contracts/api-contract.yaml",
+    "tech_design": "tech-design.md",
+    "prd": "prd_final.lock.md"
   },
-
-  projects: [
+  "language": "java",
+  "coverage_tool": "jacoco",
+  "summary": {
+    "total_cases": 12,
+    "happy_path": 4,
+    "error_cases": 5,
+    "auth_cases": 2,
+    "idempotency": 1
+  },
+  "testcases": [
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-  ],
-
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:8080',
-    reuseExistingServer: !process.env.CI,
-  },
-});
+      "id": "TC-001",
+      "feature": "refund",
+      "file": "refund.testcase.md",
+      "name": "正常退款流程",
+      "type": "happy_path",
+      "priority": "P0",
+      "operationId": "ep001-create-refund",
+      "prd_ref": "FR-001"
+    }
+  ]
+}
 ```
 
-### 6. 更新知识库索引
+---
 
-将生成的测试用例索引写入 `INDEX.md`:
+### Phase 4：生成确认提示
 
-```markdown
-# 添加到 INDEX.md 的文档列表部分
-| UUID | 类型 | 标题 | 路径 | 框架 | 场景数 | 需求引用 | 最后更新 |
-|------|------|------|------|------|--------|----------|----------|
-| kb-tech-test-e2e-refund-001 | tech.test.e2e | 退款功能E2E测试 | test/e2e/specs/refund.spec.ts | playwright | 5 | REQ-20260412143052012 | 2026-04-18 |
+```
+✅ E2E 测试用例生成完成
+
+📋 生成摘要:
+  - Git commit: {commit_hash}
+  - 扫描接口数: {N} 个（来自 api-contract.yaml）
+  - 生成用例数: {N} 个
+    - 正向用例: {N}
+    - 异常用例: {N}
+    - 认证用例: {N}
+    - 幂等性用例: {N}
+  - 覆盖率工具: {jacoco | coverage.py | none}
+  - 语言: {java | python | nodejs}
+
+📁 输出位置: .aisdd/workspaces/session_xxx/e2e/
+
+⚠️  测试用例已与 commit {commit_hash} 绑定。
+    执行测试时请使用 e2e-executor 命令：
+    
+    e2e-execute --session session_xxx
 ```
 
-## Gherkin 到测试用例映射
-
-| Gherkin 关键字 | 测试用例对应 |
-|---------------|-------------|
-| Given | `beforeAll` / 测试前置步骤 |
-| When | 发起 API 请求 |
-| Then | `expect` 断言 |
-| And | 额外的断言或步骤 |
-
-## 测试用例类型
-
-### 1. 正向测试(Happy Path)
-
-```typescript
-test('正常退款流程', async () => {
-  // 测试正常业务流程
-});
-```
-
-### 2. 异常测试(Error Cases)
-
-```typescript
-test('退款金额超限', async () => {
-  // 测试边界条件和异常场景
-});
-```
-
-### 3. 权限测试(Authentication)
-
-```typescript
-test('未登录用户退款', async () => {
-  // 测试权限控制
-});
-```
-
-### 4. 幂等性测试(Idempotency)
-
-```typescript
-test('重复退款', async () => {
-  // 测试接口幂等性
-});
-```
+---
 
 ## 输出产物
 
-| 产物类型 | 路径 | 说明 |
-|---------|------|------|
-| 测试脚本 | `test/e2e/specs/feature_name.spec.ts` | Playwright 测试文件 |
-| 测试配置 | `playwright.config.ts` | Playwright 配置文件 |
-| 测试数据 | `test/e2e/fixtures/` | 测试数据文件 |
-| 更新索引 | `.aisdd/knowledges/INDEX.md` | 添加测试用例索引 |
+| 产物类型 | 路径 | 模板文件 |
+|---------|------|---------|
+| **测试用例文件** | `.aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md` | `templates/e2e-testcase-template.md` |
+| **用例索引** | `.aisdd/workspaces/session_xxx/e2e/e2e_index.json` | — |
+| **测试数据（可选）** | `.aisdd/workspaces/session_xxx/e2e/fixtures/` | — |
 
-## 配置项
-
-在 `.aisdd/config.md` 中可配置 E2E 测试参数:
-
-```markdown
-## E2E 测试配置
-- **是否启用**: true
-- **测试框架**: playwright / cypress
-- **测试基础 URL**: http://localhost:8080
-- **超时时间(ms)**: 30000
-- **重试次数**: 2
-```
-
-## 跳过配置
-
-如果项目不需要 E2E 测试,可在 `.aisdd/config.md` 中设置:
-
-```yaml
-pipeline:
-  skip_skills:
-    - e2e-generator
-```
-
-输出提示:
-```
-⚠️ 根据配置已跳过 E2E 测试生成。
-```
-
-## 注意事项
-
-1. **环境依赖**: E2E 测试依赖完整的测试环境(数据库、服务)
-2. **数据隔离**: 测试之间应相互独立,避免数据污染
-3. **幂等性**: 测试应可重复执行,不依赖执行顺序
-4. **清理数据**: 测试后应清理创建的测试数据
-5. **超时处理**: 合理设置超时时间,避免误判
+---
 
 ## 相关 Skill
 
-- **前置 Skill**: 
-  - [task-executor](../task-executor/SKILL.md) - 功能实现完成
-  - [prd-review](../prd-review/SKILL.md) - 提供验收标准
-  - [tech-design-review](../tech-design-review/SKILL.md) - 提供 API 契约
-- **后续 Skill**: 
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付与归档
+- **前置 Skill**:
+  - [task-executor](../task-executor/SKILL.md) - 功能实现完成（代码已 git push）
+  - [tech-design-generate](../tech-design-generate/SKILL.md) - 提供 api-contract.yaml
+  - [tech-design-review](../tech-design-review/SKILL.md) - 已锁定的技术设计
+  - [prd-review](../prd-review/SKILL.md) - 提供 Gherkin 验收标准
+- **下游 Skill**:
+  - [e2e-executor](../e2e-executor/SKILL.md) - 执行测试用例、采集覆盖率、生成测试报告
+- **关联 Skill**:
+  - [constitution](../constitution/SKILL.md) - 测试范围约束

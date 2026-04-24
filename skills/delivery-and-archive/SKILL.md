@@ -9,10 +9,13 @@ trigger:
 dependencies:
   - task-executor
   - e2e-generator
+  - constitution
+  - adr-generator
 output:
   - Git PR 链接
   - 更新后的知识库
-tags: [delivery, git, pr, archive, knowledge-base]
+  - .aisdd/knowledges/manual/adr/ADR-{NNN}-*.md（已归档的架构决策记录）
+tags: [delivery, git, pr, archive, knowledge-base, adr]
 ---
 
 # 交付与知识库归档 Skill
@@ -46,6 +49,56 @@ tags: [delivery, git, pr, archive, knowledge-base]
 - E2E 测试运行结果
 
 ## 执行流程
+
+### 0. Constitution 最终守门检查（前置强制步骤）
+
+> ⚠️ **此步骤是强制前置步骤，不可跳过。** 交付是整个流程的最后出口，宪法在此充当**最终守门人**，确保即将合并到主干的代码不包含任何宪法违规内容。
+
+#### 0.1 检查 Constitution.md 是否存在
+
+```yaml
+检查路径: .aisdd/Constitution.md
+如果不存在:
+  - 停止执行
+  - 输出错误: "❌ 未找到项目宪法文档 (.aisdd/Constitution.md)。请先执行 constitution skill 生成项目宪法后再继续。"
+  - 终止当前 Skill
+```
+
+#### 0.2 宪法最终合规审计
+
+在提交代码和创建 PR 之前，执行宪法最终合规审计。**这是宪法约束的最后防线**：
+
+```
+宪法最终合规审计（交付前）:
+□ 本次所有代码变更是否经过宪法合规确认（task-executor 阶段已通过）？
+□ 最终代码中是否存在宪法第二章技术栈锁定之外的技术引入？
+□ 最终代码的架构结构是否遵守宪法第二章的架构约束规则？
+□ PR 包含的功能是否在宪法第一章 IN SCOPE 范围内？
+□ 是否有任何功能悄悄实现了宪法第一章 OUT OF SCOPE 中的禁止项？
+□ E2E 测试覆盖的场景是否在宪法业务边界内？
+□ 知识库归档内容是否反映宪法约束（不归档违规设计方案）？
+```
+
+**如发现宪法违规，阻止交付并报告：**
+
+```
+🚨 宪法违规（交付阻塞）
+
+违规条款: Constitution.md 第 [X] 章 [X.X] 节 "[条款名]"
+违规文件: [文件路径]
+违规内容: [详细描述违规内容]
+
+当前状态: 交付流程已暂停。
+必须先修复上述宪法违规，才能继续提交代码和创建 PR。
+
+处理选项:
+A. 修复代码，消除违规内容
+B. 启动宪法修订程序（需人工确认修改 Constitution.md）
+```
+
+> **只有通过宪法最终合规审计，才可继续执行步骤 1 及后续交付操作。**
+
+---
 
 ### 1. 本地预检
 
@@ -90,12 +143,61 @@ PR Body 包含:
 
 ### 4. 知识库归档
 
-调用 **Knowledge Curator** Agent:
+调用 **Knowledge Curator** Agent：
 
 1. 复制 `prd_final.lock.md` 到 `knowledges/business/requirements/`
 2. 复制 `tech_design_final.lock.md` 到 `knowledges/tech/architecture/`
 3. 扫描新增代码,更新 `INDEX.md` 中的 `code_blocks` 指针
-4. 清理临时工作区 `session_xxx/`
+4. 归档 ADR（架构决策记录）到知识库
+5. 清理临时工作区 `session_xxx/`
+
+#### 4.1 ~ 4.3 原有归档步骤（保持不变）
+
+按原有逻辑执行 PRD、技术设计归档和代码索引更新。
+
+#### 4.4 ADR 归档（新增）
+
+```yaml
+ADR 归档流程:
+
+  1. 扫描 ADR 工作区:
+     读取路径: .aisdd/workspaces/session_xxx/adr/adr_index.json
+     条件: 只归档 status == "accepted" 的 ADR
+
+  2. 检查是否有待归档的 ADR:
+     - 如果没有任何 accepted ADR → 输出提示并继续（不阻塞交付）
+     - 如果有 proposed 状态的未确认 ADR → 输出警告：
+       "⚠️ 发现 {N} 个 ADR 未确认（proposed 状态），将不归档。如需归档，请先将其状态改为 accepted。"
+
+  3. 对每个 accepted ADR 执行归档:
+     a. 检查目标路径: .aisdd/knowledges/manual/adr/
+        - 如目录不存在 → 创建目录
+     b. 检查是否已有同编号 ADR ：
+        - 如已存在相同编号 → 匹加 (v2) 后缀并警告用户
+        - 如不存在 → 直接复制
+     c. 复制文件:
+        源: .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md
+        目标: .aisdd/knowledges/manual/adr/ADR-{NNN}-*.md
+
+  4. 更新知识库索引:
+     在 .aisdd/knowledges/INDEX.md 的 manual 节 下更新 adr 子项，
+     添加新归档的 ADR 条目和指针。
+```
+
+**ADR 归档结果输出**：
+
+```
+📚 ADR 归档完成
+
+  归档成功: {N} 个
+  {归档列表}:
+  • ADR-{NNN}: {标题} → .aisdd/knowledges/manual/adr/ADR-{NNN}-*.md
+  ...
+
+  跳过: {M} 个（proposed 状态未确认）
+  {跳过列表}:
+  • ADR-{NNN}: {标题} — 尚未确认
+```
 
 ## 输出产物
 
@@ -104,9 +206,11 @@ PR Body 包含:
 | Git PR | GitHub/GitLab | PR 链接 |
 | 归档文档 | `.aisdd/knowledges/` | 归档的 PRD 和技术设计 |
 | 更新索引 | `.aisdd/knowledges/INDEX.md` | 更新后的知识库索引 |
+| ADR 归档 | `.aisdd/knowledges/manual/adr/ADR-{NNN}-*.md` | 已确认的架构决策记录（仅 accepted 状态） |
 
 ## 相关 Skill
 
 - **前置 Skill**: 
   - [task-executor](../task-executor/SKILL.md) - 功能实现
   - [e2e-generator](../e2e-generator/SKILL.md) - E2E 测试生成
+  - [adr-generator](../adr-generator/SKILL.md) - 架构决策记录生成（tech-design-review 后自动触发）

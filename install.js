@@ -730,6 +730,14 @@ function cmdInit(args) {
 
   success('\n初始化完成！✨');
   info('提示: 使用 ai-sdd status 查看安装状态，ai-sdd update 更新 skills');
+  log('');
+  log(`${COLORS.bold}📋 后续步骤:${COLORS.reset}`);
+  log(`  1. 在 AI 助手中执行 ${COLORS.cyan}constitution${COLORS.reset} skill，生成项目宪法`);
+  log(`     ${COLORS.dim}→ 宪法将约束所有后续 AI 设计和开发工作${COLORS.reset}`);
+  log(`  2. 执行 ${COLORS.cyan}kb-manager${COLORS.reset} skill，构建项目知识库`);
+  log(`  3. 开始开发！执行 ${COLORS.cyan}prd-generate${COLORS.reset} 描述你的需求`);
+  log('');
+  log(`  ${COLORS.dim}宪法文件路径: .aisdd/Constitution.md${COLORS.reset}`);
 }
 
 /**
