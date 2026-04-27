@@ -4,16 +4,16 @@
 
 ---
 
-## 零、快速开始：ai-skill CLI 工具
+## 零、快速开始：ai-sdd CLI 工具
 
-本 Skill 集合配套了 `ai-skill` 命令行工具，可一键将所有 Skills 安装到你的项目中。
+本 Skill 集合配套了 `ai-sdd` 命令行工具，可一键将所有 Skills 安装到你的项目中。
 
 ### 0.1 安装到项目
 
 ```bash
 # 在你的项目根目录下执行
 cd /your/project
-ai-skill init          # 一键初始化（推荐）
+ai-sdd init          # 一键初始化（推荐）
 ```
 
 执行后，Skills 将被安装到以下目录：
@@ -30,6 +30,7 @@ your-project/
 │   ├── tech-design-review/
 │   ├── task-planner/
 │   ├── task-executor/
+│   ├── task-verify/       # ← 任务验收质量门禁
 │   ├── e2e-generator/     # ← E2E 测试用例生成
 │   ├── e2e-executor/      # ← E2E 测试用例执行（含覆盖率）
 │   ├── retrospective/     # ← 问题复盘与根因分析
@@ -45,12 +46,12 @@ your-project/
 
 | 命令 | 说明 |
 |------|------|
-| `ai-skill init` | 初始化项目（安装全部 Skills + 创建配置文件）⭐ |
-| `ai-skill status` | 查看当前项目的 Skills 安装状态 |
-| `ai-skill list` | 列出所有可用的 Skill 及其说明 |
-| `ai-skill update` | 更新已安装的 Skills 到最新版本 |
-| `ai-skill uninstall` | 卸载已安装的 Skills |
-| `ai-skill -h` | 查看完整帮助信息 |
+| `ai-sdd init` | 初始化项目（安装全部 Skills + 创建配置文件）⭐ |
+| `ai-sdd status` | 查看当前项目的 Skills 安装状态 |
+| `ai-sdd list` | 列出所有可用的 Skill 及其说明 |
+| `ai-sdd update` | 更新已安装的 Skills 到最新版本 |
+| `ai-sdd uninstall` | 卸载已安装的 Skills |
+| `ai-sdd -h` | 查看完整帮助信息 |
 
 ### 0.3 完整命令参考
 
@@ -64,16 +65,16 @@ your-project/
 示例：
 ```bash
 # 只给 Claude Code 安装
-ai-skill init --targets claude
+ai-sdd init --targets claude
 
 # 只要任务拆分和执行两个 Skill
-ai-skill install --skills task-planner,task-executor
+ai-sdd install --skills task-planner,task-executor
 
 # 先预览再操作
-ai-skill init --dry-run -v
+ai-sdd init --dry-run -v
 
 # 更新指定 Skill
-ai-skill update --skills task-planner -f
+ai-sdd update --skills task-planner -f
 ```
 
 ---
@@ -426,6 +427,39 @@ last_updated: 2026-04-18
 
 ---
 
+### Skill 7.5：任务验收 (`task-verify`) ⭐ v1.0
+
+**目的**：作为 `task-executor` 的后置质量守门员，独立校验执行产物。读取 `task_manifest.json`、`task_state.json` 和 `tester_report.md`，为每个任务生成验收清单（6 项检查），最终输出结构化的验收报告与质量门禁结论。
+
+**6 个检查项**：
+
+| 代码 | 检查内容 | 适用范围 |
+|------|---------|--------|
+| **EX** | `task_state.json` 中执行状态是否 `success` | 所有任务 |
+| **FE** | checkpoint 中 `file_exists` 项是否满足（产物文件存在且非空）| 所有任务 |
+| **FN** | checkpoint 中 `function_exists` 项是否满足（函数/接口存在）| 编码任务 |
+| **TR** | `tester_report.md` 中是否有该任务的测试记录 | 编码任务 |
+| **TP** | 测试结果是否全部通过（`failed_cases == 0`）| 编码任务 |
+| **CV** | 实际覆盖率是否 ≥ `coverage_target`（未定义则跳过）| 编码任务 |
+
+**质量门禁判定**：
+
+| 条件 | 结论 |
+|------|------|
+| `fail_count == 0` 且 `partial_count == 0` | ✅ **PASSED** — 可进入后续阶段 |
+| `fail_count == 0` 且 `partial_count > 0` | ⚠️ **PASSED_WITH_WARNINGS** — 覆盖率警告，可继续 |
+| `fail_count > 0` | ❌ **FAILED** — 必须修复后重新验收 |
+
+> **核心原则**：task-verify 不信任 task-executor 报告的状态，只信任可观测的事实。每个 `FAIL` 条目必须附带具体的修复建议和下游影响分析。
+
+**依赖**：`task-planner`（提供 manifest/state）、`task-executor`（提供产物和测试报告）。
+
+**输出**：
+- `.aisdd/workspaces/session_xxx/task_verify_report.md`（可读验收报告）
+- `.aisdd/workspaces/session_xxx/task_verify_state.json`（结构化状态，供后续 Skill 读取）
+
+---
+
 ### Skill 8：端到端测试用例生成 (`e2e-generator`) ⭐ v2.0
 
 **目的**：在 **git push 状态校验通过后**，根据技术文档中的 API/RPC 契约定义，生成可执行的 E2E 测试用例（YAML 格式），测试用例与当前 Git Commit 绑定。
@@ -606,7 +640,7 @@ last_updated: 2026-04-18
        |                                                     [tech-design-review]
        |                                                               |
        v                                                               v
-[delivery-and-archive] <----------------------- [task-executor] <- [task-planner]
+[delivery-and-archive] <--- [e2e-generator/executor] <-- [task-verify] <- [task-executor] <- [task-planner]
 
 独立触发路径:
   [retrospective] ─── (retro-fix)    ─→ [task-planner]
@@ -637,6 +671,7 @@ last_updated: 2026-04-18
 | ⑥ | `tech-design-review` | 🔴 质量门禁 | 锁定的技术设计 (`*.lock.md`) | **评分 ≥ 8** |
 | ⑦ | `task-planner` | 🔵 执行 | 任务清单 DAG (`task_manifest.json`) | 无循环依赖 |
 | ⑧ | `task-executor` | 🔵 执行 | 源代码 + 单元测试（已暂存） | 所有任务通过 |
+| ⑧.5 | `task-verify` | 🔴 质量门禁 | 验收报告 + 质量门禁结论 | **质量门禁 PASSED** |
 | ⑨ | `e2e-generator` | 🟢 测试 | E2E 测试用例（YAML + Commit 签名） | git push 校验通过 |
 | ⑩ | `e2e-executor` | 🟢 测试 | 测试报告 + 覆盖率（多版本存档） | 按需执行 |
 | ⑪ | `git-diff-review` | 🟣 评审 | 分支 diff 评审报告 + 修改建议 | 按需执行 |
@@ -644,7 +679,7 @@ last_updated: 2026-04-18
 | ⑬ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
 | 🔄 | `retrospective` | 🟠 复盘 | 复盘文档 + Bug/需求子任务 | 根因确认后归档 |
 
-> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分） |🔵并行执行 |🟣代码评审（独立触发） |🟠问题复盘（随时触发）
+> 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分或质量门禁PASSED） |🔵并行执行 |🟣代码评审（独立触发） |🟠问题复盘（随时触发）
 
 ---
 
@@ -652,7 +687,7 @@ last_updated: 2026-04-18
 
 **一句话**：建立工作环境，只需做一次。
 
-**你只需要**：在 AI 助手中说「帮我执行 init」或运行 `ai-skill init`。
+**你只需要**：在 AI 助手中说「帮我执行 init」或运行 `ai-sdd init`。
 
 **它做了什么**：
 1. 创建 `.aisdd/rules/`、`.aisdd/knowledges/`、`.aisdd/workspaces/`、`.aisdd/review/` 目录
@@ -828,7 +863,30 @@ T01 ██████✅ T02 ██████✅
 - 下次执行时加 `--resume` 从断点继续
 - 不需要全部重跑
 
-**输出**：源代码 + 单元测试（已加入 Git 暂存区）→ 进入阶段⑨
+**输出**：源代码 + 单元测试（已加入 Git 暂存区）→ 进入阶段⑧.5
+
+---
+
+### 阶段⑧.5 `task-verify` — 任务验收质量门禁 🔴
+
+**一句话**：独立校验 task-executor 的所有产出，发现遗漏的单测、失败的用例和缺失的文件，给出量化的质量门禁结论。
+
+**它检查什么**（逐任务 6 项）：
+```
+ EX 执行状态 → 是否真正完成（不只看 state.json 报告的状态）
+ FE 产物文件 → 代码文件是否存在且非空
+ FN 函数/接口 → 关键函数签名是否实际写入了代码
+ TR 测试记录 → tester_report.md 中是否有该任务的测试条目
+ TP 测试通过 → 所有单测用例是否全部绿灯
+ CV 覆盖率   → 实际覆盖率是否 ≥ 任务定义的目标值
+```
+
+**决策点**：
+- ✅ **质量门禁 PASSED** → 所有任务验收通过 → 进入阶段⑨
+- ⚠️ **PASSED_WITH_WARNINGS** → 覆盖率未达标（可继续，需关注）→ 进入阶段⑨
+- ❌ **FAILED** → 存在未完成/单测失败任务 → **必须修复，重新执行对应任务后再次验收**
+
+**输出**：`task_verify_report.md`（含每个 FAIL 任务的修复建议）→ 质量门禁通过后进入阶段⑨
 
 ---
 
@@ -912,7 +970,8 @@ T01 ██████✅ T02 ██████✅
 | ④ mrd-review | 评审分数？ | ≥ 8 / < 8 | 通过 → ⑤ / 重评或回③ |
 | ⑥ tech-review | 评审分数？ | ≥ 8 / < 8 | 通过 → ⑦ / 重评或回⑤ |
 | ⑦ task-planner | 循环依赖？ | 有 / 无 | 有 → 回⑤调整 / 无 → ⑧ |
-| ⑧ task-executor | 执行结果？ | 成功 / 失败 | 成功 → ⑨ / 断点续跑或回⑦ |
+| ⑧ task-executor | 执行结果？ | 成功 / 失败 | 成功 → ⑧.5 / 断点续跑或回⑦ |
+| ⑧.5 task-verify | 质量门禁？ | PASSED / FAILED | PASSED → ⑨ / FAILED → 修复后重新验收 |
 | ⑨ e2e-generator | git push？ | 已推送 / 未推送 | 已推送 → 生成用例 / 未推送 → 先 push |
 | 🔄 retrospective | 问题分类？ | Bug / 需求 / 暂不处理 | retro-fix / retro-feature / 记录 |
 
@@ -925,7 +984,7 @@ T01 ██████✅ T02 ██████✅
 ```bash
 # Step 0: 安装 Skills（只需一次）
 cd /your/order-project
-ai-skill init
+ai-sdd init
 
 # Step 1: 在 AI 助手中依次执行：
 #
@@ -968,8 +1027,8 @@ ai-skill init
 
 | 场景 | 推荐流程 | 说明 |
 |------|---------|------|
-| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩→⑬ | 全流程，适合重要功能 |
-| **小改动 / Bug修复** | ③→④→⑦→⑧→⑩→⑬ | 跳过知识库和技术设计 |
+| **完整功能开发** | ①→②→③→④→⑤→⑥→⑦→⑧→⑧.5→⑨→⑩→⑬ | 全流程，适合重要功能 |
+| **小改动 / Bug修复** | ③→④→⑦→⑧→⑧.5→⑩→⑬ | 跳过知识库和技术设计 |}]}
 | **只要 MRD** | ②→③ | 只做需求澄清，用于需求对齐 |
 | **只要 PRD** | ②→③→④ | 含 MRD 评审生成 PRD，用于技术启动 |
 | **已有 PRD 直接开发** | ⑤→⑥→⑦→⑧→⑨→⑩→⑬ | PRD 已确定，从设计开始 |
@@ -1059,7 +1118,10 @@ flowchart TD
     H --> I["⑧ task-executor\n并行 TDD 执行"]
     I --> I1{"执行结果?"}
     I1 -- "失败 断点续跑" --> I
-    I1 -- "全部通过 ✅" --> J["git push"]
+    I1 -- "全部通过 ✅" --> IV["⑧.5 task-verify\n任务验收质量门禁"]
+    IV --> IV1{"质量门禁?"}  
+    IV1 -- "FAILED 修复重跑" --> I
+    IV1 -- "PASSED ✅" --> J["git push"]
     J --> K["⑨ e2e-generator\nE2E 用例生成\n绑定 Commit 签名"]
     K --> L["⑩ e2e-executor\n用例执行 + 覆盖率采集\nJaCoCo / coverage.py"]
     L --> M["⑬ delivery-and-archive\n提交 + 创建 PR + 归档知识库"]
@@ -1071,6 +1133,7 @@ flowchart TD
     style G1 fill:#FF9800,color:#fff
     style D1 fill:#FF9800,color:#fff
     style I1 fill:#FF9800,color:#fff
+    style IV1 fill:#FF9800,color:#fff
 ```
 
 ---
@@ -1084,7 +1147,10 @@ flowchart TD
     C --> D["⑧ task-executor\nTDD 修复实现"]
     D --> D1{"修复完成?"}
     D1 -- "失败 续跑" --> D
-    D1 -- "通过 ✅" --> E["⑪ git-diff-review\n分支 Diff 评审"]
+    D1 -- "通过 ✅" --> D2["⑧.5 task-verify\n任务验收"]
+    D2 --> D3{"质量门禁?"}  
+    D3 -- "FAILED 续跑" --> D
+    D3 -- "PASSED ✅" --> E["⑪ git-diff-review\n分支 Diff 评审"]
     E --> F["git push + e2e-executor\n回归测试验证"]
     F --> G["⑬ delivery-and-archive\n提交 + PR"]
     G --> H(["✅ 修复完成"])
@@ -1092,6 +1158,7 @@ flowchart TD
     style A fill:#F44336,color:#fff
     style H fill:#4CAF50,color:#fff
     style D1 fill:#FF9800,color:#fff
+    style D3 fill:#FF9800,color:#fff
 ```
 
 ---
@@ -1214,6 +1281,7 @@ flowchart TD
 - **量化评审卡与 React 循环**：用数据和逻辑代替"感觉"来保证文档质量。
 - **双模知识库与索引化**：让 AI 像熟悉代码的老员工一样精准检索信息。
 - **断点续跑与并行执行**：长耗时任务不怕中断，无依赖任务并行提速。
+- **独立验收质量门禁**：`task-verify` 以独立外部视角逐任务校验执行完成度、单测运行及覆盖率，杜绝“执行者自我声明通过”的风险，确保 E2E 测试和交付基于真实可靠的代码产出。
 - **E2E 多版本管理**：同一需求按 `branch + timestamp` 独立存档，`e2e-compare` 支持跨版本质量对比。
 - **5Why 复盘闭环**：`retrospective` Skill 将问题从表象追溯到根因，与知识库和代码库联动，形成"问题 → 分析 → 修复/立项 → 归档"的完整闭环。
 - **双向追溯**：从 MRD 需求到代码实现，每一步都可正向追踪、逆向定位。

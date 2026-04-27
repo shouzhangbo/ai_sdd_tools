@@ -1115,5 +1115,6 @@ stateDiagram-v2
 
 - **前置 Skill**: [task-planner](../task-planner/SKILL.md) - 提供任务清单和精准上下文定义
 - **后续 Skill**: 
-  - [e2e-generator](../e2e-generator/SKILL.md) - 生成 E2E 测试
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付与归档
+  - [task-verify](../task-verify/SKILL.md) - **任务验收（直接后续）**：读取 tester_report.md 与 task_state.json，逐任务校验执行完成度、单测运行情况及测试结果，输出结构化验收报告和质量门禁结论
+  - [e2e-generator](../e2e-generator/SKILL.md) - 生成 E2E 测试（验收通过后）
+  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付与归档（验收通过后）

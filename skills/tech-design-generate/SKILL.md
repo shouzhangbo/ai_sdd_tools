@@ -1,8 +1,8 @@
 ---
 skillId: tech-design-generate
 name: 技术文档生成
-version: 3.2.0
-description: 基于锁定的PRD和现有代码库上下文,生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求包含完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
+version: 3.3.0
+description: 基于锁定的PRD和现有代码库上下文,先执行技术调研（生成独立调研报告），再生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求包含技术调研报告、完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析（基于调研结论）、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
 trigger:
   - prd_final.lock.md 生成并通过评审后自动触发
   - 用户手动执行 tech-design
@@ -12,14 +12,16 @@ dependencies:
   - constitution
   - adr                   # commit 状态的 ADR 作为架构约束
 output:
+  - .aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md   # 技术调研报告（新增）
   - .aisdd/workspaces/session_xxx/tech-design.md
   - .aisdd/workspaces/session_xxx/contracts/api-contract.yaml
   - .aisdd/workspaces/session_xxx/data-model/data-model.md
 templates:
+  - skills/tech-design-generate/templates/tech-research-template.md   # 技术调研报告模板（新增）
   - skills/tech-design-generate/templates/tech-design-template.md
   - skills/tech-design-generate/templates/api-contract-template.yaml
   - skills/tech-design-generate/templates/data-model-template.md
-tags: [tech-design, architecture, api, entry-point, data-flow, traceability, openapi, er-diagram, class-diagram, multi-scheme-comparison, tech-assessment, three-doc-split, adr-constraint]
+tags: [tech-design, architecture, api, entry-point, data-flow, traceability, openapi, er-diagram, class-diagram, multi-scheme-comparison, tech-assessment, three-doc-split, adr-constraint, tech-research]
 ---
 
 # 技术文档生成 Skill
@@ -250,9 +252,121 @@ C. 确认此为特殊场景豁免（需提供充分理由并记录）
 注: 此步骤已在 0.4 ADR 架构约束检查 中执行，此处为再次确认
 ```
 
+### 1.5 技术调研（前置必要步骤）⭐ v3.3 新增
+
+> ⚠️ **此步骤是生成技术设计的前置步骤**，必须在「步骤 2 技术方案选型」之前完成。调研结论是多方案对比的事实依据，严禁跳过调研直接填写方案对比表。
+
+#### 1.5.1 判断是否需要完整调研
+
+根据以下条件自动决定调研深度：
+
+| 场景 | 调研深度 | 说明 |
+|------|---------|------|
+| **涉及新技术引入**（当前代码库/知识库中无相关方案记录） | 🔴 完整调研（§1.5.2 全部步骤） | 必须生成完整调研报告 |
+| **涉及多个竞争方案**（如：选 Kafka 还是 RocketMQ） | 🟠 标准调研（执行 §1.5.2 主要步骤） | 生成调研报告 |
+| **技术决策已有历史结论**（ADR 或知识库中有明确记录） | 🟢 快速确认（仅引用已有结论） | 在调研报告中引用来源，无需重复调研 |
+| **仅配置变更/纯业务逻辑**（无新增技术组件） | ⚪ 跳过（需明确说明跳过原因） | 在技术设计文档中注明 |
+
+> **判断规则**：只要存在至少一个 🔴/🟠 场景，就必须执行调研并生成 `tech-research-{YYYYMMDD}.md`。
+
+#### 1.5.2 调研执行步骤
+
+**Step 1：识别技术决策点**
+
+从 PRD 中提取所有需要技术选型的决策点：
+
+```
+决策点识别清单：
+□ 是否引入新的存储组件（数据库/缓存/对象存储）？
+□ 是否引入或变更消息队列？
+□ 是否引入新的服务通信方式（REST/gRPC/GraphQL）？
+□ 是否涉及分布式协调（分布式锁/分布式事务/共识算法）？
+□ 是否引入新的认证/授权机制？
+□ 是否涉及搜索引擎或全文检索？
+□ 是否引入新的任务调度框架？
+□ 是否涉及对外第三方服务集成（SDK 选型）？
+□ 是否有多种并发/异步处理策略可选？
+□ 是否涉及数据一致性方案选择？
+```
+
+**Step 2：针对每个决策点确定候选方案**
+
+- 每个决策点至少提出 **2 个可行候选方案**
+- 排除已被 Constitution.md 或 ADR 明确禁止的方案
+- 优先考虑知识库中已有使用经验的方案
+
+**Step 3：对每个候选方案进行深度调研**
+
+调研维度参考（按重要性排序）：
+
+```yaml
+必须调研:
+  - 技术原理与核心特性（理解优劣势的根因）
+  - 性能数据（官方 Benchmark 或实测数据）
+  - 运维复杂度（部署/监控/故障恢复）
+  - 与当前技术栈的集成方式与成本
+  - 团队已有使用经验
+
+建议调研:
+  - 社区活跃度与版本更新频率
+  - 国内大厂使用案例
+  - 已知 Bug 和限制
+  - 许可证和商业风险
+
+可选调研:
+  - POC 验证（针对不确定性高的方案）
+  - 性能压测
+```
+
+**Step 4：完成对比分析并给出选型建议**
+
+- 对每个决策点做加权评分对比
+- 检查约束一票否决项（宪法约束、ADR 约束、非功能约束）
+- 给出明确的**推荐方案**及**排除其他方案的理由**
+
+**Step 5：生成调研报告文件**
+
+```yaml
+输出路径: .aisdd/workspaces/session_YYYYMMDD_HHMMSS/research/tech-research-YYYYMMDD.md
+模板文件: skills/tech-design-generate/templates/tech-research-template.md
+调研报告版本: 1.0.0
+```
+
+调研报告结构（基于模板）：
+
+```
+§1  调研概述（调研编号、关联PRD、状态）
+§2  调研背景与目标
+§3  约束条件（宪法约束 + ADR约束 + 非功能约束）
+§4  调研方法
+§5  候选方案详细调研（每方案：原理/优劣/性能/运维/集成）
+§6  对比分析汇总（加权评分表 + 约束一票否决检查）
+§7  调研结论与选型建议（推荐方案 + 排除理由 + 后续行动项）
+§8  POC 验证计划（如需要）
+§9  参考资料汇总
+```
+
+#### 1.5.3 调研结论与步骤 2 的衔接
+
+调研完成后，**步骤 2「技术方案选型」中的对比表必须基于调研结论填写**，不得凭空生成：
+
+```
+tech-research-YYYYMMDD.md §7 调研结论
+           │
+           ▼
+tech-design.md §4 技术方案选型对比
+  ├── 对比表数据 ← 来自调研报告 §6 对比分析汇总
+  ├── 推荐方案   ← 来自调研报告 §7 调研结论
+  └── 引用注明  "详细调研依据见: research/tech-research-YYYYMMDD.md"
+```
+
+> **调研报告是技术设计的前置输出物**，发布后不可删除，需与 tech-design.md 一同归档。
+
+---
+
 ### 2. 技术方案选型（多方案对比）⭐
 
-> **强制要求**：技术方案设计必须包含多方案对比，严禁直接给出唯一方案而不提备选项。选型对比是技术决策透明化的核心，也是后续 ADR 生成的来源。
+> **强制要求**：技术方案设计必须包含多方案对比，严禁直接给出唯一方案而不提备选项。选型对比是技术决策透明化的核心，也是后续 ADR 生成的来源。**方案对比的数据必须来自步骤 1.5 的调研报告**，每个对比章节需注明关联的调研报告路径。
 
 #### 2.1 方案识别
 
@@ -1733,16 +1847,28 @@ Agent 在生成文档时严禁以下行为:
 - ❌ **将 API Schema 内联在技术设计文档中**——HTTP API 的请求/响应 Schema 必须在 api-contract.yaml 中定义，tech-design.md 通过引用指向 ⭐ v3.1
 - ❌ **将 E-R 图/DDL 重复写在多份文档中**——E-R 图、类图、DDL 属于 data-model.md 的专属内容，其他文档通过引用链接指向 ⭐ v3.1
 - ❌ **文档间 EP-xxx 编号不一致**——tech-design.md 的入口编号（EP-001 等）必须与 api-contract.yaml 的 operationId 保持一致 ⭐ v3.1
+- ❌ **跳过技术调研直接填写方案对比表**——步骤 2 的多方案对比必须以步骤 1.5 调研报告为依据，禁止凭印象或经验直接填写方案对比数据 ⭐ v3.3
+- ❌ **在存在新技术引入时省略调研报告**——只要本次需求引入了代码库/知识库中无记录的新技术组件，就必须生成 `tech-research-YYYYMMDD.md`，不可跳过 ⭐ v3.3
+- ❌ **方案对比表中的数据无来源引用**——tech-design.md 的技术方案选型章节必须注明对应调研报告路径（`详细调研依据见: research/tech-research-YYYYMMDD.md`） ⭐ v3.3
+- ❌ **以"已有经验"为由跳过调研而不留书面记录**——即使技术决策有历史结论（ADR/知识库），也必须在调研报告中引用来源，确保决策可追溯 ⭐ v3.3
 
 ## 输出产物
 
-> **v3.1 规范**：每次执行必须生成以下三份独立文档，各文档有独立版本号，相互交叉引用。
+> **v3.3 规范**：每次执行依次产出以下文档——先生成**技术调研报告**（步骤 1.5），再生成**三份核心技术设计文档**（步骤 2 之后）。各文档有独立版本号，相互交叉引用。
 
-### 核心输出文档（三份，必须全部生成）
+### 前置输出文档（步骤 1.5 产出，技术调研阶段）
 
 | 产物类型 | 输出路径 | 模板文件 | 核心内容 |
 |---------|---------|---------|---------|
-| **📄 技术设计文档** | `.aisdd/workspaces/session_xxx/tech-design.md` | `templates/tech-design-template.md` | 架构图、用例图、入口清单(EP-xxx)、数据流、时序图、交互图、技术特性评估、多方案对比 |
+| **🔍 技术调研报告** | `.aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md` | `templates/tech-research-template.md` | 技术决策点识别、各候选方案深度调研（原理/性能/运维/集成）、对比汇总、选型建议、POC 计划 |
+
+> 当所有技术决策点均已有历史结论（ADR/知识库）时，调研报告可简化为引用文档，但**文件必须存在**，不可省略。
+
+### 核心输出文档（步骤 2 之后产出，三份，必须全部生成）
+
+| 产物类型 | 输出路径 | 模板文件 | 核心内容 |
+|---------|---------|---------|---------|
+| **📄 技术设计文档** | `.aisdd/workspaces/session_xxx/tech-design.md` | `templates/tech-design-template.md` | 架构图、用例图、入口清单(EP-xxx)、数据流、时序图、交互图、技术特性评估、多方案对比（引用调研报告结论） |
 | **📋 API 接口契约** | `.aisdd/workspaces/session_xxx/contracts/api-contract.yaml` | `templates/api-contract-template.yaml` | OpenAPI 3.1 定义，含所有 HTTP API 的请求/响应 Schema、枚举、错误码 |
 | **🗄️ 数据模型文档** | `.aisdd/workspaces/session_xxx/data-model/data-model.md` | `templates/data-model-template.md` | E-R 图、类图、DDL、字段↔PRD术语对照表、索引设计、迁移方案 |
 
@@ -1755,10 +1881,15 @@ Agent 在生成文档时严禁以下行为:
 
 ### 文档间引用规范
 
-三份文档通过以下方式建立追溯链路：
+四份文档通过以下方式建立完整追溯链路：
 
 ```
+tech-research-YYYYMMDD.md          ← 第一份产出（调研结论来源）
+├── §7 调研结论  →  tech-design.md §4 技术方案选型对比
+└── 调研报告版本、编号贯穿后续文档引用
+
 tech-design.md
+├── "技术调研依据见: research/tech-research-YYYYMMDD.md"    →  tech-research.md
 ├── "详细接口契约请见: contracts/api-contract.yaml #EP-001"  →  api-contract.yaml
 ├── "数据模型及 DDL 请见: data-model/data-model.md"         →  data-model.md
 └── 入口 EP-xxx 编号、需求 FR-xxx 编号贯穿三份文档
