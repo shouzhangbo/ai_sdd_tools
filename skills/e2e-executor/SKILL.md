@@ -1,8 +1,8 @@
 ---
 skillId: e2e-executor
 name: 端到端测试用例执行
-version: 2.0.0
-description: 执行 e2e-generator 生成的 E2E 测试用例，通过 curl 或代码驱动方式按用例逐一调用接口，使用 JaCoCo（Java）或 coverage.py（Python）采集测试覆盖率，最终生成包含覆盖率和执行结果的测试报告。同一需求（session）支持在不同 git branch 上多次执行，每次执行按 branch+timestamp 独立存档，并支持跨 branch 版本对比。
+version: 2.1.0
+description: 执行 e2e-generator 生成的 E2E 测试用例，通过 curl 或代码驱动方式按用例逐一调用接口，使用 JaCoCo（Java）或 coverage.py（Python）采集测试覆盖率，将 E2E 执行结果追加上报到 .aisdd/workspaces/session_xxx/test_report.md（与单测报告汇总），最终生成包含需求标记、git branch 的完整测试报告。同一需求（session）支持在不同 git branch 上多次执行，每次执行按 branch+timestamp 独立存档，并支持跨 branch 版本对比。
 trigger:
   - e2e-generator 生成测试用例后手动触发
   - 用户手动执行 e2e-execute（可在同一需求下多次执行）
@@ -11,16 +11,19 @@ commands:
   e2e-execute --session: 指定 session 目录执行
   e2e-execute --case: 执行指定单个用例（如 TC-001）
   e2e-compare: 对比同一 session 内不同 branch 的测试报告
+  e2e-summary: 汇总 test_report.md 生成最终测试报告（含需求标记 + git branch）
 dependencies:
   - e2e-generator
 output:
   - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/run.json（执行结果）
   - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/（覆盖率数据）
-  - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md（测试报告）
+  - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md（E2E 独立报告）
   - .aisdd/workspaces/session_xxx/e2e/runs_index.json（所有历史执行索引）
+  - .aisdd/workspaces/session_xxx/test_report.md（⭐ 与单测结果汇总的统一测试报告）
+  - .aisdd/workspaces/session_xxx/final-test-report.md（最终完整测试报告，含需求标记+git branch）
 templates:
   - skills/e2e-executor/templates/test-report-template.md
-tags: [e2e, testing, executor, coverage, jacoco, report, curl, multi-run, branch-compare]
+tags: [e2e, testing, executor, coverage, jacoco, report, curl, multi-run, branch-compare, test-report, summary]
 ---
 
 # 端到端测试用例执行 Skill
@@ -34,6 +37,8 @@ E2E 测试用例执行 Skill 负责读取 `e2e-generator` 生成的标准化测�
 > - 执行前必须校验测试用例的 `git_commit` 与当前代码版本一致
 > - 测试报告必须记录每个用例的执行结果、耗时和断言详情
 > - **同一需求下支持多次执行**：每次执行按 `{branch_slug}/{timestamp}` 独立存档，不覆盖历史记录
+> - ⭐ **E2E 结果必须追加写入 `.aisdd/workspaces/session_xxx/test_report.md`**（统一汇总，不可跳过）
+> - ⭐ **最终报告必须包含需求标记（requirement_id）和 git branch 信息**
 
 ### 多次执行模型
 
@@ -372,12 +377,12 @@ Git 信息采集:
   - 建立 需求 ID → [TC-xxx, ...] 的映射关系，写入报告「0.2 需求追溯」
 ```
 
-#### 4.2 生成报告文件
+#### 4.2 生成 E2E 独立报告文件
 
-读取模板文件 `templates/test-report-template.md`，填充所有采集数据，生成最终测试报告：
+读取模板文件 `templates/test-report-template.md`，填充所有采集数据，生成 E2E 独立测试报告：
 
 ```yaml
-报告路径: .aisdd/workspaces/session_xxx/e2e/results/test-report_{timestamp}.md
+报告路径: .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md
 
 报告内容（见模板文件）:
   零. 版本与需求追溯（git branch、commit、需求 ID、任务 ID）
@@ -390,7 +395,41 @@ Git 信息采集:
   七. 执行环境信息（完整 git 信息、需求 ID、服务地址）
 ```
 
-#### 4.3 输出最终执行结果
+#### 4.3 ⭐ 追加写入统一 test_report.md
+
+> **强制步骤，不可跳过**：每次 E2E 执行完成后，必须将 E2E 结果追加写入 `.aisdd/workspaces/session_xxx/test_report.md`，与单测（unit test）结果汇总在同一文件，形成完整的测试全景。
+
+```markdown
+## E2E 测试结果（{timestamp}）
+
+| 字段       | 值                                    |
+|-----------|--------------------------------------|
+| 需求 ID    | {requirement_id}                    |
+| Git 分支   | {git_branch}                        |
+| Git Commit | {git_commit_short} {git_commit_message} |
+| 执行时间   | {executed_at}                       |
+| 用例总数   | {total}                             |
+| ✅ 通过    | {passed}                            |
+| ❌ 失败    | {failed}                            |
+| ⚠️ 错误    | {error}                             |
+| 通过率     | {pass_rate}%                        |
+| 行覆盖率   | {line_cov}%                         |
+| 分支覆盖率 | {branch_cov}%                       |
+| 详细报告   | e2e/runs/{branch_slug}/{timestamp}/test-report.md |
+
+### 失败用例
+
+| 用例 ID | 用例名称 | 失败断言 |
+|--------|---------|--------|
+| TC-xxx | {name}  | {assert_detail} |
+```
+
+> **写入规则**：
+> - 若 `test_report.md` 不存在，创建文件并写入文件头（见 Phase 5.1）
+> - 若已存在，在文件末尾**追加**本次 E2E 结果章节（不覆盖已有内容）
+> - 文件头必须包含 `requirement_id` 和当前 `git_branch`
+
+#### 4.4 输出最终执行结果
 
 ```
 📊 E2E 测试执行完成
@@ -417,8 +456,9 @@ Git 信息采集:
   方法覆盖率: {method_cov}%
 
 📁 报告位置:
-  测试报告:    .aisdd/workspaces/session_xxx/e2e/results/test-report_{timestamp}.md
-  覆盖率报告:  .aisdd/workspaces/session_xxx/e2e/results/coverage/html/index.html
+  E2E 独立报告: .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md
+  覆盖率报告:   .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/html/index.html
+  ⭐ 统一报告:  .aisdd/workspaces/session_xxx/test_report.md（已追加 E2E 结果）
 
 {如有失败用例}
 ❌ 失败用例列表:
@@ -501,6 +541,172 @@ Git 信息采集:
 
 ---
 
+### Phase 5.1：test_report.md 文件头规范
+
+当 `test_report.md` 首次创建时，必须写入以下文件头：
+
+```markdown
+---
+session: session_YYYYMMDD_HHMMSS
+requirement_id: {REQ-xxx}        # ⭐ 必填，从 prd_final.lock.md 中读取
+git_branch: {git_branch}         # ⭐ 必填，当前执行时的 git branch
+created_at: {ISO-8601 时间}
+---
+
+# 测试报告汇总
+
+> **需求**: {requirement_id} | **分支**: `{git_branch}` | **Session**: {session_id}
+
+本文件汇总当前 session 下所有单测（Unit Test）和端到端测试（E2E Test）的执行结果。
+单测结果由 `task-executor` 追加写入，E2E 结果由 `e2e-executor` 追加写入。
+```
+
+> ⚠️ **规则**：`requirement_id` 和 `git_branch` 必须写入文件头，缺失则视为无效报告文件。
+
+---
+
+### Phase 5.2：e2e-summary 生成最终测试报告
+
+执行 `e2e-summary` 命令时，读取 `test_report.md` 全文进行汇总，生成最终完整测试报告。
+
+#### 5.2.1 汇总数据采集
+
+```yaml
+读取 test_report.md 全文:
+  1. 从文件头 YAML frontmatter 提取:
+     - requirement_id  # 需求标记（⭐ 必须出现在最终报告标题）
+     - git_branch      # Git 分支（⭐ 必须出现在最终报告标题）
+     - session         # Session ID
+
+  2. 扫描所有「单测结果」章节（task-executor 追加的）:
+     - 汇总 unit_total / unit_passed / unit_failed
+     - 汇总 unit_coverage（取各章节最低值/平均值）
+
+  3. 扫描所有「E2E 测试结果」章节（e2e-executor 追加的）:
+     - 汇总 e2e_total / e2e_passed / e2e_failed
+     - 汇总 e2e_line_coverage / e2e_branch_coverage
+     - 汇总各次 E2E 执行的通过率趋势
+
+  4. 读取当前 git 状态:
+     git_branch:         $(git rev-parse --abbrev-ref HEAD)
+     git_commit_short:   $(git rev-parse --short HEAD)
+     git_commit_message: $(git log -1 --format="%s")
+     git_commit_author:  $(git log -1 --format="%an <%ae>")
+     git_commit_time:    $(git log -1 --format="%aI")
+```
+
+#### 5.2.2 最终测试报告格式
+
+生成文件：`.aisdd/workspaces/session_xxx/final-test-report.md`
+
+```markdown
+---
+title: 测试报告 - {requirement_id}
+requirement_id: {requirement_id}
+git_branch: {git_branch}
+git_commit: {git_commit_short}
+generated_at: {ISO-8601 时间}
+---
+
+# 测试报告：{requirement_id}
+
+> 📌 **需求标记**: `{requirement_id}`  
+> 🌿 **Git 分支**: `{git_branch}` (`{git_commit_short}` - {git_commit_message})  
+> 🕐 **生成时间**: {generated_at}  
+> 📁 **Session**: `{session_id}`
+
+---
+
+## 一、测试全景摘要
+
+| 测试类型 | 总用例 | ✅ 通过 | ❌ 失败 | 通过率 | 覆盖率 |
+|---------|-------|--------|--------|-------|-------|
+| 单测（Unit Test）   | {unit_total} | {unit_passed} | {unit_failed} | {unit_pass_rate}% | {unit_coverage}% |
+| 端到端（E2E Test）  | {e2e_total}  | {e2e_passed}  | {e2e_failed}  | {e2e_pass_rate}%  | 行: {line_cov}% / 分支: {branch_cov}% |
+| **合计**           | **{total}**  | **{total_passed}** | **{total_failed}** | **{overall_rate}%** | — |
+
+> **整体质量结论**: {PASS ✅ / WARN ⚠️ / FAIL ❌}  
+> 判断标准：单测通过率 = 100%，E2E 通过率 ≥ 95%，行覆盖率 ≥ 80% 则为 PASS
+
+---
+
+## 二、需求覆盖情况
+
+| 需求 ID | 需求标题 | 关联 E2E 用例 | 覆盖状态 |
+|--------|---------|-------------|--------|
+| {REQ-xxx} | {title} | TC-001, TC-002 | ✅ 已覆盖 |
+
+---
+
+## 三、单测明细（来源：task-executor）
+
+{从 test_report.md 中聚合的所有单测章节内容}
+
+---
+
+## 四、E2E 测试明细（来源：e2e-executor）
+
+{从 test_report.md 中聚合的所有 E2E 测试章节内容}
+
+---
+
+## 五、失败用例汇总
+
+### 5.1 单测失败
+
+| 任务 ID | 测试文件 | 失败用例 | 错误信息 |
+|--------|---------|---------|--------|
+| T-xxx  | {file}  | {test}  | {error} |
+
+### 5.2 E2E 失败
+
+| 用例 ID | 用例名称 | 失败断言 | 建议修复 |
+|--------|---------|---------|--------|
+| TC-xxx | {name}  | {assert} | {suggestion} |
+
+---
+
+## 六、覆盖率趋势（E2E 多次执行）
+
+{若存在多次 E2E 执行记录，展示通过率和覆盖率趋势}
+
+| 执行时间 | Git Commit | 通过率 | 行覆盖率 |
+|---------|-----------|-------|--------|
+| {ts1}   | {short1}  | 75%   | 68%    |
+| {ts2}   | {short2}  | 90%   | 82%    |
+
+---
+
+## 七、执行环境
+
+| 项目 | 值 |
+|-----|---|
+| 需求 ID    | `{requirement_id}` |
+| Git 分支   | `{git_branch}` |
+| Git Commit | `{git_commit_short}` - {git_commit_message} |
+| Commit 作者 | {git_commit_author} |
+| Commit 时间 | {git_commit_time} |
+| 测试服务地址 | {base_url} |
+| Session    | `{session_id}` |
+| 报告生成时间 | {generated_at} |
+```
+
+#### 5.2.3 质量门禁判断
+
+```yaml
+质量门禁（全部满足则为 PASS）:
+  - 单测通过率 = 100%
+  - E2E 通过率 ≥ 95%（允许 1 个 skip，不允许 fail）
+  - 行覆盖率 ≥ 80%
+  - 无 P0 失败用例
+
+门禁未通过时输出:
+  ❌ 质量门禁未通过，最终报告标记为 FAIL
+  请修复失败用例后重新执行 e2e-execute 并运行 e2e-summary
+```
+
+---
+
 ### Phase 6：e2e-compare 跨 branch 对比
 
 当用户执行 `e2e-compare` 时，读取 `runs_index.json`，对比两个 branch 最新（或指定）执行的测试结果：
@@ -540,11 +746,13 @@ Git 信息采集:
 | 产物类型 | 路径 | 说明 |
 |---------|------|------|
 | **执行结果 JSON** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/run.json` | 每次执行独立存档 |
-| **测试报告** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md` | 使用 `templates/test-report-template.md` |
+| **E2E 独立报告** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/test-report.md` | 使用 `templates/test-report-template.md` |
 | **覆盖率 HTML** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/html/` | — |
 | **覆盖率 XML** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/jacoco.xml` | JaCoCo |
 | **覆盖率文本** | `.aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/coverage_summary.txt` | coverage.py |
 | **执行历史索引** | `.aisdd/workspaces/session_xxx/e2e/runs/runs_index.json` | 全量历史，按 branch 聚合 |
+| **⭐ 统一测试报告** | `.aisdd/workspaces/session_xxx/test_report.md` | E2E 结果与单测结果汇总，追加写入 |
+| **⭐ 最终测试报告** | `.aisdd/workspaces/session_xxx/final-test-report.md` | `e2e-summary` 生成，含需求标记 + git branch |
 
 ---
 
@@ -569,7 +777,7 @@ Git 信息采集:
 - **前置 Skill**:
   - [e2e-generator](../e2e-generator/SKILL.md) - 生成合法的测试用例文件（强制依赖）
 - **后续 Skill**:
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 将测试报告归档
+  - [delivery-archive](../delivery-archive/SKILL.md) - 将测试报告归档
 - **关联 Skill**:
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 提供 API 接口契约
+  - [tech-generate](../tech-generate/SKILL.md) - 提供 API 接口契约
   - [constitution](../constitution/SKILL.md) - 测试范围约束

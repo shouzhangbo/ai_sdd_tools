@@ -70,12 +70,12 @@ tags: [initialization, setup, infrastructure, constitution]
 | 文件名 | 用途 | 被依赖的 Skill |
 |--------|------|----------------|
 | `prd_specification.md` | AI Agent PRD 文档生成规范 | prd-generate, prd-review |
-| `tech_specification.md` | 面向 AI Agent 的技术设计文档规范 | tech-design-generate, tech-design-review |
+| `tech_specification.md` | 面向 AI Agent 的技术设计文档规范 | tech-generate, tech-review |
 | `java_specification.md` | Java + Spring + Spring Boot + MyBatis 综合开发规范 | task-executor |
 | `python_specification.md` | Python + FastAPI + Flask 综合开发规范 | task-executor |
 | `js_specification.md` | 阿里巴巴前端规约完整开发规范 | task-executor |
 | `mysql_specification.md` | Redis 与 MySQL 开发规范 | task-executor |
-| `ui_specification.md` | AI Agent UI 文档生成规范 | prd-generate, tech-design-generate |
+| `ui_specification.md` | AI Agent UI 文档生成规范 | prd-generate, tech-generate |
 | `research_specification.md` | 调研文档（PRD）规范 | prd-generate |
 
 #### 3.2 复制执行逻辑
@@ -167,7 +167,7 @@ tags: [initialization, setup, infrastructure, constitution]
 1. 编辑 `.aisdd/config.md` 填写项目基本信息
 2. 确认或完善 `.aisdd/Constitution.md` 项目宪法
 3. 将现有的业务文档放入 `.aisdd/knowledges/business/` 目录
-4. 运行 kb-manager skill 构建知识库
+4. 运行 knowledge-init skill 构建知识库
 
 目录结构：
 .aisdd/
@@ -198,5 +198,5 @@ tags: [initialization, setup, infrastructure, constitution]
 ## 相关 Skill
 
 - **自动触发**：[constitution](../constitution/SKILL.md) - 初始化后立即触发，生成项目宪法
-- **后续 Skill**：[kb-manager](../kb-manager/SKILL.md) - 初始化后应立即执行知识库构建
+- **后续 Skill**：[knowledge-init](../knowledge-init/SKILL.md) - 初始化后应立即执行知识库构建
 - **配置依赖**：所有后续 Skill 均依赖 `config.md` 中的项目配置，并受 `Constitution.md` 约束

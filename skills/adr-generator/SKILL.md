@@ -2,12 +2,12 @@
 skillId: adr-generator
 name: ADR 架构决策记录生成
 version: 1.0.0
-description: 从已确认的技术设计文档（tech_design_final.lock.md）中识别并提取高影响度、难以逆转的关键架构决策，生成标准 ADR（Architecture Decision Records）文档。ADR 记录"为什么做此选择"，防止架构决策知识流失。在 delivery-and-archive 归档时自动写入知识库。
+description: 从已确认的技术设计文档（tech_design_final.lock.md）中识别并提取高影响度、难以逆转的关键架构决策，生成标准 ADR（Architecture Decision Records）文档。ADR 记录"为什么做此选择"，防止架构决策知识流失。在 delivery-archive 归档时自动写入知识库。
 trigger:
-  - tech-design-review 通过后（tech_design_final.lock.md 生成时）自动触发
+  - tech-review 通过后（tech_design_final.lock.md 生成时）自动触发
   - 用户手动执行 adr-generate
 dependencies:
-  - tech-design-review
+  - tech-review
   - constitution
 output:
   - .aisdd/workspaces/adr/ADR-{NNN}-{slug}.md（一个决策一个文件）
@@ -41,10 +41,10 @@ adr-generate                          adr-commit
 
 | 命令 | 触发时机 | 输出目录 | 状态 | 作用 |
 |------|---------|---------|------|------|
-| `adr-generate` | tech-design-review 通过后，或手动触发 | `.aisdd/adr/init/` | `init` | 生成 ADR 草案，待人工审阅 |
+| `adr-generate` | tech-review 通过后，或手动触发 | `.aisdd/adr/init/` | `init` | 生成 ADR 草案，待人工审阅 |
 | `adr-commit` | 用户审阅通过后手动执行 | `.aisdd/adr/commit/` | `commit` | 将草案提交为生效约束 |
 
-> **关键规则**：只有 `commit` 状态的 ADR（位于 `.aisdd/adr/commit/`）才会被 `tech-design-generate` 作为架构约束读取。`init` 状态的草案不产生约束效力。
+> **关键规则**：只有 `commit` 状态的 ADR（位于 `.aisdd/adr/commit/`）才会被 `tech-generate` 作为架构约束读取。`init` 状态的草案不产生约束效力。
 
 ### 目录结构
 
@@ -279,7 +279,7 @@ ADR 仅在以下情形下生成，**不对普通代码实现决策生成 ADR**�
 
 📁 生效位置: .aisdd/adr/commit/
 
-⚠️ 这些决策将作为后续 tech-design-generate 的架构约束。
+⚠️ 这些决策将作为后续 tech-generate 的架构约束。
 ```
 
 #### 4.3 状态说明
@@ -292,7 +292,7 @@ ADR 仅在以下情形下生成，**不对普通代码实现决策生成 ADR**�
 | `superseded` | 被新 ADR 替代 | `.aisdd/adr/commit/` | ❌ 由替代者生效 |
 
 > **关键规则**：
-> - 只有 `commit` 状态的 ADR 才会被 `tech-design-generate` 读取并作为约束
+> - 只有 `commit` 状态的 ADR 才会被 `tech-generate` 读取并作为约束
 > - `init` 状态的草案可随时删除或修改，不影响现有技术设计
 > - 废弃或替代 ADR 时，在原文件中更新 `status` 并添加 `supersedes`/`superseded_by` 字段
 
@@ -378,9 +378,9 @@ Constitution.md           ADR-xxx.md
 ## 相关 Skill
 
 - **前置 Skill**:
-  - [tech-design-review](../tech-design-review/SKILL.md) - 生成已确认的技术设计文档（触发 ADR 生成的来源）
+  - [tech-review](../tech-review/SKILL.md) - 生成已确认的技术设计文档（触发 ADR 生成的来源）
 - **下游 Skill**（受 ADR 约束）:
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 读取 `.aisdd/adr/commit/` 下的生效 ADR 作为架构约束
+  - [tech-generate](../tech-generate/SKILL.md) - 读取 `.aisdd/adr/commit/` 下的生效 ADR 作为架构约束
 - **关联 Skill**:
   - [constitution](../constitution/SKILL.md) - 项目宪法（ADR 决策应与宪法保持一致）
-  - [kb-manager](../kb-manager/SKILL.md) - 知识库管理（ADR 索引可纳入知识库 INDEX.md）
+  - [knowledge-init](../knowledge-init/SKILL.md) - 知识库管理（ADR 索引可纳入知识库 INDEX.md）

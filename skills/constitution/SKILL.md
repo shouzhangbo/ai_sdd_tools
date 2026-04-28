@@ -618,9 +618,9 @@ constitution (本 Skill)
  Constitution.md
       ↓ 被所有下游 Skill 读取并遵守
       ├── prd-generate (PRD 不得超出宪法业务范围)
-      ├── tech-design-generate (技术方案不得违反技术架构宪法)
+      ├── tech-generate (技术方案不得违反技术架构宪法)
       ├── task-executor (代码实现不得违反工程规范宪法)
-      ├── kb-manager (知识库内容与宪法保持一致)
+      ├── knowledge-init (知识库内容与宪法保持一致)
       └── 所有其他 Skill ...
 ```
 

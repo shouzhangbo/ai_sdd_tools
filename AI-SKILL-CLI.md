@@ -115,18 +115,18 @@ ai-skill status
 your-project/
 ├── .aisdd                          # 初始化生成的配置文件
 ├── .claude/skills/                 # Claude Code Skills ← 新增
-│   ├── delivery-and-archive/
+│   ├── delivery-archive/
 │   ├── e2e-generator/
 │   ├── git-diff-review/        # ← 分支 diff 代码评审
 │   ├── init/
-│   ├── kb-manager/
+│   ├── knowledge-init/
 │   ├── pr-review/              # ← GitHub PR 评审建议
 │   ├── prd-generate/
 │   ├── prd-review/
 │   ├── task-executor/
 │   ├── task-planner/
-│   ├── tech-design-generate/
-│   └── tech-design-review/
+│   ├── tech-generate/
+│   └── tech-review/
 ├── .cursor/skills/                 # Cursor Skills ← 新增（同上结构）
 ├── .catpaw/skills/                 # CatPaw Skills ← 新增（同上结构）
 └── ...                             # 你原有的项目代码
@@ -167,7 +167,7 @@ ai-skill init /path/to/project
 ai-skill init --targets claude
 
 # 只安装指定的 Skills
-ai-skill init --skills task-planner,kb-manager
+ai-skill init --skills task-planner,knowledge-init
 
 # 预览模式（不实际操作）
 ai-skill init --dry-run -v
@@ -187,7 +187,7 @@ ai-skill init --dry-run -v
   "targets": ["claude", "cursor", "catpaw"],
   "skills": [
     { "name": "task-planner", "version": "2.0.0", "installedAt": "..." },
-    { "name": "kb-manager", "version": "2.0.0", "installedAt": "..." }
+    { "name": "knowledge-init", "version": "2.0.0", "installedAt": "..." }
   ]
 }
 ```
@@ -210,7 +210,7 @@ ai-skill install /path/to/project
 ai-skill install --targets claude
 
 # 只安装指定的 Skills
-ai-skill install --skills task-planner,kb-manager,prd-generate
+ai-skill install --skills task-planner,knowledge-init,prd-generate
 
 # 强制覆盖已有文件
 ai-skill install -f
@@ -260,7 +260,7 @@ ai-skill list
 ```
 📋 可用的 AI Pipeline Skills
 
-  delivery-and-archive
+  delivery-archive
     名称: 交付与知识库归档
     版本: 1.0.0
     描述: 规范提交、创建PR,并将本次所有有效产出回写知识库,完成闭环
@@ -298,17 +298,17 @@ ai-skill status /path/to/project
 ──────────────────────────────────────────────────
 
 ▶ Claude Code (.claude/skills/)
-  ✔ delivery-and-archive
+  ✔ delivery-archive
   ✔ task-planner
-  ✔ kb-manager
+  ✔ knowledge-init
   ... (10 个已安装)
 
 ▶ Cursor IDE (.cursor/skills/)
-  ✔ delivery-and-archive
+  ✔ delivery-archive
   ...
 
 ▶ CatPaw (.catpaw/skills/)
-  ✔ delivery-and-archive
+  ✔ delivery-archive
   ...
 ```
 
@@ -331,7 +331,7 @@ ai-skill update
 ai-skill update /path/to/project
 
 # 只更新指定的 Skills
-ai-skill update --skills task-planner,kb-manager
+ai-skill update --skills task-planner,knowledge-init
 
 # 预览
 ai-skill update --dry-run
@@ -346,17 +346,17 @@ ai-skill update --dry-run
 | Skill 名称 | 版本 | 说明 |
 |-----------|------|------|
 | `init` | 1.0.0 | 项目初始化，建立 `.aisdd` 环境 |
-| `kb-manager` | 2.0.0 | 知识库生成与维护，建立项目"大脑" |
+| `knowledge-init` | 2.0.0 | 知识库生成与维护，建立项目"大脑" |
 | `prd-generate` | 2.0.0 | 需求澄清与 PRD 生成 |
 | `prd-review` | 2.0.0 | PRD 多维度深度评审 |
-| `tech-design-generate` | 2.0.0 | 技术方案设计文档生成 |
-| `tech-design-review` | 2.0.0 | 技术设计评审 |
+| `tech-generate` | 2.0.0 | 技术方案设计文档生成 |
+| `tech-review` | 2.0.0 | 技术设计评审 |
 | `task-planner` | 2.0.0 | 任务拆分与执行计划（V3.0 核心） |
 | `task-executor` | 2.0.0 | 并行调度子 Agent 执行任务 |
 | `e2e-generator` | 1.0.0 | 端到端测试用例生成 |
 | `git-diff-review` | 1.0.0 | 分支 diff 代码评审，默认当前分支 vs master |
 | `pr-review` | 1.0.0 | GitHub PR 评审建议，通过 gh CLI 拉取并提交建议 |
-| `delivery-and-archive` | 1.0.0 | 规范提交、创建 PR、知识库归档 |
+| `delivery-archive` | 1.0.0 | 规范提交、创建 PR、知识库归档 |
 
 ---
 
@@ -380,7 +380,7 @@ ai-skill init --targets claude
 
 ```bash
 cd /your/project
-ai-skill init --skills task-planner,task-executor,kb-manager
+ai-skill init --skills task-planner,task-executor,knowledge-init
 ```
 
 ### 场景 4：Skill 源码更新后同步
@@ -443,18 +443,18 @@ ai_pipline_skill/              # 工具根目录
 ├── install.js                 # 核心逻辑（Node.js，动态扫描 skills/ 目录）
 ├── ai-skill                   # Shell 入口脚本（全局命令）
 ├── skills/                    # Skill 源码目录（共 12 个）
-│   ├── delivery-and-archive/SKILL.md
+│   ├── delivery-archive/SKILL.md
 │   ├── e2e-generator/SKILL.md
 │   ├── git-diff-review/SKILL.md   # 分支 diff 代码评审
 │   ├── init/SKILL.md + rules/
-│   ├── kb-manager/SKILL.md
+│   ├── knowledge-init/SKILL.md
 │   ├── pr-review/SKILL.md         # GitHub PR 评审建议
 │   ├── prd-generate/SKILL.md
 │   ├── prd-review/SKILL.md
 │   ├── task-executor/SKILL.md
 │   ├── task-planner/SKILL.md
-│   ├── tech-design-generate/SKILL.md
-│   └── tech-design-review/SKILL.md
+│   ├── tech-generate/SKILL.md
+│   └── tech-review/SKILL.md
 ├── specification/             # 规范文档模板
 └── AI-SKILL-CLI.md            # 本使用手册
 ```

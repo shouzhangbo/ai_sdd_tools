@@ -1,6 +1,6 @@
 # 知识库文档规范与模板
 
-> 本文件是 `kb-manager` Skill 的文档规范子模块，包含所有知识库文档的类型定义、元数据规范、各类型模板和 INDEX.md 规范。
+> 本文件是 `knowledge-init` Skill 的文档规范子模块，包含所有知识库文档的类型定义、元数据规范、各类型模板和 INDEX.md 规范。
 
 ---
 
@@ -490,7 +490,7 @@ INDEX.md 是知识库的**核心索引文件**，是 AI Agent 快速了解项目
 ---
 index_version: 3.0
 project_name: "{项目名称}"
-generated_by: kb-manager
+generated_by: knowledge-init
 created_at: YYYY-MM-DDTHH:mm:ssZ
 last_updated: YYYY-MM-DDTHH:mm:ssZ
 generation_mode: fresh_init | codebase_full | incremental_update
@@ -725,8 +725,8 @@ total_documents: {数字}
 
 | 日期 | 操作 | 变更内容 | 操作者 |
 |------|------|----------|--------|
-| 2026-04-19 | INIT | 全量构建(旧项目codebase模式) | kb-manager |
-| ... | UPDATE | 增量更新: OrderService | kb-manager |
+| 2026-04-19 | INIT | 全量构建(旧项目codebase模式) | knowledge-init |
+| ... | UPDATE | 增量更新: OrderService | knowledge-init |
 
 ---
 

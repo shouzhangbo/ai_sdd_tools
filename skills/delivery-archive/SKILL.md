@@ -1,5 +1,5 @@
 ---
-skillId: delivery-and-archive
+skillId: delivery-archive
 name: 交付与知识库归档
 version: 1.0.0
 description: 规范提交、创建PR,并将本次所有有效产出回写知识库,完成闭环
@@ -213,4 +213,4 @@ ADR 归档流程:
 - **前置 Skill**: 
   - [task-executor](../task-executor/SKILL.md) - 功能实现
   - [e2e-generator](../e2e-generator/SKILL.md) - E2E 测试生成
-  - [adr-generator](../adr-generator/SKILL.md) - 架构决策记录生成（tech-design-review 后自动触发）
+  - [adr-generator](../adr-generator/SKILL.md) - 架构决策记录生成（tech-review 后自动触发）

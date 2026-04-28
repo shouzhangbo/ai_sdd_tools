@@ -1,6 +1,6 @@
 # 知识库使用场景与注意事项
 
-> 本文件是 `kb-manager` Skill 的使用场景子模块，包含典型使用场景示例和注意事项。
+> 本文件是 `knowledge-init` Skill 的使用场景子模块，包含典型使用场景示例和注意事项。
 
 ---
 
@@ -13,8 +13,8 @@
 > init
 ✅ 初始化完成
 
-# 2. 自动触发 kb-manager (检测到无 knowledges/)
-> kb-manager --mode=codebase-full
+# 2. 自动触发 knowledge-init (检测到无 knowledges/)
+> knowledge-init --mode=codebase-full
 🔍 正在进行旧项目全量构建...
    Phase 1: 项目指纹采集... ✅
    Phase 2: 业务知识逆向工程... ✅ (发现 24 个术语, 28 个 API)
@@ -34,8 +34,8 @@
 > init
 ✅ 初始化完成
 
-# 2. 触发 kb-manager (检测到代码稀少,走新项目模式)
-> kb-manager --mode=fresh-init
+# 2. 触发 knowledge-init (检测到代码稀少,走新项目模式)
+> knowledge-init --mode=fresh-init
 📝 新项目模式 - 请提供以下信息:
    > 项目名称? 电商订单系统
    > 核心领域? 订单,支付,库存,用户

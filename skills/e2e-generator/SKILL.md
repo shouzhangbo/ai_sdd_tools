@@ -11,7 +11,7 @@ commands:
 dependencies:
   - task-executor
   - prd-review
-  - tech-design-review
+  - tech-review
   - constitution
 output:
   - .aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md（测试用例文件）
@@ -85,7 +85,27 @@ API 契约 + PRD → 生成用例文件          校验签名 → curl/代码执
      远端分支: origin/{branch}
 ```
 
-#### 0.2 Constitution 合规检查
+#### 0.2 Task 完成状态校验
+
+```yaml
+检查路径: .aisdd/workspaces/session_xxx/task_manifest.json
+
+执行步骤:
+  1. 读取 task_manifest.json，遍历所有 task 条目
+  2. 检查每个 task 的 status 字段是否为 "completed"
+  3. 收集所有 status != "completed" 的 task
+
+阻塞输出（存在未完成 Task）:
+  ❌ 存在未完成的 Task，无法生成 E2E 测试用例：
+     - [TASK-001] 状态: {status} — {task 名称}
+     - [TASK-003] 状态: {status} — {task 名称}
+  请确保所有 task-planner 生成的 Task 均已完成，再执行 e2e-generate。
+
+通过输出:
+  ✅ Task 状态检查通过，共 {N} 个 Task 全部已完成
+```
+
+#### 0.3 Constitution 合规检查
 
 ```yaml
 检查路径: .aisdd/Constitution.md
@@ -111,7 +131,7 @@ API 契约 + PRD → 生成用例文件          校验签名 → curl/代码执
   B. 启动宪法修订程序（需人工确认）
 ```
 
-#### 0.3 技术文档完整性校验
+#### 0.4 技术文档完整性校验
 
 ```yaml
 必须存在:
@@ -121,7 +141,7 @@ API 契约 + PRD → 生成用例文件          校验签名 → curl/代码执
 如果缺少 api-contract.yaml:
   阻塞执行:
     ❌ 未找到 API 接口契约文件 (contracts/api-contract.yaml)。
-       请先执行 tech-design-generate 生成技术文档后再运行 e2e-generate。
+       请先执行 tech-generate 生成技术文档后再运行 e2e-generate。
 
 可选加载:
   - .aisdd/workspaces/session_xxx/prd_final.lock.md             # PRD Gherkin 场景
@@ -324,6 +344,51 @@ JSON Path 示例:
 
 ---
 
+## 约束条件
+
+### 1. 前置任务状态约束
+
+**所有 task-planner 生成的 Task 必须全部更新为已完成状态**，才允许触发 e2e-generate。
+
+```yaml
+检查规则:
+  - 读取当前 session 的 task_manifest.json
+  - 遍历所有 task，检查 status 字段
+  - 存在任何 status != "completed" 的 task → 阻塞执行
+
+阻塞输出:
+  ❌ 存在未完成的 Task，无法生成 E2E 测试用例：
+     - [TASK-001] 未完成: {task 名称}
+     - [TASK-003] 未完成: {task 名称}
+  请确保所有 task-planner 生成的 Task 均已完成，再执行 e2e-generate。
+```
+
+> **原因**：E2E 测试用例基于完整的功能实现生成，任何未完成的 Task 都意味着功能尚未就绪，此时生成的测试用例无法真实反映系统状态。
+
+---
+
+### 2. 端到端测试范围约束
+
+**E2E 测试只关心最终交付端的验收测试，不覆盖单元测试和集成测试。**
+
+测试目标是从用户/调用方视角验证系统的对外行为是否符合预期，测试方式由交付形态决定：
+
+| 交付形态 | 测试方式 | 说明 |
+|---------|---------|------|
+| **Web 前端** | Playwright 浏览器自动化 | 通过操控真实浏览器观察页面功能，验证 UI 交互、页面跳转、数据展示等最终用户可见的行为 |
+| **CLI 工具** | 命令行参数调用 + 输出断言 | 以真实命令行方式传入参数，断言 stdout/stderr/退出码符合预期 |
+| **HTTP 后端接口** | HTTP 接口调用 + 响应断言 | 直接调用 API 接口，断言响应状态码、响应体结构及业务数据符合预期 |
+| **RPC 接口** | RPC 方法调用 + 响应断言 | 通过 RPC 客户端调用接口，断言返回结果符合协议约定 |
+
+> ⚠️ **明确不覆盖**：
+> - 单元测试（方法/函数级别的内部逻辑验证）
+> - 集成测试（模块间内部调用链的验证）
+> - 数据库直接读写验证（测试应通过接口观察数据变化，而非直连数据库断言）
+
+**生成测试用例时，必须根据项目的交付形态选择对应的测试方式**，禁止将内部实现细节（如私有方法调用、数据库状态检查）作为断言依据。
+
+---
+
 ## 输出产物
 
 | 产物类型 | 路径 | 模板文件 |
@@ -338,8 +403,8 @@ JSON Path 示例:
 
 - **前置 Skill**:
   - [task-executor](../task-executor/SKILL.md) - 功能实现完成（代码已 git push）
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 提供 api-contract.yaml
-  - [tech-design-review](../tech-design-review/SKILL.md) - 已锁定的技术设计
+  - [tech-generate](../tech-generate/SKILL.md) - 提供 api-contract.yaml
+  - [tech-review](../tech-review/SKILL.md) - 已锁定的技术设计
   - [prd-review](../prd-review/SKILL.md) - 提供 Gherkin 验收标准
 - **下游 Skill**:
   - [e2e-executor](../e2e-executor/SKILL.md) - 执行测试用例、采集覆盖率、生成测试报告

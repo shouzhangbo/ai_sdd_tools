@@ -386,4 +386,4 @@ git push
 
 - **后续 Skill**: 
   - [pr-review](../pr-review/SKILL.md) - 创建PR并审核
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付与归档
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付与归档

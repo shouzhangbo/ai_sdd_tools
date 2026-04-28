@@ -9,7 +9,7 @@ trigger:
   - 用户口述需求("我要做一个xxx")
 dependencies:
   - init
-  - kb-manager
+  - knowledge-init
 commands:
   mrd-generate: 启动需求澄清流程，最终生成 MRD 文档
   mrd-confirm: 确认 MRD 草稿，生成锁定版本 mrd_final.lock.md
@@ -808,7 +808,7 @@ flowchart TD
 
 - **前置 Skill**:
   - [init](../init/SKILL.md) - 项目初始化
-  - [kb-manager](../kb-manager/SKILL.md) - 知识库构建（为澄清提供上下文）
+  - [knowledge-init](../knowledge-init/SKILL.md) - 知识库构建（为澄清提供上下文）
 - **后续 Skill**:
   - [mrd-review](../prd-review/SKILL.md) - MRD 评审并生成 PRD（仅接受 confirmed 状态的 MRD）
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 技术设计生成（依赖 PRD）
+  - [tech-generate](../tech-generate/SKILL.md) - 技术设计生成（依赖 PRD）

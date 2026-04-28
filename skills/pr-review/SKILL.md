@@ -546,4 +546,4 @@ gh pr list --state open --json number,title,author,headRefName | cat
 
 - **关联 Skill**:
   - [git-diff-review](../git-diff-review/SKILL.md) - 本地分支 diff 评审（不依赖 GitHub，适用于任意 Git 仓库）
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付时可触发本 Skill 做最后 PR 检查
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付时可触发本 Skill 做最后 PR 检查

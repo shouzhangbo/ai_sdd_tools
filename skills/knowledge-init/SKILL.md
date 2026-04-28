@@ -1,5 +1,5 @@
 ---
-skillId: kb-manager
+skillId: knowledge-init
 name: 知识库生成与维护
 version: 3.0.0
 description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.0 新增宏观架构图谱、可视化图表生成、工程使用手册(快速开始/贡献指南/FAQ/ADR/外部集成)等能力,同时为所有文档类型提供标准模板。
@@ -86,7 +86,7 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 
 ```mermaid
 flowchart TD
-    A[开始执行 kb-manager] --> B{.aisdd/ 目录存在?}
+    A[开始执行 knowledge-init] --> B{.aisdd/ 目录存在?}
     B -- 否 --> C[❌ 错误: 请先执行 init]
     C --> Z[终止]
     B -- 是 --> D{.aisdd/knowledges/ 目录存在?}
@@ -1220,7 +1220,7 @@ status: active
 
 # {项目名称} 项目概述
 
-> 本文档由 kb-manager 自动生成，提供项目全貌的一页纸摘要。
+> 本文档由 knowledge-init 自动生成，提供项目全貌的一页纸摘要。
 
 ## 📌 项目简介
 
@@ -1810,8 +1810,8 @@ D src/main/java/com/example/service/PaymentService.java  ← 迁移到独立服�
 - **后续 Skill**: 
   - [prd-generate](../prd-generate/SKILL.md) - 使用知识库辅助 PRD 生成
   - [prd-review](../prd-review/SKILL.md) - 使用知识库辅助 PRD 评审
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 使用知识库辅助技术设计
-  - [tech-design-review](../tech-design-review/SKILL.md) - 使用知识库辅助技术评审
+  - [tech-generate](../tech-generate/SKILL.md) - 使用知识库辅助技术设计
+  - [tech-review](../tech-review/SKILL.md) - 使用知识库辅助技术评审
   - [task-planner](../task-planner/SKILL.md) - 使用知识库理解上下文进行任务拆解
   - [task-executor](../task-executor/SKILL.md) - 使用知识库指导代码实现
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付时更新知识库
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付时更新知识库

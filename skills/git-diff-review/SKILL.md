@@ -697,6 +697,6 @@ API兼容性  (05%):    9.5 × 0.05 = 0.475
 ## 相关 Skill
 
 - **关联 Skill**:
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付归档时可先执行本 Skill 做最后检查
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付归档时可先执行本 Skill 做最后检查
   - [task-executor](../task-executor/SKILL.md) - 根据评审建议执行具体代码修改
-  - [tech-design-review](../tech-design-review/SKILL.md) - 技术方案层面的评审（本 Skill 聚焦代码实现层）
+  - [tech-review](../tech-review/SKILL.md) - 技术方案层面的评审（本 Skill 聚焦代码实现层）

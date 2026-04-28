@@ -12,7 +12,7 @@ output:
   - 修改后的源代码文件(已暂存)
   - 单元测试文件(已暂存)
   - task_state.json (更新后的运行状态)
-  - tester_report.md (所有编码任务的单测结果汇总)
+  - test_report.md (所有编码任务的单测结果汇总，路径: .aisdd/workspaces/session_xxx/test_report.md)
 tags: [execution, tdd, parallel, sub-agent, checkpoint, resume, context-minimization, test-report]
 ---
 
@@ -27,7 +27,7 @@ tags: [execution, tdd, parallel, sub-agent, checkpoint, resume, context-minimiza
 > 2. **精准上下文加载**: 使用 `PreciseContextResolver`,每个子Agent只接收文档切片而非全文
 > 3. **心跳与超时检测**: 长时间无响应的任务自动判定为失败并触发重试
 > 4. **强制 Sub Agent 并行** ⭐ v2.1 新增: 同层任务必须通过 Sub Agent 或新 Context 并行分发,严禁串行在同一 Context 内执行
-> 5. **强制单测 + 测试报告** ⭐ v2.1 新增: 所有编码类任务必须生成并运行单测,结果统一写入 `tester_report.md`
+> 5. **强制单测 + 测试报告** ⭐ v2.1 新增: 所有编码类任务必须生成并运行单测,结果统一写入 `test_report.md`
 
 ## 核心原则
 
@@ -54,13 +54,32 @@ flowchart LR
     end
 ```
 
-### 2. TDD 驱动（编码任务强制）
+### 2. TDD 驱动（编码任务强制）⭐
 
-所有 `type` 为 `coding` / `implementation` / `feature` 的任务强制采用 TDD 模式，**不可跳过**:
-- 先生成单测骨架（红灯 ❌，预期编译/运行失败）
-- 再生成实现代码（绿灯 ✅，测试全部通过）
-- 运行单测并采集结果，写入 `tester_report.md`
-- 测试未通过 → 任务不得标记为 `success`，必须修复后重试
+所有 `type` 为 `coding` / `implementation` / `feature` / `definition` 的任务强制采用以下三步流程，**不可跳过、不可声称通过**:
+
+```
+Step 1 — 代码生成
+  依据 task 中 precise_context 和 output_constraints 生成实现代码
+
+Step 2 — 单测生成
+  依据 task 中 test_generation.test_cases 生成单测文件
+  单测文件路径: test_generation.test_file
+  必须覆盖所有 must_handle_scenarios 场景
+  先写测试骨架（红灯 ❌，此时实现代码尚未完整）
+
+Step 3 — 执行单测 + 上报结果
+  实际运行测试命令（不得仅声称「测试通过」）
+  循环修复实现代码直至所有测试通过（绿灯 ✅）
+  将测试结果追加写入: .aisdd/workspaces/session_xxx/test_report.md
+  格式见 Phase 5.1 test_report.md 格式规范
+```
+
+> ⚠️ **强制规则**：
+> - 测试未通过 → 任务不得标记为 `success`，必须修复后重试
+> - 未实际执行测试命令的任务，视为执行失败
+> - 单测结果未写入 `test_report.md` 的任务，不得标记为 `success`
+> - `coverage_target` 由 task 的 `test_generation.coverage_target` 指定，最低 0.80
 
 非编码任务（如文档、配置、脚本类）可不强制 TDD，但建议做冒烟校验。
 
@@ -357,7 +376,7 @@ sequenceDiagram
         A->>A: Step1: 写测试骨架 (红灯 ❌)
         A->>A: Step2: 写实现代码 (绿灯 ✅)
         A->>A: Step3: 运行单测，采集结果
-        A->>F: 将单测结果写入 tester_report.md
+        A->>F: 将单测结果写入 test_report.md
     else 非编码任务
         A->>A: 直接实现 + 冒烟校验
     end
@@ -505,7 +524,7 @@ sequenceDiagram
 ⚠️ **强制要求**:
 - 必须实际运行测试命令，不得仅声称「测试通过」
 - 若测试失败，必须修复实现代码，循环直到全部通过 ✅
-- 测试全部通过后，将以下内容追加写入 `{{tester_report_path}}`:
+- 测试全部通过后，将以下内容追加写入 `.aisdd/workspaces/session_xxx/test_report.md`:
 
 ```markdown
 ## {{task_id}} — {{title}}
@@ -540,7 +559,7 @@ sequenceDiagram
 3. **保持与参考代码一致的风格**
 4. **完成后列出所有修改的文件路径**
 5. **编码任务必须实际运行单测**，不得跳过或仅声称通过——测试未通过则任务视为失败
-6. **单测结果必须追加写入 `tester_report.md`**，格式严格按照模板填写
+6. **单测结果必须追加写入 `test_report.md`**，格式严格按照模板填写
 ```
 
 #### 2.2 ContextResolver 实现
@@ -901,11 +920,11 @@ class IntegrationMerger:
 
 ### Phase 5: 测试报告汇总 ⭐ v2.1 新增
 
-所有编码任务执行完成后（或每层结束后），主调度器负责将各子 Agent 写入的单测片段合并，生成完整的 `tester_report.md`。
+所有编码任务执行完成后（或每层结束后），主调度器负责将各子 Agent 写入的单测片段合并，生成完整的 `test_report.md`。
 
-#### 5.1 tester_report.md 格式规范
+#### 5.1 test_report.md 格式规范
 
-报告路径: `.aisdd/workspaces/session_xxx/tester_report.md`
+报告路径: `.aisdd/workspaces/session_xxx/test_report.md`
 
 ```markdown
 # 单元测试报告
@@ -956,7 +975,7 @@ class IntegrationMerger:
 #### 5.2 主调度器汇总逻辑
 
 ```python
-def generate_tester_report(manifest, state, report_path):
+def generate_test_report(manifest, state, report_path):
     """
     所有任务执行完毕后，生成最终汇总报告
     各任务片段已由子 Agent 追加写入，此处只更新 Header 汇总区
@@ -991,7 +1010,7 @@ def generate_tester_report(manifest, state, report_path):
     ]
     if failed_tasks:
         append_failed_section(report_path, failed_tasks)
-        log(f"⚠️ {len(failed_tasks)} 个任务单测失败，请查看 tester_report.md")
+        log(f"⚠️ {len(failed_tasks)} 个任务单测失败，请查看 test_report.md")
     
     log(f"📊 测试报告已生成: {report_path}")
     log(f"   总计 {total} 个编码任务 | ✅ {passed} 通过 | ❌ {failed} 失败 | ⚠️ {skipped} 未运行")
@@ -1054,7 +1073,7 @@ stateDiagram-v2
       "test_result": "passed",
       "coverage": "87%",
       "checkpoint_verified": true,
-      "tester_report_updated": true
+      "test_report_updated": true
     },
     {
       "task_id": "T13",
@@ -1086,7 +1105,7 @@ stateDiagram-v2
     "fast_verify_on_resume": true,
     "state_persist_freq": "every_task",
     "force_tdd_for_coding": true,
-    "tester_report_path": ".aisdd/workspaces/{session_id}/tester_report.md"
+    "test_report_path": ".aisdd/workspaces/{session_id}/test_report.md"
   }
 }
 ```
@@ -1099,7 +1118,7 @@ stateDiagram-v2
 | `heartbeat_timeout_sec` | `300` | 超过此时间无心跳视为超时 |
 | `max_tokens_per_task` | `8000` | 超过则警告 |
 | `force_tdd_for_coding` | `true` | 编码任务强制 TDD + 单测，**不建议关闭** |
-| `tester_report_path` | 见上 | 测试报告输出路径 |
+| `test_report_path` | 见上 | 测试报告输出路径 (`test_report.md`) |
 
 ## 注意事项
 
@@ -1115,6 +1134,6 @@ stateDiagram-v2
 
 - **前置 Skill**: [task-planner](../task-planner/SKILL.md) - 提供任务清单和精准上下文定义
 - **后续 Skill**: 
-  - [task-verify](../task-verify/SKILL.md) - **任务验收（直接后续）**：读取 tester_report.md 与 task_state.json，逐任务校验执行完成度、单测运行情况及测试结果，输出结构化验收报告和质量门禁结论
+  - [task-verify](../task-verify/SKILL.md) - **任务验收（直接后续）**：读取 test_report.md 与 task_state.json，逐任务校验执行完成度、单测运行情况及测试结果，输出结构化验收报告和质量门禁结论
   - [e2e-generator](../e2e-generator/SKILL.md) - 生成 E2E 测试（验收通过后）
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付与归档（验收通过后）
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付与归档（验收通过后）

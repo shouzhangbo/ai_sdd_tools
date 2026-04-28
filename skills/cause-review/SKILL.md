@@ -1,5 +1,5 @@
 ---
-skillId: retrospective
+skillId: cause-review
 name: 问题复盘与根因分析
 version: 1.0.0
 description: >
@@ -9,25 +9,25 @@ description: >
   用户确认"复盘归档"后将文档归档到 .aisdd/review/ 目录。
 trigger:
   - 用户输入错误堆栈 / 日志片段 / 用户反馈
-  - 用户手动执行 retrospective
+  - 用户手动执行 cause-review
 commands:
-  retro-start:    启动复盘流程（接收错误信息作为输入）
-  retro-classify: 对当前已完成 5Why 的问题进行分类（Bug / 未实现需求）
-  retro-fix:      将问题转为 Bug Fix 子任务（输出给 task-planner）
-  retro-feature:  将问题转为新需求子任务（输出给 mrd-generator）
-  retro-archive:  确认复盘归档，将文档存入 .aisdd/review/
+  cause-start:    启动复盘流程（接收错误信息作为输入）
+  cause-classify: 对当前已完成 5Why 的问题进行分类（Bug / 未实现需求）
+  cause-fix:      将问题转为 Bug Fix 子任务（输出给 task-planner）
+  cause-feature:  将问题转为新需求子任务（输出给 mrd-generator）
+  cause-archive:  确认复盘归档，将文档存入 .aisdd/review/
 dependencies:
-  - kb-manager
+  - knowledge-init
   - mrd-generator
   - task-planner
 output:
-  - .aisdd/workspaces/session_xxx/retrospective_draft.md（复盘草稿）
+  - .aisdd/workspaces/session_xxx/cause-review_draft.md（复盘草稿）
   - .aisdd/review/RETRO-{YYYYMMDD}-{slug}.md（归档后的正式复盘文档）
   - .aisdd/review/tasks/BUGFIX-{ID}.md（Bug Fix 子任务，可选）
   - .aisdd/review/tasks/FEATURE-{ID}.md（新需求子任务，可选）
 templates:
-  - skills/retrospective/templates/retrospective-template.md
-tags: [retrospective, 5why, root-cause, bug, incident, postmortem, knowledge-base]
+  - skills/cause-review/templates/cause-review-template.md
+tags: [cause-review, 5why, root-cause, bug, incident, postmortem, knowledge-base]
 ---
 
 # 问题复盘与根因分析 Skill
@@ -49,14 +49,14 @@ flowchart TD
     E --> F["Phase 5: 问题分类\nBug 还是未实现需求?"]
     F --> G["⏸️ 等待用户指令"]
     G --> H{"用户选择"}
-    H -- "retro-fix" --> I["生成 Bug Fix 子任务\n输出给 task-planner"]
-    H -- "retro-feature" --> J["生成新需求子任务\n输出给 mrd-generator"]
+    H -- "cause-fix" --> I["生成 Bug Fix 子任务\n输出给 task-planner"]
+    H -- "cause-feature" --> J["生成新需求子任务\n输出给 mrd-generator"]
     H -- "仅记录/暂不处理" --> K["标记为 DEFERRED"]
     I --> L["Phase 6: 生成复盘文档\n使用标准模板"]
     J --> L
     K --> L
     L --> M["⏸️ 等待归档指令"]
-    M -- "retro-archive" --> N["Phase 7: 归档\n.aisdd/review/"]
+    M -- "cause-archive" --> N["Phase 7: 归档\n.aisdd/review/"]
 ```
 
 ---
@@ -161,7 +161,7 @@ Step 3: 同时检索当前 session 的工作区文档:
   □ 输出提示: "⚠️ 知识库中未找到 {模块名} 的相关记录"
   □ 建议: "建议执行 kb-update 更新知识库后重试"
   □ 继续: 在知识库缺失的情况下，继续通过代码搜索分析（Phase 2）
-  □ 记录: 在复盘文档中标注"知识库缺失项"，供后续 kb-manager 补充
+  □ 记录: 在复盘文档中标注"知识库缺失项"，供后续 knowledge-init 补充
 ```
 
 ---
@@ -409,10 +409,10 @@ flowchart TD
     E --> I["分类: 新需求"]
     F --> J["分类: 技术改进需求"]
     
-    H --> K["统一走 retro-feature\n输入给 mrd-generator"]
+    H --> K["统一走 cause-feature\n输入给 mrd-generator"]
     I --> K
     J --> K
-    G --> L["走 retro-fix\n输入给 task-planner"]
+    G --> L["走 cause-fix\n输入给 task-planner"]
 ```
 
 ### 5.2 分类结果呈现
@@ -442,8 +442,8 @@ Agent 完成分类后，必须向用户展示以下摘要并**等待用户指令
 ║    • 增加架构假设监控指标（流程改进）                             ║
 ║                                                              ║
 ║  请选择下一步行动:                                             ║
-║  ▶ retro-fix    — 仅处理直接 Bug Fix（临时措施）                ║
-║  ▶ retro-feature — 立项补偿机制升级需求（根本解决）              ║
+║  ▶ cause-fix    — 仅处理直接 Bug Fix（临时措施）                ║
+║  ▶ cause-feature — 立项补偿机制升级需求（根本解决）              ║
 ║  ▶ 两者都要      — 先 fix 再立项                               ║
 ║  ▶ 仅记录        — 暂不处理，记录在复盘文档中                    ║
 ║                                                              ║
@@ -452,9 +452,9 @@ Agent 完成分类后，必须向用户展示以下摘要并**等待用户指令
 
 ---
 
-## Phase 5.A: retro-fix — Bug Fix 子任务生成
+## Phase 5.A: cause-fix — Bug Fix 子任务生成
 
-当用户执行 `retro-fix` 时，生成 Bug Fix 子任务文档并输出给 `task-planner`：
+当用户执行 `cause-fix` 时，生成 Bug Fix 子任务文档并输出给 `task-planner`：
 
 ```markdown
 ### Bug Fix 子任务（精简版，存入 .aisdd/review/tasks/BUGFIX-{ID}.md）
@@ -494,9 +494,9 @@ priority: P0 / P1 / P2
 
 ---
 
-## Phase 5.B: retro-feature — 新需求/改进需求子任务生成
+## Phase 5.B: cause-feature — 新需求/改进需求子任务生成
 
-当用户执行 `retro-feature` 时，生成需求子任务文档并输出给 `mrd-generator`：
+当用户执行 `cause-feature` 时，生成需求子任务文档并输出给 `mrd-generator`：
 
 ```markdown
 ### 需求子任务（精简版，存入 .aisdd/review/tasks/FEATURE-{ID}.md）
@@ -539,7 +539,7 @@ priority: P0 / P1 / P2
 
 ### 6.1 复盘文档生成规范
 
-基于以上所有分析，使用 `skills/retrospective/templates/retrospective-template.md` 模板生成完整的复盘文档：
+基于以上所有分析，使用 `skills/cause-review/templates/cause-review-template.md` 模板生成完整的复盘文档：
 
 ```
 复盘文档内容来源:
@@ -555,7 +555,7 @@ priority: P0 / P1 / P2
 ### 6.2 文档命名规范
 
 ```
-临时草稿: .aisdd/workspaces/session_xxx/retrospective_draft.md
+临时草稿: .aisdd/workspaces/session_xxx/cause-review_draft.md
 归档文档: .aisdd/review/RETRO-{YYYYMMDD}-{slug}.md
 
 slug 生成规则:
@@ -566,11 +566,11 @@ slug 生成规则:
 
 ---
 
-## Phase 7: 复盘归档（retro-archive）
+## Phase 7: 复盘归档（cause-archive）
 
 ### 7.1 归档触发条件
 
-用户执行 `retro-archive` 命令，或在对话中明确表示"复盘归档"时触发。
+用户执行 `cause-archive` 命令，或在对话中明确表示"复盘归档"时触发。
 
 ### 7.2 归档流程
 
@@ -578,7 +578,7 @@ slug 生成规则:
 归档流程:
 
 1. 前置检查:
-   □ retrospective_draft.md 是否存在?
+   □ cause-review_draft.md 是否存在?
    □ 问题分类是否已完成（Phase 5）?
    □ 复盘文档是否包含根本原因?（不允许归档"根因待确认"的文档）
 
@@ -587,7 +587,7 @@ slug 生成规则:
    □ 检查 .aisdd/review/tasks/ 目录是否存在，不存在则创建
 
 3. 归档主文档:
-   源: .aisdd/workspaces/session_xxx/retrospective_draft.md
+   源: .aisdd/workspaces/session_xxx/cause-review_draft.md
    目标: .aisdd/review/RETRO-{YYYYMMDD}-{slug}.md
    操作: 复制并在文档头部添加归档标记
 
@@ -667,7 +667,7 @@ slug 生成规则:
 3. **双轨分析**: 既要找到"是什么错了"（代码层），也要找到"为什么当时这样做"（设计层），二者缺一不可。
 4. **等待用户确认**: Phase 5 分类后必须**等待用户指令**，不得自动转需求或自动 fix。
 5. **子任务瘦身**: Bug Fix 和 Feature 子任务文档要**精简**，只包含必要信息，详细分析保留在主复盘文档中。
-6. **归档不可逆**: 执行 `retro-archive` 后，复盘文档进入 review 目录，后续修改需记录变更。
+6. **归档不可逆**: 执行 `cause-archive` 后，复盘文档进入 review 目录，后续修改需记录变更。
 7. **根因未确认不归档**: 如果根本原因仍不明确（标注为"根因待确认"），不允许执行归档，须继续分析。
 
 ---
@@ -675,9 +675,9 @@ slug 生成规则:
 ## 相关 Skill
 
 - **前置依赖**:
-  - [kb-manager](../kb-manager/SKILL.md) - 提供知识库检索能力
+  - [knowledge-init](../knowledge-init/SKILL.md) - 提供知识库检索能力
   - [init](../init/SKILL.md) - 确保 `.aisdd/` 目录结构存在
 - **后续流转**:
   - [task-planner](../task-planner/SKILL.md) - 接收 Bug Fix 子任务，拆解为开发任务
   - [mrd-generator](../prd-generate/SKILL.md) - 接收新需求子任务，启动需求澄清流程
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 在交付时引用复盘记录作为变更背景
+  - [delivery-archive](../delivery-archive/SKILL.md) - 在交付时引用复盘记录作为变更背景

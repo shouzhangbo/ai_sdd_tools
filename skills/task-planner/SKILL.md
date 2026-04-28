@@ -6,8 +6,8 @@ description: V3.0架构的核心。使用高级SOTA模型将锁定后的技术�
 trigger:
   - tech_design_final.lock.md 生成并通过评审后自动触发
 dependencies:
-  - tech-design-review
-  - kb-manager
+  - tech-review
+  - knowledge-init
   - constitution
 output:
   - .aisdd/workspaces/session_xxx/task_manifest.json
@@ -45,7 +45,14 @@ tags: [task-planning, decomposition, dag, parallel, checkpoint, context-minimiza
 **粒度标准**:
 - 预估执行时间: ≤10分钟
 - 代码行数: ≤50行(不含测试)
-- 单元测试: 每个实现任务必须配套生成测试
+- 单元测试: 每个实现任务必须配套生成单测 ⭐ **强制约束，不可跳过**
+
+> **单测强制约束**：任务拆分阶段，每个 `type` 为 `implementation` / `definition` / `feature` 的任务，**必须**在其 `test_generation` 字段中定义配套单测文件路径和测试用例列表。
+> - 单测文件路径（`test_file`）与实现文件同目录，命名规则：`{impl_file}_test.{ext}` 或 `{impl_file}.test.{ext}`
+> - 测试用例列表（`test_cases`）必须覆盖所有 `must_handle_scenarios` 中列出的场景
+> - `coverage_target` 最低不得低于 0.80
+> - 单测执行完成后，结果必须上报到 `.aisdd/workspaces/session_xxx/test_report.md`
+> - **任何缺少 `test_generation` 定义的实现类任务，视为不合格任务，Phase 4 检查时将报错阻塞**
 
 ### 2. 低依赖设计
 
@@ -123,7 +130,7 @@ stateDiagram-v2
 
 ```
 宪法合规核查（任务拆分前）:
-□ 待拆分的技术设计文档是否经过宪法合规确认（tech-design-review 已通过）？
+□ 待拆分的技术设计文档是否经过宪法合规确认（tech-review 已通过）？
 □ 技术实现中涉及的技术选型是否在宪法第二章技术栈锁定范围内？
 □ 拆分出的任务是否会触及宪法第一章 OUT OF SCOPE 中的禁止功能？
 □ 任务实现路径是否遵守宪法第二章的架构约束规则（如分层禁止跨层调用）？
@@ -147,7 +154,7 @@ stateDiagram-v2
 如继续拆分任务将导致: [描述后果]
 
 【选项】
-A. 回退到 tech-design-generate，调整技术设计方案
+A. 回退到 tech-generate，调整技术设计方案
 B. 启动宪法修订程序（修改 Constitution.md，需人工确认）
 C. 确认此为已知豁免项（需提供充分理由）
 
@@ -372,7 +379,7 @@ flowchart TD
   },
   
   "test_generation": {
-    "enabled": true,
+    "enabled": true,                                    // ⭐ 实现类任务必须为 true，禁止设为 false
     "test_file": "internal/refund/service/refund_service_test.go",
     "test_cases": [
       "TestCreateRefund_Normal",
@@ -383,7 +390,8 @@ flowchart TD
       "TestCreateRefund_AmountExceeded",
       "TestCreateRefund_Idempotent"
     ],
-    "coverage_target": 0.85
+    "coverage_target": 0.85,                            // 最低不得低于 0.80
+    "report_path": ".aisdd/workspaces/session_xxx/test_report.md"  // ⭐ 单测结果必须上报到此文件
   },
   
   "checkpoint": {
@@ -882,6 +890,7 @@ class PreciseContextResolver:
 | **上下文完整性**⭐ | 每个任务都有 `precise_context` | "Txx 缺少精准上下文定义。" |
 | **断点检查项**⭐ | 每个任务都有 `checkpoint` 定义 | "Txx 缺少断点检查项。" |
 | **切片合理性**⭐ | 没有 task 加载了整个文档 | "Txx 的 doc_slices 包含了全文,请细化切片。" |
+| **单测定义强制**⭐ | 所有 `implementation`/`definition`/`feature` 类型任务都有 `test_generation` 且 `enabled=true`，`coverage_target≥0.80`，且含 `report_path` | "Txx（类型: {type}）缺少单测定义，实现类任务必须配套单测。" |
 
 ---
 
@@ -1051,7 +1060,7 @@ describe('RefundService.CreateRefund', () => {
 
 1. **SOTA模型强制要求**: 任务拆分和Plan生成阶段必须使用高级模型,禁止降级使用快速模型
 2. **粒度控制**: 每个任务预期执行时间≤10分钟,代码行数≤50行,超出的任务必须进一步拆分
-3. **测试驱动开发**: 所有implementation类型任务默认test_required=true,必须先生成测试再实现代码
+3. **测试驱动开发（强制）**: 所有 `implementation`/`definition`/`feature` 类型任务默认 `test_required=true`，`test_generation.enabled=true`，**必须**先生成测试再实现代码，单测结果上报到 `.aisdd/workspaces/session_xxx/test_report.md`，缺少单测定义的任务不得进入执行阶段
 4. **上下文最小化是硬性要求**: 每个 task 的 `precise_context.doc_slices` 不能包含"全文"/"全部章节"等粗粒度描述
 5. **断点是默认行为**: 所有任务默认启用 checkpoint,除非显式禁用
 6. **state.json 是唯一的真相来源**: 恢复执行时以 state.json 为准,不信任内存中的状态
@@ -1064,8 +1073,8 @@ describe('RefundService.CreateRefund', () => {
 ## 相关 Skill
 
 - **前置 Skill**: 
-  - [tech-design-review](../tech-design-review/SKILL.md) - 技术设计评审通过后触发
-  - [kb-manager](../kb-manager/SKILL.md) - 提供知识库上下文
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 技术设计文档(提供入口清单和数据流)
+  - [tech-review](../tech-review/SKILL.md) - 技术设计评审通过后触发
+  - [knowledge-init](../knowledge-init/SKILL.md) - 提供知识库上下文
+  - [tech-generate](../tech-generate/SKILL.md) - 技术设计文档(提供入口清单和数据流)
 - **后续 Skill**: 
   - [task-executor](../task-executor/SKILL.md) - 执行任务清单(消费 manifest + state)

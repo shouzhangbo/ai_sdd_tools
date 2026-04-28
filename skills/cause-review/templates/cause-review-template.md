@@ -1,5 +1,5 @@
 ---
-# 复盘文档元信息（由 retrospective Skill 自动填充）
+# 复盘文档元信息（由 cause-review Skill 自动填充）
 doc_type: RETROSPECTIVE
 retro_id: RETRO-{{YYYYMMDD}}-{{SLUG}}
 issue_id: ISSUE-{{YYYYMMDD}}-{{SEQ}}
@@ -95,7 +95,7 @@ related_adr:
 
 ### 2.2 知识库缺失项
 
-> 本次分析发现但尚未在知识库中记录的内容，供后续 `kb-manager` 补充。
+> 本次分析发现但尚未在知识库中记录的内容，供后续 `knowledge-init` 补充。
 
 - [ ] {{KB_MISSING_1}}
 - [ ] {{KB_MISSING_2}}
@@ -341,7 +341,7 @@ flowchart TD
 
 ### 6.2 处置决策
 
-> 记录用户的处置决策（等待用户执行 retro-fix / retro-feature 后填充）。
+> 记录用户的处置决策（等待用户执行 cause-fix / cause-feature 后填充）。
 
 | 处置项 | 类型 | 优先级 | 状态 | 关联文档 |
 |--------|------|--------|------|----------|
@@ -441,7 +441,7 @@ flowchart TD
 
 ## 🤖 Agent 分析报告
 
-> 由 retrospective Skill 自动生成，不得手动修改。
+> 由 cause-review Skill 自动生成，不得手动修改。
 
 **复盘ID**: `RETRO-{{YYYYMMDD}}-{{SLUG}}`
 **分析时间**: {{CREATED_AT}}
@@ -472,5 +472,5 @@ flowchart TD
 
 ---
 
-*📝 本文档由 [retrospective Skill](../SKILL.md) 自动生成，模板版本 v1.0.0*
+*📝 本文档由 [cause-review Skill](../SKILL.md) 自动生成，模板版本 v1.0.0*
 *📌 归档路径: `.aisdd/review/RETRO-{{YYYYMMDD}}-{{SLUG}}.md`*

@@ -89,8 +89,8 @@ flowchart TD
     end
 
     subgraph Phase2["🏗️ Phase 2: 技术设计"]
-        TECH_GEN["Skill: tech-design-generate\n生成技术方案（架构/接口/数据）"]
-        TECH_REVIEW["Skill: tech-design-review\n架构评审\n达标分 ≥ 8.0"]
+        TECH_GEN["Skill: tech-generate\n生成技术方案（架构/接口/数据）"]
+        TECH_REVIEW["Skill: tech-review\n架构评审\n达标分 ≥ 8.0"]
         TECH_LOCK["Tech Design Final Lock 📌"]
         TECH_GEN --> TECH_REVIEW --> TECH_LOCK
     end
@@ -116,7 +116,7 @@ flowchart TD
     end
 
     subgraph Phase6["📦 Phase 6: 交付归档"]
-        DELIVERY["Skill: delivery-and-archive\n归档知识库\n更新 INDEX.yaml"]
+        DELIVERY["Skill: delivery-archive\n归档知识库\n更新 INDEX.yaml"]
     end
 
     INPUT --> Phase1
@@ -216,7 +216,7 @@ flowchart TD
 | 设计质量 | 架构评审会 | 技术债 backlog | AI 技术评审（自动打分） |
 | 代码质量 | Code Review | CI + 人工 Review | git-diff-review + pr-review（AI 辅助） |
 | 测试覆盖 | 测试团队 | TDD + Sprint 测试 | **强制 TDD**，单测作为任务完成门槛 |
-| 知识沉淀 | 项目文档 | Confluence/Wiki | 知识库自动归档（kb-manager） |
+| 知识沉淀 | 项目文档 | Confluence/Wiki | 知识库自动归档（knowledge-init） |
 
 ---
 

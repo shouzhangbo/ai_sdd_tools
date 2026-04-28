@@ -23,18 +23,18 @@ your-project/
 ├── .claude/skills/        # Claude Code 自动识别
 │   ├── init/
 │   ├── constitution/      # ← 项目宪法（全局最高约束）
-│   ├── kb-manager/
+│   ├── knowledge-init/
 │   ├── mrd-generator/     # ← 需求澄清与 MRD 生成（原 prd-generate）
 │   ├── mrd-review/        # ← MRD 评审与 PRD 生成（原 prd-review）
-│   ├── tech-design-generate/
-│   ├── tech-design-review/
+│   ├── tech-generate/
+│   ├── tech-review/
 │   ├── task-planner/
 │   ├── task-executor/
 │   ├── task-verify/       # ← 任务验收质量门禁
 │   ├── e2e-generator/     # ← E2E 测试用例生成
 │   ├── e2e-executor/      # ← E2E 测试用例执行（含覆盖率）
-│   ├── retrospective/     # ← 问题复盘与根因分析
-│   ├── delivery-and-archive/
+│   ├── cause-review/      # ← 问题复盘与根因分析
+│   ├── delivery-archive/
 │   ├── git-diff-review/   # ← 分支 diff 代码评审
 │   └── pr-review/         # ← GitHub PR 评审建议
 ├── .cursor/skills/        # Cursor IDE 自动识别（同上结构）
@@ -111,7 +111,7 @@ ai-sdd update --skills task-planner -f
 │       ├── prd.md
 │       ├── tech_design_final.lock.md
 │       ├── task_manifest.json
-│       ├── retrospective_draft.md
+│       ├── cause-review_draft.md
 │       └── e2e/
 │           ├── {feature}.testcase.md
 │           └── runs/
@@ -185,7 +185,7 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 - **第六章**：宪法修订程序
 
 **核心约束机制**：
-> 所有下游 Skill（mrd-generator、tech-design-generate、task-executor 等）在执行前必须读取 Constitution.md。
+> 所有下游 Skill（mrd-generator、tech-generate、task-executor 等）在执行前必须读取 Constitution.md。
 > 如发现需求或设计与宪法冲突，必须停止执行并向用户报告冲突，等待人工决策。
 
 **依赖**：init。
@@ -195,7 +195,7 @@ sub_agent_mode: "isolated"      # 子 Agent 运行模式：isolated / mock
 
 ---
 
-### Skill 1：知识库生成与维护 (`kb-manager`)
+### Skill 1：知识库生成与维护 (`knowledge-init`)
 
 **目的**：建立项目的"大脑"。扫描代码库和已有文档，生成带有元数据索引的双模知识库。
 
@@ -326,7 +326,7 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 4：技术文档生成 (`tech-design-generate`)
+### Skill 4：技术文档生成 (`tech-generate`)
 
 **目的**：基于锁定的 PRD 和现有代码库上下文，生成技术方案设计文档。
 
@@ -346,7 +346,7 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 5：技术评审 (`tech-design-review`)
+### Skill 5：技术评审 (`tech-review`)
 
 **目的**：确保技术方案不破坏现有架构的整洁度，且满足非功能性要求。
 
@@ -565,7 +565,7 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 11：交付与知识库归档 (`delivery-and-archive`)
+### Skill 11：交付与知识库归档 (`delivery-archive`)
 
 **目的**：规范提交、创建 PR，并将本次所有有效产出回写知识库。
 
@@ -586,20 +586,20 @@ last_updated: 2026-04-18
 
 ---
 
-### Skill 12：问题复盘与根因分析 (`retrospective`) ⭐ v1.0
+### Skill 12：问题复盘与根因分析 (`cause-review`) ⭐ v1.0
 
 **目的**：以错误堆栈/日志/用户反馈为输入，通过知识库关联检索、代码定位、**5Why 根因分析**，逐层追溯到最底层原因，并回溯当时的需求背景与设计方案；最终将问题分类为 Bug 或未实现需求，等待用户指令后转为 bug-fix 任务或新需求，并生成结构化复盘文档。
 
 **触发条件**：
 - 用户提供错误堆栈、日志片段、用户反馈或监控告警
-- 用户手动执行 `retrospective`
+- 用户手动执行 `cause-review`
 
 **命令**：
-- `retro-start` — 启动复盘流程（接收错误信息作为输入）
-- `retro-classify` — 对已完成 5Why 分析的问题进行分类（Bug / 需求缺陷 / 未实现需求 / 技术债）
-- `retro-fix` — 将问题转为 Bug Fix 子任务（输出给 task-planner）
-- `retro-feature` — 将问题转为新需求子任务（输出给 mrd-generator）
-- `retro-archive` — 确认复盘归档，将文档存入 `.aisdd/review/`
+- `cause-start` — 启动复盘流程（接收错误信息作为输入）
+- `cause-classify` — 对已完成 5Why 分析的问题进行分类（Bug / 需求缺陷 / 未实现需求 / 技术债）
+- `cause-fix` — 将问题转为 Bug Fix 子任务（输出给 task-planner）
+- `cause-feature` — 将问题转为新需求子任务（输出给 mrd-generator）
+- `cause-archive` — 确认复盘归档，将文档存入 `.aisdd/review/`
 
 **核心流程（7 个 Phase）**：
 
@@ -611,7 +611,7 @@ last_updated: 2026-04-18
 | Phase 3 | **5Why 根因分析** | 每层 Why 必须有代码/文档证据支撑，追问至可干预的根本原因 |
 | Phase 4 | 需求背景与设计回溯 | 回溯 PRD/MRD、ADR 中的原始决策和当时的上下文条件 |
 | Phase 5 | 问题分类 | 分类为 Bug / 需求缺陷 / 未实现需求 / 技术债，**等待用户指令** |
-| Phase 6~7 | 文档生成与归档 | 生成结构化复盘文档，`retro-archive` 后归档至 `.aisdd/review/` |
+| Phase 6~7 | 文档生成与归档 | 生成结构化复盘文档，`cause-archive` 后归档至 `.aisdd/review/` |
 
 **注意事项**：
 - **证据驱动**：5Why 每层答案都必须有代码/文档证据，不允许主观猜测
@@ -621,7 +621,7 @@ last_updated: 2026-04-18
 - **根因未确认不归档**：根本原因仍不明确时，不允许执行归档
 
 **输出**：
-- `.aisdd/workspaces/session_xxx/retrospective_draft.md`（复盘草稿）
+- `.aisdd/workspaces/session_xxx/cause-review_draft.md`（复盘草稿）
 - `.aisdd/review/RETRO-{YYYYMMDD}-{slug}.md`（归档后的正式复盘文档）
 - `.aisdd/review/tasks/BUGFIX-{ID}.md`（Bug Fix 子任务，可选）
 - `.aisdd/review/tasks/FEATURE-{ID}.md`（新需求子任务，可选）
@@ -631,20 +631,20 @@ last_updated: 2026-04-18
 ## 三、顺序依赖与主流程图
 
 ```text
-[init] -> [kb-manager] -> (用户输入需求) -> [mrd-generator] -> [mrd-review(生成PRD)]
+[init] -> [knowledge-init] -> (用户输入需求) -> [mrd-generator] -> [mrd-review(生成PRD)]
                                                                        |
                                                                        v
-[e2e-executor] <-- [e2e-generator] <--------------------- [tech-design-generate]
+[e2e-executor] <-- [e2e-generator] <--------------------- [tech-generate]
        |                                                               |
        |                                                               v
-       |                                                     [tech-design-review]
+       |                                                     [tech-review]
        |                                                               |
        v                                                               v
-[delivery-and-archive] <--- [e2e-generator/executor] <-- [task-verify] <- [task-executor] <- [task-planner]
+[delivery-archive] <--- [e2e-generator/executor] <-- [task-verify] <- [task-executor] <- [task-planner]
 
 独立触发路径:
-  [retrospective] ─── (retro-fix)    ─→ [task-planner]
-                  └── (retro-feature) ─→ [mrd-generator]
+  [cause-review] ─── (cause-fix)    ─→ [task-planner]
+                  └── (cause-feature) ─→ [mrd-generator]
 ```
 
 **检查点机制**：
@@ -664,11 +664,11 @@ last_updated: 2026-04-18
 | 阶段 | Skill | 类型 | 核心产出 | 通过标准 |
 |------|-------|------|---------|----------|
 | ① | `init` | 🟢 基础设施 | `.aisdd/` 环境骨架 | 目录创建成功 |
-| ② | `kb-manager` | 🟢 基础设施 | 知识库索引 + 业务/技术切片 | 索引构建完成 |
+| ② | `knowledge-init` | 🟢 基础设施 | 知识库索引 + 业务/技术切片 | 索引构建完成 |
 | ③ | `mrd-generator` | 🟡 需求 | 结构化 MRD 草稿 | **用户确认** |
 | ④ | `mrd-review` | 🔴 质量门禁 | 锁定的 MRD + 生成的 PRD | **评分 ≥ 8** |
-| ⑤ | `tech-design-generate` | 🟡 设计 | 技术设计草稿 + API契约 + DDL | 设计文档完整 |
-| ⑥ | `tech-design-review` | 🔴 质量门禁 | 锁定的技术设计 (`*.lock.md`) | **评分 ≥ 8** |
+| ⑤ | `tech-generate` | 🟡 设计 | 技术设计草稿 + API契约 + DDL | 设计文档完整 |
+| ⑥ | `tech-review` | 🔴 质量门禁 | 锁定的技术设计 (`*.lock.md`) | **评分 ≥ 8** |
 | ⑦ | `task-planner` | 🔵 执行 | 任务清单 DAG (`task_manifest.json`) | 无循环依赖 |
 | ⑧ | `task-executor` | 🔵 执行 | 源代码 + 单元测试（已暂存） | 所有任务通过 |
 | ⑧.5 | `task-verify` | 🔴 质量门禁 | 验收报告 + 质量门禁结论 | **质量门禁 PASSED** |
@@ -676,8 +676,8 @@ last_updated: 2026-04-18
 | ⑩ | `e2e-executor` | 🟢 测试 | 测试报告 + 覆盖率（多版本存档） | 按需执行 |
 | ⑪ | `git-diff-review` | 🟣 评审 | 分支 diff 评审报告 + 修改建议 | 按需执行 |
 | ⑫ | `pr-review` | 🟣 评审 | PR Review Comments（GitHub） | 按需执行 |
-| ⑬ | `delivery-and-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
-| 🔄 | `retrospective` | 🟠 复盘 | 复盘文档 + Bug/需求子任务 | 根因确认后归档 |
+| ⑬ | `delivery-archive` | 🟢 交付 | Git PR + 知识库归档 | PR 创建成功 |
+| 🔄 | `cause-review` | 🟠 复盘 | 复盘文档 + Bug/需求子任务 | 根因确认后归档 |
 
 > 🟢自动通过 |🟡需人工确认 |🔴评审门禁（≥8分或质量门禁PASSED） |🔵并行执行 |🟣代码评审（独立触发） |🟠问题复盘（随时触发）
 
@@ -698,7 +698,7 @@ last_updated: 2026-04-18
 
 ---
 
-### 阶段② `kb-manager` — 构建知识库
+### 阶段② `knowledge-init` — 构建知识库
 
 **一句话**：让 AI 了解你的项目全貌，这是后续所有阶段的基石。
 
@@ -771,7 +771,7 @@ last_updated: 2026-04-18
 
 ---
 
-### 阶段⑤ `tech-design-generate` — 技术设计生成
+### 阶段⑤ `tech-generate` — 技术设计生成
 
 **一句话**：基于锁定的 PRD，输出完整的技术实现方案。
 
@@ -788,7 +788,7 @@ last_updated: 2026-04-18
 
 ---
 
-### 阶段⑥ `tech-design-review` — 技术设计评审 🔴
+### 阶段⑥ `tech-review` — 技术设计评审 🔴
 
 **一句话**：架构师+DBA+安全专家+SRE联合审核你的技术方案。
 
@@ -920,7 +920,7 @@ T01 ██████✅ T02 ██████✅
 
 ---
 
-### 阶段⑬ `delivery-and-archive` — 交付与归档
+### 阶段⑬ `delivery-archive` — 交付与归档
 
 **一句话**：提交代码、创建 PR、归档知识库，形成闭环。
 
@@ -934,7 +934,7 @@ T01 ██████✅ T02 ██████✅
 
 ---
 
-### 问题复盘 `retrospective` — 随时可触发 🟠
+### 问题复盘 `cause-review` — 随时可触发 🟠
 
 **一句话**：线上出了问题，用 5Why 把根因找出来，决定是修 Bug 还是补需求。
 
@@ -973,7 +973,7 @@ T01 ██████✅ T02 ██████✅
 | ⑧ task-executor | 执行结果？ | 成功 / 失败 | 成功 → ⑧.5 / 断点续跑或回⑦ |
 | ⑧.5 task-verify | 质量门禁？ | PASSED / FAILED | PASSED → ⑨ / FAILED → 修复后重新验收 |
 | ⑨ e2e-generator | git push？ | 已推送 / 未推送 | 已推送 → 生成用例 / 未推送 → 先 push |
-| 🔄 retrospective | 问题分类？ | Bug / 需求 / 暂不处理 | retro-fix / retro-feature / 记录 |
+| 🔄 cause-review | 问题分类？ | Bug / 需求 / 暂不处理 | cause-fix / cause-feature / 记录 |
 
 ---
 
@@ -988,7 +988,7 @@ ai-sdd init
 
 # Step 1: 在 AI 助手中依次执行：
 #
-#   你: "帮我执行 kb-manager，这是一个 Go 语言的电商订单系统"
+#   你: "帮我执行 knowledge-init，这是一个 Go 语言的电商订单系统"
 #   AI: [扫描代码库，提取架构信息...]
 #   AI: "知识库构建完成，共索引 47 个代码块"
 #
@@ -1036,7 +1036,7 @@ ai-sdd init
 | **纯重构** | ②→⑦→⑧→⑪→⑬ | 基于知识库理解代码后直接动手 |
 | **合并前代码评审** | ⑪（`git-diff-review`） | 合并前对分支变更做深度评审 |
 | **GitHub PR 评审** | ⑫（`pr-review`） | 评审并直接提交 Review Comments 到 PR |
-| **线上问题复盘** | 🔄 `retrospective` | 随时触发，不影响主流程 |
+| **线上问题复盘** | 🔄 `cause-review` | 随时触发，不影响主流程 |
 
 ### 5.2 配置跳过 Skill
 
@@ -1046,7 +1046,7 @@ ai-sdd init
 pipeline:
   skip_skills:
     - e2e-executor         # 不需要执行端到端测试
-    - tech-design-review   # 内部工具跳过技术评审
+    - tech-review   # 内部工具跳过技术评审
 ```
 
 ---
@@ -1103,15 +1103,15 @@ AI 编排器读取此配置后将自动跳过对应步骤，并输出提示："�
 ```mermaid
 flowchart TD
     A(["🚀 开始"]) --> B["① init\n项目初始化"]
-    B --> C["② kb-manager\n构建知识库"]
+    B --> C["② knowledge-init\n构建知识库"]
     C --> D["③ mrd-generator\n需求澄清与 MRD 生成"]
     D --> D1{"用户确认?"}
     D1 -- "修改" --> D
     D1 -- "mrd-confirm ✅" --> E["④ mrd-review\nMRD 评审 + PRD 生成\nReact + CoT 四角色"]
     E --> E1{"评分 ≥ 8?"}
     E1 -- "< 8 自动修订" --> E
-    E1 -- "≥ 8 ✅" --> F["⑤ tech-design-generate\n技术设计生成"]
-    F --> G["⑥ tech-design-review\n技术评审\n架构师+DBA+安全+SRE"]
+    E1 -- "≥ 8 ✅" --> F["⑤ tech-generate\n技术设计生成"]
+    F --> G["⑥ tech-review\n技术评审\n架构师+DBA+安全+SRE"]
     G --> G1{"评分 ≥ 8?"}
     G1 -- "< 8 自动修订" --> G
     G1 -- "≥ 8 ✅" --> H["⑦ task-planner\n任务拆分 DAG"]
@@ -1124,7 +1124,7 @@ flowchart TD
     IV1 -- "PASSED ✅" --> J["git push"]
     J --> K["⑨ e2e-generator\nE2E 用例生成\n绑定 Commit 签名"]
     K --> L["⑩ e2e-executor\n用例执行 + 覆盖率采集\nJaCoCo / coverage.py"]
-    L --> M["⑬ delivery-and-archive\n提交 + 创建 PR + 归档知识库"]
+    L --> M["⑬ delivery-archive\n提交 + 创建 PR + 归档知识库"]
     M --> N(["🎉 交付完成"])
 
     style A fill:#4CAF50,color:#fff
@@ -1152,7 +1152,7 @@ flowchart TD
     D3 -- "FAILED 续跑" --> D
     D3 -- "PASSED ✅" --> E["⑪ git-diff-review\n分支 Diff 评审"]
     E --> F["git push + e2e-executor\n回归测试验证"]
-    F --> G["⑬ delivery-and-archive\n提交 + PR"]
+    F --> G["⑬ delivery-archive\n提交 + PR"]
     G --> H(["✅ 修复完成"])
 
     style A fill:#F44336,color:#fff
@@ -1167,21 +1167,21 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A(["⚠️ 线上问题触发"]) --> B["📥 retro-start\n接收错误堆栈 / 日志 / 用户反馈"]
+    A(["⚠️ 线上问题触发"]) --> B["📥 cause-start\n接收错误堆栈 / 日志 / 用户反馈"]
     B --> C["Phase 1: 知识库关联\n检索 code_blocks / contracts / ADR"]
     C --> D["Phase 2: 代码定位\n堆栈 → 文件行号 → 调用链"]
     D --> E["Phase 3: 5Why 根因分析\n每层必须有代码/文档证据"]
     E --> F["Phase 4: 需求背景回溯\n回溯 PRD/MRD 和 ADR 设计决策"]
-    F --> G["Phase 5: retro-classify\n问题分类"]
+    F --> G["Phase 5: cause-classify\n问题分类"]
     G --> H{"分类结果?"}
-    H -- "🐛 Bug" --> I["retro-fix\n生成 Bug Fix 子任务\n→ task-planner"]
-    H -- "🆕 未实现需求 / 技术债" --> J["retro-feature\n生成需求子任务\n→ mrd-generator"]
+    H -- "🐛 Bug" --> I["cause-fix\n生成 Bug Fix 子任务\n→ task-planner"]
+    H -- "🆕 未实现需求 / 技术债" --> J["cause-feature\n生成需求子任务\n→ mrd-generator"]
     H -- "⏸️ 暂不处理" --> K["标记 DEFERRED"]
-    I --> L["Phase 6: 生成复盘文档\n使用 retrospective-template"]
+    I --> L["Phase 6: 生成复盘文档\n使用 cause-review-template"]
     J --> L
     K --> L
     L --> M["⏸️ 等待归档指令"]
-    M -- "retro-archive" --> N["Phase 7: 归档\n.aisdd/review/RETRO-{date}-{slug}.md"]
+    M -- "cause-archive" --> N["Phase 7: 归档\n.aisdd/review/RETRO-{date}-{slug}.md"]
     N --> O(["📄 复盘归档完成"])
 
     style A fill:#FF5722,color:#fff
@@ -1221,7 +1221,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A(["💡 需求对齐开始"]) --> B["② kb-manager\n加载业务上下文"]
+    A(["💡 需求对齐开始"]) --> B["② knowledge-init\n加载业务上下文"]
     B --> C["③ mrd-generator\nmrd-generate 启动澄清"]
     C --> D["多轮交互澄清\n功能范围 / 用户角色\n业务规则 / 上下游影响"]
     D --> E["Mermaid 可视化\n业务流程图 + 用户旅程图"]
@@ -1271,19 +1271,177 @@ flowchart TD
 
 ---
 
-## 八、总结
+## 八、与 OpenSpec / Spec Kit 的对比
+
+> OpenSpec（[@fission-ai/openspec](https://github.com/Fission-AI/OpenSpec)）和 Spec Kit（[github/spec-kit](https://github.com/github/spec-kit)）是目前社区最活跃的两款规范驱动开发（SDD）工具。本章从定位差异、核心功能、优劣势和使用场景四个维度，说明 **ai-sdd** 与它们的异同。
+
+---
+
+### 8.1 三者定位一览
+
+| 维度 | ai-sdd | OpenSpec | Spec Kit |
+|------|--------|----------|----------|
+| **所属** | 美团内部孵化，开源 | Fission-AI（独立团队） | GitHub 官方 |
+| **核心定位** | **企业级 AI 编程全流程规范**，从需求到交付的端到端质量保障 | AI 助手的**轻量规范增强层**，棕地迭代友好 | **方法论工具包**，将规范作为软件第一公民 |
+| **核心创新** | MRD→PRD→技术设计三层解耦 + React+CoT 多角色评审 + 原子任务并行执行 | **Delta Spec**（增量规范，只描述变化部分） | **Constitution 宪法体系**（全局约束所有 AI 行为） |
+| **实现语言** | Markdown Skill（无运行时依赖） | TypeScript（Node.js 20+） | Python（uv 管理） |
+| **安装方式** | `ai-sdd init`（注入 Skill 文件） | `npm install -g @fission-ai/openspec` | `uv tool install specify-cli` |
+| **流程风格** | 阶段化、有质量门禁，可裁剪 | 流动非线性，随时可修改任意产物 | 阶段化、有序，步骤清晰 |
+| **社区规模** | 美团内部使用 | ~42,000 Stars，中等社区 | ~90,000 Stars，GitHub 官方背书 |
+
+---
+
+### 8.2 功能对比
+
+#### 规范生产能力
+
+| 功能 | ai-sdd | OpenSpec | Spec Kit |
+|------|:------:|:--------:|:--------:|
+| 多轮交互式需求澄清 | ✅ `mrd-generator` | ⚠️ `explore` 命令（轻量） | ⚠️ `clarify` 命令（局部澄清） |
+| MRD 需求文档 | ✅ | ❌ | ❌ |
+| PRD 产品需求文档 | ✅ `mrd-review` 自动生成 | ⚠️ 含在 `specs.md` 中 | ✅ `spec.md`（用户故事格式） |
+| 技术调研文档 | ⚠️ 含在技术设计中 | ⚠️ 含在 `design.md` 中 | ✅ 独立 `research.md` |
+| 数据模型文档 | ✅ DDL 含在技术设计中 | ⚠️ 含在 `design.md` 中 | ✅ 独立 `data-model.md` |
+| API 契约文档 | ✅ 含在技术设计中 | ⚠️ 含在 `specs/` 中 | ✅ 独立 `contracts/` 目录 |
+| 全局宪法约束 | ✅ `constitution` Skill | ❌ 无 | ✅ `constitution.md` |
+| 增量/Delta 规范 | ❌ 全量文档 | ✅ Delta Spec（唯一设计） | ❌ 全量规范 |
+
+#### 评审与质量保障
+
+| 功能 | ai-sdd | OpenSpec | Spec Kit |
+|------|:------:|:--------:|:--------:|
+| 多角色 AI 评审（React+CoT） | ✅ BA/架构师/QA/PM 四角色 | ❌ | ❌ |
+| 量化评审评分（≥8分门禁） | ✅ | ❌ | ⚠️ `analyze` 命令（质性评估） |
+| 三维验证（完整性/正确性/一致性） | ⚠️ 含在评审中 | ✅ `/opsx:verify` | ❌ |
+| 任务执行后独立验收 | ✅ `task-verify`（6项检查） | ❌ | ❌ |
+| 循环依赖检测 | ✅ tech-review | ❌ | ❌ |
+
+#### 任务执行与代码生成
+
+| 功能 | ai-sdd | OpenSpec | Spec Kit |
+|------|:------:|:--------:|:--------:|
+| 原子化任务拆分 DAG | ✅ `task-planner` | ✅ `tasks.md`（含并行标记） | ✅ `tasks.md`（`[P]`并行标记） |
+| 并行子 Agent 执行 | ✅ `task-executor`（DAG 调度） | ⚠️ AI 工具自行决定 | ⚠️ AI 工具自行决定 |
+| TDD 红绿重构闭环 | ✅ 内置 | ❌ | ❌ |
+| 断点续跑 | ✅ `task_state.json` | ⚠️ 依赖 AI 工具 | ⚠️ 依赖 AI 工具 |
+| 上下文隔离（ContextResolver） | ✅ 每任务精准加载 | ❌ | ❌ |
+
+#### 测试与交付
+
+| 功能 | ai-sdd | OpenSpec | Spec Kit |
+|------|:------:|:--------:|:--------:|
+| E2E 测试用例生成 | ✅ `e2e-generator`（Commit 签名绑定） | ❌ | ❌ |
+| E2E 多版本执行与对比 | ✅ `e2e-executor` + `e2e-compare` | ❌ | ❌ |
+| 代码覆盖率采集 | ✅ JaCoCo / coverage.py | ❌ | ❌ |
+| 分支 Diff 代码评审 | ✅ `git-diff-review` | ❌ | ❌ |
+| GitHub PR 自动评审 | ✅ `pr-review` | ❌ | ❌ |
+| 知识库沉淀与索引 | ✅ `knowledge-init` + `delivery-archive` | ⚠️ Archive 机制（规范历史） | ⚠️ 依赖 Git 历史 |
+| 5Why 根因复盘 | ✅ `cause-review` | ❌ | ❌ |
+
+---
+
+### 8.3 优势与局限
+
+#### ai-sdd
+
+**优势**：
+- **全流程端到端**：从一句话需求到代码提交、E2E 测试、知识库归档，覆盖整个研发生命周期，是三者中覆盖范围最广的
+- **多角色 React+CoT 评审**：MRD、PRD、技术设计均有 BA/架构师/QA/PM 四角色量化评审，文档质量有数据保障
+- **独立质量门禁**：`task-verify` 以外部视角逐任务校验，不依赖执行者自报
+- **TDD 内置**：代码生成强制红绿重构，测试覆盖率有机制保障
+- **企业级功能**：E2E 多版本管理、代码覆盖率、PR 评审、5Why 复盘等在其他工具中均无内置支持
+- **无运行时依赖**：纯 Markdown Skill 方式注入，不引入额外包依赖
+
+**局限**：
+- **流程较重**：完整流程 13 个阶段，适合中大型功能；小改动需要手动裁剪
+- **不支持 Delta 增量规范**：对已有大型项目的渐进式引入不如 OpenSpec 灵活
+- **无可视化 Dashboard**：不像 OpenSpec 提供 `openspec view` 本地仪表板
+- **生态尚在建设中**：无类似 Spec Kit 的 40+ 社区扩展或第三方系统集成
+
+---
+
+#### OpenSpec
+
+**优势**：
+- **棕地项目首选**：Delta Spec 机制专为渐进式迭代设计，新旧规范无缝共存
+- **最低仪式感**：core 路径只需 3 步（`propose` → `apply` → `archive`），5 分钟上手
+- **并发开发无冲突**：多个功能分支同时修改规范，Delta 机制天然隔离
+- **最广 AI 工具支持**：官方支持 25+ AI 工具（Claude、Cursor、Copilot、Gemini CLI 等）
+- **可视化 Dashboard**：`openspec view` 提供本地交互式变更管理界面
+- **Schema 自定义**：可完全自定义产物依赖图和工作流步骤
+
+**局限**：
+- **无多角色评审**：没有质量门禁机制，文档质量依赖个人能力
+- **无全局约束层**：多人协作时无法统一约束 AI 行为
+- **技术文档不够细分**：调研、数据模型、API 契约都合并在 `design.md` 中
+- **不覆盖测试与交付**：E2E 测试、覆盖率采集、PR 评审等均不支持
+
+---
+
+#### Spec Kit
+
+**优势**：
+- **GitHub 官方背书**：90,000+ Stars，行业认可度最高，学术可引用
+- **Constitution 体系**：团队级 AI 行为约束，确保多人协作下 AI 生成内容一致
+- **文档最完整**：技术调研、数据模型、API 契约各有独立文档，分类清晰
+- **最丰富的扩展生态**：40+ 社区扩展，覆盖 Jira、Azure DevOps、Confluence 等企业工具集成
+- **绿地项目体验极佳**：15 分钟内完成一个完整特性的规范与实施规划
+
+**局限**：
+- **绿地场景才发挥最大价值**：对棕地项目的渐进式改造不如 OpenSpec 自然
+- **无多角色评审机制**：`analyze` 命令是质性建议，没有量化评分和循环修订
+- **不覆盖测试与交付**：E2E 测试、代码覆盖率、PR 评审等均不支持
+- **归档依赖 Git 历史**：无独立 archive 机制，规范历史不如 OpenSpec 独立可查
+
+---
+
+### 8.4 使用场景推荐
+
+| 场景 | 推荐工具 | 理由 |
+|------|---------|------|
+| **企业级功能开发，要求全流程质量可审计** | ✅ **ai-sdd** | 端到端覆盖，多角色评审 + 独立质量门禁 + E2E 测试 |
+| **已有大型项目，希望渐进式引入规范** | ✅ **OpenSpec** | Delta Spec 机制，棕地友好，低仪式感 |
+| **从零启动新项目，重视规范体系建设** | ✅ **Spec Kit** | 绿地场景最优体验，Constitution 体系，文档最完整 |
+| **小型项目 / 个人开发，快速上手** | ✅ **OpenSpec** | 3 步完成，最低摩擦 |
+| **深度使用 GitHub 生态（Copilot + Actions）** | ✅ **Spec Kit** | 官方最深度集成 |
+| **同时使用多种 AI 工具（25+ 工具混用）** | ✅ **OpenSpec** | 最广 AI 工具覆盖 |
+| **团队需要统一约束 AI 生成内容** | ✅ **Spec Kit** 或 **ai-sdd** | 均有全局宪法约束层 |
+| **重视 E2E 测试与代码覆盖率** | ✅ **ai-sdd** | 唯一内置 E2E 生成/执行与覆盖率采集 |
+| **线上问题复盘与根因分析** | ✅ **ai-sdd** | 唯一内置 5Why 复盘 + 知识库联动 |
+| **需要 Jira/Azure DevOps 等外部系统集成** | ✅ **Spec Kit** | 40+ 社区扩展覆盖主流企业工具 |
+
+---
+
+### 8.5 组合使用策略
+
+三个工具并不互斥，可以根据团队实际情况组合使用：
+
+**策略 A：ai-sdd 主导 + OpenSpec 棕地补充**  
+在主流程中使用 ai-sdd 全流程，对于小范围的存量代码改造，用 OpenSpec 的 Delta Spec 做轻量变更，不必每次走完 13 个阶段。
+
+**策略 B：Spec Kit 宪法 + ai-sdd 执行**  
+用 Spec Kit 的 Constitution 体系建立团队 AI 行为规范，日常开发流程采用 ai-sdd；Spec Kit 的 40+ 社区扩展补充企业工具集成能力。
+
+**策略 C：三者互补分工**  
+- 新功能完整开发 → **ai-sdd** 全流程（MRD→PRD→设计→编码→测试→交付）
+- 已有功能小迭代 → **OpenSpec** 轻量增量（propose→apply→archive）
+- 团队 AI 行为规范 → **Spec Kit** Constitution 体系
+
+---
+
+## 九、总结
 
 这套 Skill 集合规范将 AI 编程从"聊天式辅助"升级为 **"可审计、可重复、高质量的企业级软件生产线"**。核心亮点包括：
 
-- **MRD → PRD → 技术设计三层解耦**：通过 `mrd-generator` → `mrd-review` → `tech-design-generate` 的链式流程，保证从业务目标到技术实现的完整推理链和双向追溯。
-- **React + CoT 多角色推理**：`mrd-review` 和 `tech-design-review` 引入 BA、架构师、QA、PM 四角色，通过链式推理代替直觉判断，保证文档质量。
+- **MRD → PRD → 技术设计三层解耦**：通过 `mrd-generator` → `mrd-review` → `tech-generate` 的链式流程，保证从业务目标到技术实现的完整推理链和双向追溯。
+- **React + CoT 多角色推理**：`mrd-review` 和 `tech-review` 引入 BA、架构师、QA、PM 四角色，通过链式推理代替直觉判断，保证文档质量。
 - **原子化任务与隔离上下文**：解决了大型项目 AI 幻觉和 Token 超限问题。
 - **量化评审卡与 React 循环**：用数据和逻辑代替"感觉"来保证文档质量。
 - **双模知识库与索引化**：让 AI 像熟悉代码的老员工一样精准检索信息。
 - **断点续跑与并行执行**：长耗时任务不怕中断，无依赖任务并行提速。
 - **独立验收质量门禁**：`task-verify` 以独立外部视角逐任务校验执行完成度、单测运行及覆盖率，杜绝“执行者自我声明通过”的风险，确保 E2E 测试和交付基于真实可靠的代码产出。
 - **E2E 多版本管理**：同一需求按 `branch + timestamp` 独立存档，`e2e-compare` 支持跨版本质量对比。
-- **5Why 复盘闭环**：`retrospective` Skill 将问题从表象追溯到根因，与知识库和代码库联动，形成"问题 → 分析 → 修复/立项 → 归档"的完整闭环。
+- **5Why 复盘闭环**：`cause-review` Skill 将问题从表象追溯到根因，与知识库和代码库联动，形成"问题 → 分析 → 修复/立项 → 归档"的完整闭环。
 - **双向追溯**：从 MRD 需求到代码实现，每一步都可正向追踪、逆向定位。
 
 如需具体的 Prompt 模板（如主 Agent 的任务拆分 Prompt）或 ContextResolver 的代码实现示例，我可进一步提供。

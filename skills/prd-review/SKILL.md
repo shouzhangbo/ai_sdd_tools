@@ -59,7 +59,7 @@ flowchart TD
     J --> C
     I -- 否，循环 >= 5次 --> K["📢 人工介入"]
     I -- 是 --> L["✅ 生成 prd.md\n锁定并输出"]
-    L --> M["→ 进入 tech-design-generate"]
+    L --> M["→ 进入 tech-generate"]
 ```
 
 ---
@@ -956,7 +956,7 @@ sequenceDiagram
 
 - **前置 Skill**:
   - [mrd-generator](../prd-generate/SKILL.md) - 生成已确认的 MRD（必须先经过用户确认）
-  - [kb-manager](../kb-manager/SKILL.md) - 提供项目上下文和业务术语
+  - [knowledge-init](../knowledge-init/SKILL.md) - 提供项目上下文和业务术语
 - **后续 Skill**:
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 基于锁定的 PRD 生成技术设计
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付时归档 MRD/PRD 及评审报告
+  - [tech-generate](../tech-generate/SKILL.md) - 基于锁定的 PRD 生成技术设计
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付时归档 MRD/PRD 及评审报告

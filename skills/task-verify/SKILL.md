@@ -377,13 +377,13 @@ VerifySummary = {
 {{#if quality_gate_is_warnings}}
 > ⚠️ 质量门禁通过（含警告），建议关注覆盖率不足的任务，可继续执行后续 Skill：
 > → [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
-> → [delivery-and-archive](../delivery-and-archive/SKILL.md) — 交付与归档
+> → [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
 {{/if}}
 
 {{#if quality_gate_is_passed}}
 > ✅ 质量门禁通过，可继续执行后续 Skill：
 > → [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
-> → [delivery-and-archive](../delivery-and-archive/SKILL.md) — 交付与归档
+> → [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
 {{/if}}
 ```
 
@@ -482,4 +482,4 @@ Agent 在生成验收报告前，必须执行以下自检：
   - [task-executor](../task-executor/SKILL.md) — 提供代码产物和 `tester_report.md`
 - **后续 Skill**（质量门禁通过后）:
   - [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) — 交付与归档
+  - [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档

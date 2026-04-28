@@ -1,26 +1,27 @@
 ---
-skillId: tech-design-generate
+skillId: tech-generate
 name: 技术文档生成
-version: 3.3.0
-description: 基于锁定的PRD和现有代码库上下文,先执行技术调研（生成独立调研报告），再生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求包含技术调研报告、完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析（基于调研结论）、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
+version: 3.4.0
+description: 基于锁定的PRD和现有代码库上下文,先调用 tech-research skill 执行独立技术调研（生成含权威来源/代码示例/四维对比的调研报告），再生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析（基于调研结论）、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
 trigger:
   - prd_final.lock.md 生成并通过评审后自动触发
   - 用户手动执行 tech-design
 dependencies:
   - prd-review
-  - kb-manager
+  - knowledge-init
   - constitution
   - adr                   # commit 状态的 ADR 作为架构约束
+  - tech-research          # 技术调研（步骤 1.5 委托给独立 Skill 执行）
 output:
-  - .aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md   # 技术调研报告（新增）
+  - .aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md   # 技术调研报告（由 tech-research skill 生成）
   - .aisdd/workspaces/session_xxx/tech-design.md
   - .aisdd/workspaces/session_xxx/contracts/api-contract.yaml
   - .aisdd/workspaces/session_xxx/data-model/data-model.md
 templates:
-  - skills/tech-design-generate/templates/tech-research-template.md   # 技术调研报告模板（新增）
-  - skills/tech-design-generate/templates/tech-design-template.md
-  - skills/tech-design-generate/templates/api-contract-template.yaml
-  - skills/tech-design-generate/templates/data-model-template.md
+  - skills/tech-generate/templates/tech-design-template.md
+  - skills/tech-generate/templates/api-contract-template.yaml
+  - skills/tech-generate/templates/data-model-template.md
+  # 注：技术调研报告模板已迁移至 skills/tech-research/templates/tech-research-template.md
 tags: [tech-design, architecture, api, entry-point, data-flow, traceability, openapi, er-diagram, class-diagram, multi-scheme-comparison, tech-assessment, three-doc-split, adr-constraint, tech-research]
 ---
 
@@ -252,112 +253,74 @@ C. 确认此为特殊场景豁免（需提供充分理由并记录）
 注: 此步骤已在 0.4 ADR 架构约束检查 中执行，此处为再次确认
 ```
 
-### 1.5 技术调研（前置必要步骤）⭐ v3.3 新增
+### 1.5 技术调研（前置必要步骤）⭐ v3.4 委托给独立 tech-research Skill
 
 > ⚠️ **此步骤是生成技术设计的前置步骤**，必须在「步骤 2 技术方案选型」之前完成。调研结论是多方案对比的事实依据，严禁跳过调研直接填写方案对比表。
+>
+> **v3.4 变更**：技术调研已拆分为独立的 [`tech-research` Skill](../tech-research/SKILL.md)，本步骤统一委托给该 Skill 执行。tech-research Skill 对调研质量有以下强制约束：
+> - 🔐 所有调研信息必须有权威来源（官网/GitHub Star≥1000 等），每条数据必须标注来源 URL
+> - 💻 涉及新技术/项目未引入的组件，必须提供核心 API/SDK 使用指南和可运行代码示例
+> - ⚖️ 多方案必须从「与当前项目技术融合度（权重最高 40%）、技术复杂度、社区活跃度、使用广泛度」四个维度对比
+> - 🎯 必须明确说明为什么选择该技术，以及嵌入当前项目的改造成本（逐项列出改造工时）
 
-#### 1.5.1 判断是否需要完整调研
+#### 1.5.1 判断调研必要性
 
-根据以下条件自动决定调研深度：
+根据以下条件决定是否触发 tech-research Skill：
 
 | 场景 | 调研深度 | 说明 |
 |------|---------|------|
-| **涉及新技术引入**（当前代码库/知识库中无相关方案记录） | 🔴 完整调研（§1.5.2 全部步骤） | 必须生成完整调研报告 |
-| **涉及多个竞争方案**（如：选 Kafka 还是 RocketMQ） | 🟠 标准调研（执行 §1.5.2 主要步骤） | 生成调研报告 |
-| **技术决策已有历史结论**（ADR 或知识库中有明确记录） | 🟢 快速确认（仅引用已有结论） | 在调研报告中引用来源，无需重复调研 |
-| **仅配置变更/纯业务逻辑**（无新增技术组件） | ⚪ 跳过（需明确说明跳过原因） | 在技术设计文档中注明 |
+| **涉及新技术引入**（当前代码库/知识库中无相关方案记录） | 🔴 完整调研 | 必须触发 tech-research Skill，生成完整调研报告（含代码示例） |
+| **涉及多个竞争方案**（如：选 Kafka 还是 RocketMQ） | 🟠 标准调研 | 必须触发 tech-research Skill，执行四维对比 |
+| **技术决策已有历史结论**（ADR 或知识库中有明确记录） | 🟢 快速确认 | 触发 tech-research Skill，在报告中引用已有结论，无需重复调研 |
+| **仅配置变更/纯业务逻辑**（无新增技术组件） | ⚪ 跳过 | 无需触发，在技术设计文档中注明跳过原因 |
 
-> **判断规则**：只要存在至少一个 🔴/🟠 场景，就必须执行调研并生成 `tech-research-{YYYYMMDD}.md`。
+> **判断规则**：只要存在至少一个 🔴/🟠 场景，就必须触发 tech-research Skill 并生成 `tech-research-{YYYYMMDD}.md`。
 
-#### 1.5.2 调研执行步骤
-
-**Step 1：识别技术决策点**
-
-从 PRD 中提取所有需要技术选型的决策点：
-
-```
-决策点识别清单：
-□ 是否引入新的存储组件（数据库/缓存/对象存储）？
-□ 是否引入或变更消息队列？
-□ 是否引入新的服务通信方式（REST/gRPC/GraphQL）？
-□ 是否涉及分布式协调（分布式锁/分布式事务/共识算法）？
-□ 是否引入新的认证/授权机制？
-□ 是否涉及搜索引擎或全文检索？
-□ 是否引入新的任务调度框架？
-□ 是否涉及对外第三方服务集成（SDK 选型）？
-□ 是否有多种并发/异步处理策略可选？
-□ 是否涉及数据一致性方案选择？
-```
-
-**Step 2：针对每个决策点确定候选方案**
-
-- 每个决策点至少提出 **2 个可行候选方案**
-- 排除已被 Constitution.md 或 ADR 明确禁止的方案
-- 优先考虑知识库中已有使用经验的方案
-
-**Step 3：对每个候选方案进行深度调研**
-
-调研维度参考（按重要性排序）：
+#### 1.5.2 触发 tech-research Skill
 
 ```yaml
-必须调研:
-  - 技术原理与核心特性（理解优劣势的根因）
-  - 性能数据（官方 Benchmark 或实测数据）
-  - 运维复杂度（部署/监控/故障恢复）
-  - 与当前技术栈的集成方式与成本
-  - 团队已有使用经验
+触发方式: 读取并执行 skills/tech-research/SKILL.md
 
-建议调研:
-  - 社区活跃度与版本更新频率
-  - 国内大厂使用案例
-  - 已知 Bug 和限制
-  - 许可证和商业风险
+传入上下文:
+  - PRD 文档路径: .aisdd/workspaces/session_xxx/prd_final.lock.md
+  - 知识库路径: .aisdd/knowledges/INDEX.md
+  - Constitution 路径: .aisdd/Constitution.md
+  - ADR 索引路径: .aisdd/adr/adr_index.json
+  - 当前会话目录: .aisdd/workspaces/session_YYYYMMDD_HHMMSS/
 
-可选调研:
-  - POC 验证（针对不确定性高的方案）
-  - 性能压测
+期待产出:
+  - 输出路径: .aisdd/workspaces/session_YYYYMMDD_HHMMSS/research/tech-research-YYYYMMDD.md
+  - 模板文件: skills/tech-research/templates/tech-research-template.md
+  - 调研报告版本: 1.0.0
 ```
 
-**Step 4：完成对比分析并给出选型建议**
-
-- 对每个决策点做加权评分对比
-- 检查约束一票否决项（宪法约束、ADR 约束、非功能约束）
-- 给出明确的**推荐方案**及**排除其他方案的理由**
-
-**Step 5：生成调研报告文件**
-
-```yaml
-输出路径: .aisdd/workspaces/session_YYYYMMDD_HHMMSS/research/tech-research-YYYYMMDD.md
-模板文件: skills/tech-design-generate/templates/tech-research-template.md
-调研报告版本: 1.0.0
-```
-
-调研报告结构（基于模板）：
+tech-research Skill 输出的调研报告结构：
 
 ```
 §1  调研概述（调研编号、关联PRD、状态）
 §2  调研背景与目标
 §3  约束条件（宪法约束 + ADR约束 + 非功能约束）
 §4  调研方法
-§5  候选方案详细调研（每方案：原理/优劣/性能/运维/集成）
-§6  对比分析汇总（加权评分表 + 约束一票否决检查）
-§7  调研结论与选型建议（推荐方案 + 排除理由 + 后续行动项）
+§5  候选方案详细调研（每方案：原理/优劣/性能/运维/集成 + 权威来源标注 + 代码示例）
+§6  四维对比分析汇总（融合度40% + 技术复杂度25% + 社区活跃度20% + 使用广泛度15% + 约束一票否决检查）
+§7  调研结论与选型建议（四项强制论证：核心理由/改造成本/融合性/必要性 + 推荐方案 + 排除理由）
 §8  POC 验证计划（如需要）
-§9  参考资料汇总
+§9  参考资料汇总（含权威性等级标注）
 ```
 
 #### 1.5.3 调研结论与步骤 2 的衔接
 
-调研完成后，**步骤 2「技术方案选型」中的对比表必须基于调研结论填写**，不得凭空生成：
+tech-research Skill 执行完成后，**步骤 2「技术方案选型」中的对比表必须基于调研结论填写**，不得凭空生成：
 
 ```
 tech-research-YYYYMMDD.md §7 调研结论
            │
            ▼
 tech-design.md §4 技术方案选型对比
-  ├── 对比表数据 ← 来自调研报告 §6 对比分析汇总
-  ├── 推荐方案   ← 来自调研报告 §7 调研结论
-  └── 引用注明  "详细调研依据见: research/tech-research-YYYYMMDD.md"
+  ├── 对比表数据         ← 来自调研报告 §6 四维对比汇总
+  ├── 推荐方案           ← 来自调研报告 §7 调研结论
+  ├── 改造成本说明       ← 来自调研报告 §7.2 改造成本评估表
+  └── 引用注明: "详细调研依据见: research/tech-research-YYYYMMDD.md"
 ```
 
 > **调研报告是技术设计的前置输出物**，发布后不可删除，需与 tech-design.md 一同归档。
@@ -1527,7 +1490,7 @@ sequenceDiagram
 #### 文档 1：技术设计文档
 
 - **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/tech-design.md`
-- **模板**: `skills/tech-design-generate/templates/tech-design-template.md`
+- **模板**: `skills/tech-generate/templates/tech-design-template.md`
 - **版本号**: V1.0.0
 - **内容职责**:
   - 文档信息 & 版本修订记录
@@ -1547,7 +1510,7 @@ sequenceDiagram
 #### 文档 2：API 接口契约
 
 - **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/contracts/api-contract.yaml`
-- **模板**: `skills/tech-design-generate/templates/api-contract-template.yaml`
+- **模板**: `skills/tech-generate/templates/api-contract-template.yaml`
 - **版本号**: 1.0.0（遵循 OpenAPI `info.version`）
 - **内容职责**:
   - `openapi: 3.1.0` 规范头
@@ -1562,7 +1525,7 @@ sequenceDiagram
 #### 文档 3：数据模型设计文档
 
 - **路径**: `.aisdd/workspaces/session_YYYYMMDD_HHMMSS/data-model/data-model.md`
-- **模板**: `skills/tech-design-generate/templates/data-model-template.md`
+- **模板**: `skills/tech-generate/templates/data-model-template.md`
 - **版本号**: V1.0.0
 - **内容职责**:
   - E-R 图（Mermaid `erDiagram`，标注 PK/FK）
@@ -1851,16 +1814,20 @@ Agent 在生成文档时严禁以下行为:
 - ❌ **在存在新技术引入时省略调研报告**——只要本次需求引入了代码库/知识库中无记录的新技术组件，就必须生成 `tech-research-YYYYMMDD.md`，不可跳过 ⭐ v3.3
 - ❌ **方案对比表中的数据无来源引用**——tech-design.md 的技术方案选型章节必须注明对应调研报告路径（`详细调研依据见: research/tech-research-YYYYMMDD.md`） ⭐ v3.3
 - ❌ **以"已有经验"为由跳过调研而不留书面记录**——即使技术决策有历史结论（ADR/知识库），也必须在调研报告中引用来源，确保决策可追溯 ⭐ v3.3
+- ❌ **调研报告缺少权威来源**——tech-research Skill 要求每条关键数据必须标注 URL 来源，无来源数据不得写入调研报告 ⭐ v3.4
+- ❌ **新技术缺少代码示例**——对于项目未引入的新技术组件，调研报告必须包含可运行代码示例（依赖配置+最小化配置+业务场景示例+集成适配示例） ⭐ v3.4
+- ❌ **多方案对比缺少融合度维度**——四维对比中"与当前项目技术融合度"权重最高（40%），缺少该维度则调研报告不合格 ⭐ v3.4
+- ❌ **缺少改造成本评估**——选型建议中必须包含改造成本评估表（改造项/类型/工时/风险），缺少则调研报告不合格 ⭐ v3.4
 
 ## 输出产物
 
-> **v3.3 规范**：每次执行依次产出以下文档——先生成**技术调研报告**（步骤 1.5），再生成**三份核心技术设计文档**（步骤 2 之后）。各文档有独立版本号，相互交叉引用。
+> **v3.4 规范**：每次执行依次产出以下文档——先调用 **tech-research Skill** 生成**技术调研报告**（步骤 1.5），再生成**三份核心技术设计文档**（步骤 2 之后）。各文档有独立版本号，相互交叉引用。
 
-### 前置输出文档（步骤 1.5 产出，技术调研阶段）
+### 前置输出文档（步骤 1.5 产出，由 tech-research Skill 生成）
 
 | 产物类型 | 输出路径 | 模板文件 | 核心内容 |
 |---------|---------|---------|---------|
-| **🔍 技术调研报告** | `.aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md` | `templates/tech-research-template.md` | 技术决策点识别、各候选方案深度调研（原理/性能/运维/集成）、对比汇总、选型建议、POC 计划 |
+| **🔍 技术调研报告** | `.aisdd/workspaces/session_xxx/research/tech-research-YYYYMMDD.md` | `skills/tech-research/templates/tech-research-template.md` | 权威来源调研结论、四维对比（融合度40%+复杂度25%+社区20%+广泛15%）、代码示例、改造成本评估、选型建议、POC 计划 |
 
 > 当所有技术决策点均已有历史结论（ADR/知识库）时，调研报告可简化为引用文档，但**文件必须存在**，不可省略。
 
@@ -1906,9 +1873,11 @@ data-model.md
 
 ## 相关 Skill
 
-- **前置 Skill**: 
+- **前置 Skill**:
   - [prd-review](../prd-review/SKILL.md) - PRD 评审通过后触发
-  - [kb-manager](../kb-manager/SKILL.md) - 提供知识库上下文(现有入口和技术栈)
-- **后续 Skill**: 
-  - [tech-design-review](../tech-design-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
+  - [knowledge-init](../knowledge-init/SKILL.md) - 提供知识库上下文(现有入口和技术栈)
+  - [tech-research](../tech-research/SKILL.md) - 技术调研（步骤 1.5 委托），生成含权威来源/代码示例/四维对比/改造成本的调研报告
+- **后续 Skill**:
+  - [tech-review](../tech-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
   - [task-planner](../task-planner/SKILL.md) - 基于设计拆分任务(可按入口拆分任务)
+  - [adr-generator](../adr-generator/SKILL.md) - 将调研结论归档为 ADR（建议）

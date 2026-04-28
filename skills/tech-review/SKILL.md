@@ -1,5 +1,5 @@
 ---
-skillId: tech-design-review
+skillId: tech-review
 name: 技术评审
 version: 2.0.0
 description: 对技术设计进行多维度深度评审。评审维度涵盖:架构一致性、设计合理性、非功能需求、可测试性/运维友好度、扩展性/演进性、成本评估等。采用React+CoT多角色内省式评审,直到综合评分>=8分
@@ -7,7 +7,7 @@ trigger:
   - tech_design_draft.md 生成后自动触发
   - 用户手动执行 tech-review
 dependencies:
-  - tech-design-generate
+  - tech-generate
 output:
   - .aisdd/workspaces/session_xxx/tech_design_final.lock.md
   - .aisdd/workspaces/session_xxx/review_reports/tech_review.json
@@ -750,7 +750,7 @@ B. 启动宪法修订程序（需人工确认）
 | 总分 >= 8.0 且 无阻塞性问题 | ✅ 通过 | 生成锁定文档 |
 | 总分 >= 8.0 但 存在阻塞性问题 | 🔧 先修阻塞性问题再通过 | 阻塞性问题一票否决 |
 | 6.0 <= 总分 < 8.0 | 🔧 React修正 | 进入修正循环 |
-| 总分 < 6.0 | ⏸️ 建议重新回到 tech-design-generate | 设计本身可能有根本性问题 |
+| 总分 < 6.0 | ⏸️ 建议重新回到 tech-generate | 设计本身可能有根本性问题 |
 | 循环 >= 5次仍未达标 | 📢 人工介入 | 挂起并通知用户 |
 
 **什么是阻塞性问题?**
@@ -885,7 +885,7 @@ adr-generator 完成后，向用户展示识别到的架构决策清单，并提
 
 📁 ADR 草案保存于: .aisdd/workspaces/session_xxx/adr/
 
-⚠️  ADR 当前状态为 proposed（草案），请在执行 delivery-and-archive 前：
+⚠️  ADR 当前状态为 proposed（草案），请在执行 delivery-archive 前：
   1. 审阅并确认 ADR 内容的准确性
   2. 将已确认的 ADR 状态改为 accepted
   3. 补充 deciders（决策参与者）字段
@@ -924,10 +924,10 @@ adr-generator 完成后，向用户展示识别到的架构决策清单，并提
 ## 相关 Skill
 
 - **前置 Skill**: 
-  - [tech-design-generate](../tech-design-generate/SKILL.md) - 生成技术设计草稿
+  - [tech-generate](../tech-generate/SKILL.md) - 生成技术设计草稿
   - [prd-review](../prd-review/SKILL.md) - PRD评审(提供需求基线)
-  - [kb-manager](../kb-manager/SKILL.md) - 提供项目技术现状知识
+  - [knowledge-init](../knowledge-init/SKILL.md) - 提供项目技术现状知识
 - **后续 Skill**: 
   - [task-planner](../task-planner/SKILL.md) - 基于锁定的技术设计拆分任务
   - [task-executor](../task-executor/SKILL.md) - 执行开发任务
-  - [delivery-and-archive](../delivery-and-archive/SKILL.md) - 交付时归档技术设计及评审报告
+  - [delivery-archive](../delivery-archive/SKILL.md) - 交付时归档技术设计及评审报告
