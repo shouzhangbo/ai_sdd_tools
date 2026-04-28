@@ -1,0 +1,413 @@
+---
+skillId: quick-dev
+name: 工具类/快速研发
+version: 1.0.0
+description: 场景 C 快速研发 Skill。适用于工具脚本、CLI 工具、小功能模块、实验性功能。输入一句话需求，自动串联 tech-generate → task-planner → task-executor（TDD）→ task-verify，20~50 分钟内完成"技术文档 + 代码 + 单测 + 验收"的完整交付，无需 MRD/PRD/评审等正式流程。
+trigger:
+  - 用户输入"帮我快速开发 xxx"
+  - 用户输入"快速实现 xxx"
+  - 用户执行 quick-dev
+  - 需求明确、无需澄清、追求快速交付时
+dependencies:
+  - tech-generate
+  - task-planner
+  - task-executor
+  - task-verify
+  - constitution
+output:
+  - .aisdd/workspaces/session_xxx/quick-dev-plan.md           # 技术方案文档（精简版）
+  - .aisdd/workspaces/session_xxx/task_manifest.json          # 任务 DAG（含单测定义）
+  - .aisdd/workspaces/session_xxx/test_report.md              # 单测执行结果汇总
+  - .aisdd/workspaces/session_xxx/task_verify_report.md       # 验收报告
+  - 实现代码文件（已暂存）
+  - 单测文件（已暂存，覆盖率 ≥ 80%）
+tags: [quick, fast, tool, tdd, no-prd, no-review, lightweight, scenario-c]
+---
+
+# 工具类 / 快速研发 Skill（quick-dev）
+
+## 概述
+
+`quick-dev` 是**场景 C 快速研发模式**的一键执行入口。它将 `tech-generate`、`task-planner`、`task-executor`、`task-verify` 串联为一个连贯流程，让开发者**只需输入一句话需求**，即可在 20~50 分钟内获得：
+
+- ✅ 技术方案文档（接口/函数签名 + 数据结构 + 实现计划）
+- ✅ 原子化任务清单（含 TDD 单测定义）
+- ✅ 实现代码（并行生成，已暂存）
+- ✅ 单元测试（TDD 强制执行，覆盖率 ≥ 80%）
+- ✅ 验收报告（6 项质量检查）
+
+> **适用原则**：需求清晰、目标明确、不需要 MRD/PRD/技术评审等正式流程。典型场景：工具脚本、CLI 工具、SDK 小功能、实验性功能、内部辅助工具。
+
+---
+
+## 核心流程
+
+```
+用户需求（一句话）
+        │
+        ▼
+  Phase 1: 技术方案生成（tech-generate 精简模式）
+        │  ① 技术方案概要
+        │  ② 接口/函数签名设计
+        │  ③ 数据结构定义
+        │  ④ 实现 Plan
+        │
+        ▼  ⚠️ 人工确认（可跳过直接确认）
+        │
+  Phase 2: 任务拆分（task-planner）
+        │  每个任务强制含 test_generation 定义
+        │  覆盖率目标 ≥ 80%
+        │
+        ▼
+  Phase 3: 并行执行 + TDD（task-executor）
+        │  Step 1 → 代码生成
+        │  Step 2 → 单测生成（红灯 ❌）
+        │  Step 3 → 执行单测，循环修复（绿灯 ✅）
+        │           写入 test_report.md
+        │
+        ▼
+  Phase 4: 质量验收（task-verify）
+        │  6 项检查：执行状态/文件/函数/测试记录/测试结果/覆盖率
+        │
+        ▼
+  🎉 完成（代码 + 单测已暂存，可直接使用或提交）
+```
+
+---
+
+## 执行流程详解
+
+### Phase 0：需求接收与会话初始化
+
+#### 0.1 识别快速研发触发
+
+当用户输入满足以下特征时，自动进入快速研发模式：
+
+```yaml
+触发特征（满足任意一条）:
+  - 明确说明要"快速开发/快速实现/quick-dev"
+  - 需求描述清晰，无模糊业务术语
+  - 不涉及跨系统改造、数据库大规模变更等高风险操作
+  - 预期产出是独立可运行的工具/函数/模块
+```
+
+#### 0.2 会话目录初始化
+
+```
+.aisdd/workspaces/session_{timestamp}/
+├── quick-dev-plan.md        ← Phase 1 产出
+├── task_manifest.json       ← Phase 2 产出
+├── task_state.json          ← Phase 3 运行时状态
+├── test_report.md           ← Phase 3 单测汇总
+└── task_verify_report.md    ← Phase 4 产出
+```
+
+> 如果 `.aisdd/` 目录不存在，先提示用户执行 `init` skill，或自动创建最小化工作目录。
+
+#### 0.3 需求确认（可跳过）
+
+直接向用户展示解析后的需求摘要，等待确认：
+
+```
+📋 快速研发模式启动
+━━━━━━━━━━━━━━━━━━━━━━━━━━━
+需求：{用户输入的需求描述}
+模式：场景 C — 工具类/快速研发（跳过 MRD/PRD/评审）
+流程：tech-generate → task-planner → task-executor(TDD) → task-verify
+预计耗时：20~50 分钟
+
+确认开始？(y/直接按 Enter 继续 / n 退出)
+```
+
+---
+
+### Phase 1：技术方案生成（委托 tech-generate）
+
+#### 1.1 以精简模式调用 tech-generate
+
+调用 `tech-generate` skill，传入以下精简模式参数：
+
+```yaml
+mode: quick          # 精简模式，跳过完整 PRD 依赖检查
+input:
+  requirement: "{用户原始需求描述}"
+  skip_prd_check: true      # 无 PRD 文件，跳过 PRD 锁定检查
+  skip_tech_review: true    # 不进入 tech-review 评审流程
+output_scope:
+  - tech_overview           # 技术方案概要（≤500字）
+  - interface_design        # 接口/函数签名设计
+  - data_structure          # 数据结构定义
+  - implementation_plan     # 简要实现步骤
+output_file: .aisdd/workspaces/session_xxx/quick-dev-plan.md
+```
+
+#### 1.2 技术方案文档结构（quick-dev-plan.md）
+
+```markdown
+# 快速研发技术方案：{功能名称}
+
+## 一、需求概述
+{一句话需求 + 核心目标 + 关键约束}
+
+## 二、接口/函数设计
+{主要函数签名 / API 接口定义，含入参/出参/异常}
+
+## 三、数据结构定义
+{核心数据结构 / 类型定义}
+
+## 四、实现计划
+{模块拆分 + 依赖关系 + 关键实现步骤}
+
+## 五、测试策略
+{需要覆盖的核心场景 + 边界条件 + 异常路径}
+```
+
+#### 1.3 人工确认技术方案
+
+展示生成的技术方案，等待用户反馈：
+
+```
+✅ 技术方案已生成 → quick-dev-plan.md
+
+[主要函数/接口摘要展示]
+
+是否满意？
+  y / Enter → 继续 Phase 2 任务拆分
+  n         → 请说明需要调整的部分，AI 将修订后重新生成
+```
+
+> **若用户直接按 Enter**：立即进入 Phase 2，无需等待。
+
+---
+
+### Phase 2：任务拆分（委托 task-planner）
+
+#### 2.1 调用 task-planner
+
+以 `quick-dev-plan.md` 替代 `tech_design_final.lock.md` 作为输入，调用 `task-planner` skill：
+
+```yaml
+input_doc: .aisdd/workspaces/session_xxx/quick-dev-plan.md
+mode: quick          # 精简模式：跳过 lock 文件检查
+max_task_count: 12   # 快速研发模式下任务数量上限，避免过度拆分
+```
+
+#### 2.2 task_manifest.json 快速验证
+
+Phase 2 结束后，自动检查以下内容：
+
+```yaml
+检查项:
+  - 每个 type 为 implementation/definition/feature 的任务必须含 test_generation 字段
+  - test_generation.coverage_target >= 0.80
+  - 任务总数 ≤ 12（超出时警告，提示是否继续）
+  - 无循环依赖（DAG 验证）
+```
+
+若检查不通过，重新调用 task-planner 修正。
+
+---
+
+### Phase 3：并行执行 + TDD（委托 task-executor）
+
+#### 3.1 调用 task-executor
+
+```yaml
+input: .aisdd/workspaces/session_xxx/task_manifest.json
+tdd_mode: enforced      # 强制 TDD，不可跳过
+parallel: true          # 同层任务并行执行
+test_report_path: .aisdd/workspaces/session_xxx/test_report.md
+```
+
+#### 3.2 TDD 三步流程（每个编码任务强制执行）
+
+```
+Step 1 — 代码生成
+  依据任务的 precise_context 和 output_constraints 生成实现代码
+
+Step 2 — 单测生成
+  依据 test_generation.test_cases 生成单测文件（路径：test_generation.test_file）
+  必须覆盖所有 must_handle_scenarios 场景
+  先写测试骨架（红灯 ❌，实现尚未完整）
+
+Step 3 — 执行单测 + 上报结果
+  实际运行测试命令（禁止声称"已通过"而不执行）
+  循环修复代码直至所有测试通过（绿灯 ✅）
+  追加写入 test_report.md
+```
+
+> ⚠️ **强制规则**：
+> - 测试未通过 → 任务不得标记为 `success`，必须修复后重试
+> - 未实际执行测试命令的任务 → 视为执行失败
+> - 单测覆盖率 < 80% → 任务不得标记为 `success`
+
+#### 3.3 test_report.md 格式
+
+```markdown
+# 快速研发单测报告（{session_id}）
+
+> 生成时间：{timestamp}  
+> 需求描述：{requirement}
+
+## 汇总
+
+| 任务数 | 通过 | 失败 | 跳过 | 覆盖率均值 |
+|--------|------|------|------|-----------|
+| N      | N    | N    | N    | XX%       |
+
+## 逐任务详情
+
+### ✅ {task_id} — {task_name}
+- 实现文件：`{impl_file}`
+- 测试文件：`{test_file}`
+- 测试命令：`{test_command}`
+- 测试结果：通过 {pass}/{total}
+- 覆盖率：{coverage}%
+- 执行耗时：{duration}ms
+
+### ❌ {task_id} — {task_name}（失败）
+- 失败原因：{error_message}
+- 修复状态：{pending/fixed}
+```
+
+---
+
+### Phase 4：质量验收（委托 task-verify）
+
+#### 4.1 调用 task-verify
+
+```yaml
+input:
+  task_manifest: .aisdd/workspaces/session_xxx/task_manifest.json
+  task_state: .aisdd/workspaces/session_xxx/task_state.json
+  test_report: .aisdd/workspaces/session_xxx/test_report.md
+output: .aisdd/workspaces/session_xxx/task_verify_report.md
+```
+
+#### 4.2 验收 6 项检查
+
+| # | 检查项 | 标准 |
+|---|--------|------|
+| ① | 任务执行状态 | 所有任务 `status == success` |
+| ② | 实现文件存在 | 每个任务的 `output_files` 均已创建 |
+| ③ | 关键函数/接口存在 | 函数签名与任务定义一致 |
+| ④ | 单测文件有测试记录 | `test_report.md` 中有对应任务的条目 |
+| ⑤ | 单测结果全部通过 | 无 ❌ 失败记录 |
+| ⑥ | 覆盖率达标 | 实际覆盖率 ≥ `coverage_target`（最低 80%） |
+
+#### 4.3 验收结论
+
+```
+🔴 FAILED → 输出每项 FAILED 的修复建议，自动重试相关任务后重新验收
+🟢 PASSED → 输出完成总结，提示可直接使用或提交代码
+```
+
+---
+
+### Phase 5：完成总结
+
+所有阶段通过后，输出以下摘要：
+
+```
+🎉 快速研发完成！
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+需求：{requirement}
+耗时：{total_duration}
+
+📄 产物清单：
+  ├── 技术方案：.aisdd/workspaces/{session}/quick-dev-plan.md
+  ├── 任务清单：.aisdd/workspaces/{session}/task_manifest.json
+  ├── 单测报告：.aisdd/workspaces/{session}/test_report.md
+  └── 验收报告：.aisdd/workspaces/{session}/task_verify_report.md
+
+💻 代码文件：
+  {列出所有生成的实现文件路径}
+
+🧪 测试文件：
+  {列出所有生成的单测文件路径}
+
+📊 质量指标：
+  任务通过率：{pass}/{total}（100%）
+  单测覆盖率：{avg_coverage}%（目标 ≥ 80%）
+  验收结论：✅ PASSED
+
+下一步：
+  → 直接使用生成的代码
+  → 或执行 delivery-archive 创建 PR 并归档
+  → 或执行 git-diff-review 做一次代码评审
+```
+
+---
+
+## 触发示例
+
+### 示例 1：Python 工具脚本
+
+```
+用户：帮我快速开发一个 CSV 解析工具，支持自动类型推断（int/float/string/bool/date），
+      空值处理（NULL 默认为 None），支持自定义分隔符，提供 Python API 和 CLI 两种调用方式
+
+AI：进入 quick-dev 模式
+    Phase 1 → tech-generate（精简模式）生成技术方案...
+    Phase 2 → task-planner 拆分为 6 个原子任务...
+    Phase 3 → task-executor 并行执行 + TDD...
+    Phase 4 → task-verify 验收...
+    🎉 完成！
+```
+
+### 示例 2：Node.js CLI 工具
+
+```
+用户：快速实现一个批量重命名文件的 CLI 工具，
+      支持正则匹配、预览模式（不实际执行）、递归子目录、undo 功能
+
+AI：进入 quick-dev 模式...
+```
+
+### 示例 3：Java 工具类
+
+```
+用户：帮我快速开发一个 JSON 与 Map 互转的工具类，
+      要求支持泛型、嵌套结构、null 安全、单元测试覆盖率 ≥ 90%
+
+AI：进入 quick-dev 模式...
+    覆盖率目标自动更新为 90%（用户显式指定）
+```
+
+---
+
+## 与其他 Skill 的关系
+
+```
+quick-dev（编排器）
+  ├── 委托 → tech-generate（精简模式，跳过 PRD 锁定检查）
+  ├── 委托 → task-planner（以 quick-dev-plan.md 替代 lock 文件）
+  ├── 委托 → task-executor（强制 TDD 模式）
+  └── 委托 → task-verify（6 项验收检查）
+
+后续可选接入：
+  → delivery-archive（创建 PR + 知识库归档）
+  → git-diff-review（代码 diff 评审）
+```
+
+## 与场景 A / B 的边界
+
+| 判断条件 | 选择 |
+|---------|------|
+| 需求来自业务方，需要多轮澄清 | 场景 A（full）或 场景 B |
+| 需要 MRD / PRD / 技术评审报告等正式文档 | 场景 A 或 场景 B |
+| 涉及数据库 schema 大规模变更 | 场景 A 或 场景 B（需 tech-review 评审） |
+| 跨多个微服务的接口改造 | 场景 A 或 场景 B |
+| **需求明确 + 独立模块 + 快速交付** | ✅ **quick-dev（场景 C）** |
+
+> 当判断不确定时，优先选择更完整的流程（场景 A 或 B），以避免遗漏设计评审带来的隐患。
+
+---
+
+## 约束与注意事项
+
+1. **不替代正式评审**：quick-dev 跳过了 tech-review，对于影响面广的功能，评审仍然重要。
+2. **TDD 不可跳过**：即使是快速研发，单测也是强制的，这是质量底线。
+3. **覆盖率默认 ≥ 80%**：用户可显式指定更高目标（如 90%），但不得低于 80%。
+4. **任务数量上限 12**：超出时会给出警告，防止快速研发演变为大型项目。
+5. **产物路径一致性**：所有产物统一写入 `.aisdd/workspaces/session_{timestamp}/`，便于后续归档。
