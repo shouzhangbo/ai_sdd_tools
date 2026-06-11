@@ -161,26 +161,122 @@ C. 确认此为已知豁免项（需提供充分理由）
 ⛔ 等待人工决策后继续。严禁绕过宪法约束进行任务拆分。
 ```
 
-> **只有通过全部核查项（或人工明确豁免），才可进入 Phase 1 开始任务拆分。**
+> **只有通过全部核查项（或人工明确豁免），才可进入 Phase 0.3。**
+
+#### 0.3 Git 前置检查与分支创建 ⭐
+
+在开始任务拆分之前，必须执行以下 Git 操作：
+
+```bash
+# 1. 检查 Git 环境
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+  echo "❌ 错误: 当前目录不是 Git 仓库"
+  exit 1
+fi
+
+# 2. 检查当前分支状态
+CURRENT_BRANCH=$(git branch --show-current)
+if [ "$CURRENT_BRANCH" = "master" ] || [ "$CURRENT_BRANCH" = "main" ]; then
+  echo "⚠️ 警告: 当前在 master/main 分支，需要创建开发分支"
+  
+  # 从 tech_design_final.lock.md 提取需求ID
+  REQUIREMENT_ID=$(grep -o 'REQ-[0-9]*' .aisdd/workspaces/session_xxx/tech_design_final.lock.md | head -1)
+  if [ -z "$REQUIREMENT_ID" ]; then
+    REQUIREMENT_ID=$(date +%Y%m%d)
+  fi
+  
+  BRANCH_NAME="feature/$REQUIREMENT_ID-implementation"
+  git checkout -b "$BRANCH_NAME"
+  git push -u origin "$BRANCH_NAME"
+  echo "✅ 已创建并切换到开发分支: $BRANCH_NAME"
+else
+  echo "✅ 当前已在开发分支: $CURRENT_BRANCH"
+fi
+
+# 3. 确保分支已推送到远程
+git push -u origin $(git branch --show-current) 2>/dev/null || true
+```
+
+> **注意**: 任务拆分和执行必须在非 master/main 分支上进行。
 
 ---
 
 ### Phase 1: 输入分析与预处理
 
-#### 1.1 加载必要输入(最小集)
+#### 1.1 加载必要输入(最小集) ⭐ 自动检测最新版本
+
+**文档版本自动检测机制：**
+
+```python
+def load_latest_documents(workspace: str):
+    """
+    自动检测并加载最新版本的文档
+    """
+    # 1. 检测最新版本的技术设计文档
+    tech_versions_file = f"{workspace}/tech_design_versions.json"
+    if os.path.exists(tech_versions_file):
+        with open(tech_versions_file, 'r') as f:
+            tech_info = json.load(f)
+        latest_tech_ver = tech_info['latest_version']
+        tech_design_file = f"{workspace}/tech-design_v{latest_tech_ver}.md"
+        print(f"✅ 检测到技术设计 V{latest_tech_ver}: tech-design_v{latest_tech_ver}.md")
+    else:
+        # 兼容旧版本
+        tech_design_file = f"{workspace}/tech-design.md"
+        print(f"ℹ️ 使用默认技术设计: tech-design.md")
+
+    # 2. 检测最新版本的 PRD
+    prd_versions_file = f"{workspace}/prd_versions.json"
+    if os.path.exists(prd_versions_file):
+        with open(prd_versions_file, 'r') as f:
+            prd_info = json.load(f)
+        latest_prd_ver = prd_info['latest_version']
+        prd_file = f"{workspace}/prd_v{latest_prd_ver}.md"
+        print(f"✅ 检测到 PRD V{latest_prd_ver}: prd_v{latest_prd_ver}.md")
+    else:
+        prd_file = f"{workspace}/prd.md"
+        print(f"ℹ️ 使用默认 PRD: prd.md")
+
+    return tech_design_file, prd_file
+
+# 使用示例
+tech_file, prd_file = load_latest_documents(".aisdd/workspaces/session_xxx")
+```
+
+**主 Agent 加载列表 (Phase 1 仅加载这些)：**
 
 ```yaml
 主 Agent 加载列表 (Phase 1 仅加载这些):
   必须加载:
-    - .aisdd/workspaces/session_xxx/tech_design_final.lock.md (完整,因为需要拆分)
+    - 自动检测最新版本的技术设计文档:
+        - 检查 tech_design_versions.json 获取最新版本
+        - 如存在 V2/V3，加载 tech-design_v{N}.md
+        - 如不存在，回退到 tech-design.md
     - .aisdd/knowledges/INDEX.md (全局上下文)
     - .aisdd/Constitution.md (宪法约束，已在 Phase 0 完成合规核查，拆分时持续参考)
   可选加载:
-    - prd_final.lock.md (仅在需要追溯需求来源时按需读取特定章节)
+    - 自动检测最新版本的 PRD:
+        - 检查 prd_versions.json 获取最新版本
+        - 如存在 V2/V3，加载 prd_v{N}.md
+        - 如不存在，回退到 prd.md
+        - 仅在需要追溯需求来源时按需读取特定章节
   
   明确不加载:
     - 具体源代码文件 (由子Agent按需加载)
     - 完整的知识库文档 (只读INDEX)
+```
+
+**版本不匹配警告：**
+
+```python
+# 检查 PRD 和技术设计版本是否匹配
+def check_version_compatibility(prd_version: int, tech_version: int):
+    if prd_version != tech_version:
+        print(f"⚠️ 警告: PRD V{prd_version} 与技术设计 V{tech_version} 版本不匹配")
+        print(f"   建议: 同步升级到相同版本以避免不一致")
+        print(f"   选项:")
+        print(f"     1. 重新生成技术设计 V{prd_version} 以匹配 PRD")
+        print(f"     2. 继续使用当前版本（可能存在不一致风险）")
 ```
 
 #### 1.2 解析技术设计的入口和章节结构
@@ -307,12 +403,69 @@ flowchart TD
     T14 --> T16
 ```
 
-> **关键变化**: 
+> **关键变化**:
 > - v1.0: 按功能模块拆分(一个Service包含所有入口的逻辑)
 > - v2.0: 按入口拆分业务层和接口层,每个入口对应独立的Task
 > - v3.0: **按入口+场景拆分到函数级别**,每个实现任务粒度≤50行代码,最大化并行度
 
-#### 2.2 每个任务的精准上下文定义 ⭐ v2.0 核心
+#### 2.2.5 规范依赖自动检测 ⭐
+
+在生成任务时，根据任务类型和语言自动检测并附加所需的规范文档：
+
+```python
+def detect_required_specifications(task_type: str, language: str, task_description: str) -> list:
+    """
+    根据任务特征自动检测需要的规范文档
+    """
+    specs = []
+
+    # 1. 语言规范（所有实现类任务都需要）
+    language_spec_map = {
+        "java": "specification/java_specification.md",
+        "python": "specification/python_specification.md",
+        "node": "specification/js_specification.md",
+        "javascript": "specification/js_specification.md"
+    }
+
+    if language in language_spec_map and task_type in ["implementation", "definition", "feature"]:
+        specs.append({
+            "name": f"{language.upper()} 开发规范",
+            "path": language_spec_map[language],
+            "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
+            "reason": f"{task_type} 类型任务需要遵循 {language} 编码规范"
+        })
+
+    # 2. 数据库规范
+    if task_type == "database" or "数据库" in task_description or "DDL" in task_description:
+        specs.append({
+            "name": "MySQL 开发规范",
+            "path": "specification/mysql_specification.md",
+            "sections": ["二、表设计规范", "三、索引设计", "四、SQL 编写规范"],
+            "reason": "数据库相关任务需要遵循表设计和索引规范"
+        })
+
+    # 3. 日志规范（涉及业务逻辑的都需要）
+    if task_type in ["implementation", "feature", "service"]:
+        specs.append({
+            "name": "日志规范",
+            "path": "specification/logging_specification.md",
+            "sections": ["二、日志内容规范", "三、异常日志规范"],
+            "reason": "业务逻辑需要记录日志和异常"
+        })
+
+    # 4. API/接口规范
+    if "api" in task_description.lower() or "接口" in task_description or "handler" in task_description.lower():
+        specs.append({
+            "name": "技术设计规范",
+            "path": "specification/tech_specification.md",
+            "sections": ["API 设计规范", "接口契约规范"],
+            "reason": "API 实现需要遵循接口设计规范"
+        })
+
+    return specs
+```
+
+#### 2.3 每个任务的精准上下文定义 ⭐ v2.0 核心
 
 这是 v2.0 最核心的创新——**不再给整个文档,而是给精确的文档切片**:
 
@@ -393,7 +546,25 @@ flowchart TD
     "coverage_target": 0.85,                            // 最低不得低于 0.80
     "report_path": ".aisdd/workspaces/session_xxx/test_report.md"  // ⭐ 单测结果必须上报到此文件
   },
-  
+
+  "specifications": {
+    "language": "java",
+    "required_specs": [
+      {
+        "name": "Java 开发规范",
+        "path": "specification/java_specification.md",
+        "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
+        "reason": "Service 层需要遵循 Java 编码规范、异常处理和单测要求"
+      },
+      {
+        "name": "日志规范",
+        "path": "specification/logging_specification.md",
+        "sections": ["二、日志内容规范", "三、异常日志规范"],
+        "reason": "Service 层需要记录业务操作日志和异常日志"
+      }
+    ]
+  },
+
   "checkpoint": {
     "enabled": true,
     "check_items": [
@@ -714,6 +885,7 @@ def quick_verify_completed_task(task_id, task_state):
   "estimated_tokens": "number? — 预估所需Token数 (可选)",
   
   "precise_context": { /* 精准上下文定义 ⭐ */ },
+  "specifications": { /* 规范文档依赖 ⭐ */ },
   "checkpoint": { /* 断点检查项定义 ⭐ */ },
   "expected_output": { /* 预期输出 */ }
 }
@@ -755,6 +927,86 @@ def quick_verify_completed_task(task_id, task_state):
     "must_implement": ["string[]"] — 必须实现的函数/接口签名列表,
     "must_handle_scenarios": ["string[]"] — 必须处理的场景列表,
     "forbidden_patterns": ["string[]"] — 禁止出现的代码模式
+  }
+}
+```
+
+### specifications 规范文档依赖 ⭐
+
+每个任务必须明确依赖的规范文档，用于指导子 Agent 的代码生成。
+
+```json
+{
+  "specifications": {
+    "language": "string — 编程语言规范 (java | python | go | node | ...)",
+    "required_specs": [
+      {
+        "name": "string — 规范文档名称",
+        "path": "string — 规范文档路径",
+        "sections": ["string[]"] — 需要的章节(可选，默认全部),
+        "reason": "string — 为什么需要这个规范"
+      }
+    ],
+    "auto_detect_rules": {
+      "description": "根据任务类型自动检测需要加载的规范",
+      "rules": [
+        "if type=database → include mysql_specification.md",
+        "if type=implementation AND language=java → include java_specification.md",
+        "if task involves logging → include logging_specification.md",
+        "if task involves api design → include tech_specification.md"
+      ]
+    }
+  }
+}
+```
+
+**规范文档映射表：**
+
+| 任务类型 | 语言/技术 | 必须加载的规范文档 | 可选规范 |
+|---------|----------|------------------|---------|
+| `implementation` | Java | `java_specification.md` | `logging_specification.md` |
+| `implementation` | Python | `python_specification.md` | `logging_specification.md` |
+| `implementation` | Node.js | `js_specification.md` | `logging_specification.md` |
+| `database` | MySQL | `mysql_specification.md` | - |
+| `database` | PostgreSQL | - | `mysql_specification.md`(参考) |
+| `interface/api` | Any | `tech_specification.md` | `prd_specification.md` |
+| `test` | Any | 对应语言的规范 | - |
+| `config` | Any | 对应语言的规范 | - |
+
+**规范文档路径：**
+- 所有规范文档位于项目根目录的 `specification/` 下
+- 例如：`specification/java_specification.md`
+
+**任务示例：**
+
+```json
+{
+  "task_id": "T07",
+  "title": "实现退款记录 Repository 层",
+  "type": "implementation",
+  "layer": "data",
+  "specifications": {
+    "language": "java",
+    "required_specs": [
+      {
+        "name": "Java 开发规范",
+        "path": "specification/java_specification.md",
+        "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
+        "reason": "Repository 层需要遵循 Java 编码规范、异常处理和单测要求"
+      },
+      {
+        "name": "MySQL 开发规范",
+        "path": "specification/mysql_specification.md",
+        "sections": ["二、表设计规范", "三、索引设计"],
+        "reason": "涉及数据库操作，需要遵循表设计和索引规范"
+      },
+      {
+        "name": "日志规范",
+        "path": "specification/logging_specification.md",
+        "sections": ["二、日志内容规范", "三、异常日志规范"],
+        "reason": "Repository 层需要记录操作日志和异常日志"
+      }
+    ]
   }
 }
 ```
@@ -1072,9 +1324,40 @@ describe('RefundService.CreateRefund', () => {
 
 ## 相关 Skill
 
-- **前置 Skill**: 
+- **前置 Skill**:
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审通过后触发
   - [knowledge-init](../knowledge-init/SKILL.md) - 提供知识库上下文
   - [tech-generate](../tech-generate/SKILL.md) - 技术设计文档(提供入口清单和数据流)
-- **后续 Skill**: 
+- **后续 Skill**:
   - [task-executor](../task-executor/SKILL.md) - 执行任务清单(消费 manifest + state)
+
+---
+
+## 下一步引导
+
+任务拆分完成后，请继续执行 **task-executor** skill 并行执行开发任务：
+
+```bash
+# 执行任务清单
+task-executor
+```
+
+**task-executor 将执行：**
+- 使用 Sub Agent 或独立 Context 并行执行任务
+- 强制 TDD 流程：红灯→绿灯→重构
+- 每任务完成后立即 checkpoint 持久化
+- 支持断点续跑（中断后从断点恢复）
+- 生成 `test_report.md` 单测报告
+
+**执行模式：**
+- 同层任务并行执行，最大化效率
+- 编码任务必须先生成单测，再实现代码
+- 单测未通过的任务会循环修复直至通过
+
+**预期产出：**
+- 完成的源代码文件
+- 单元测试文件（覆盖率≥80%）
+- 更新的 `task_state.json`
+- `test_report.md` 测试报告
+
+> ⚠️ **重要**: task-executor 完成后，执行 **task-verify** 进行任务验收。

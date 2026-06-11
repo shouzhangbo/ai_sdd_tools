@@ -46,6 +46,12 @@ tags: [quick, fast, tool, tdd, no-prd, no-review, lightweight, scenario-c]
 用户需求（一句话）
         │
         ▼
+  Phase 0: 需求澄清 ⭐
+        │  ① 识别需求模糊点
+        │  ② 与用户多轮沟通确认
+        │  ③ 需求明确后继续
+        │
+        ▼
   Phase 1: 技术方案生成（tech-generate 精简模式）
         │  ① 技术方案概要
         │  ② 接口/函数签名设计
@@ -91,7 +97,94 @@ tags: [quick, fast, tool, tdd, no-prd, no-review, lightweight, scenario-c]
   - 预期产出是独立可运行的工具/函数/模块
 ```
 
-#### 0.2 会话目录初始化
+#### 0.1.5 需求澄清 ⭐ **强制步骤**
+
+> **⚠️ 重要**: 即使是快速研发模式，如果需求存在**任何不明确、模糊或可能产生歧义**的地方，**必须进行需求澄清**。严禁在需求不清晰的情况下直接开始编码。
+
+**快速研发模式下的需求澄清原则：**
+
+1. **轻量级但不可省略**: 快速研发不意味着跳过需求澄清，而是采用更轻量级的澄清方式
+2. **聚焦核心**: 重点关注功能目标、输入输出、边界条件
+3. **快速确认**: 通过提问快速确认理解是否正确，而非长篇讨论
+
+**需求模糊点快速检查清单：**
+
+```yaml
+必须澄清项（阻塞性问题）:
+  □ 功能目标: 这个工具/功能要解决什么问题？
+  □ 输入输出: 输入是什么格式？输出是什么格式？
+  □ 使用场景: 在什么场景下使用？命令行/API/库函数？
+  □ 边界条件: 异常情况如何处理？（空输入/超大文件/网络失败）
+
+建议澄清项（有助于设计）:
+  □ 技术栈: 有指定的编程语言或框架吗？
+  □ 依赖限制: 能使用第三方库吗？有版本要求吗？
+  □ 性能要求: 有响应时间或并发要求吗？
+```
+
+**澄清对话示例：**
+
+```
+用户: 帮我快速开发一个 CSV 解析工具
+
+Agent: 收到，在开始前快速确认几个点：
+
+1. 输入输出格式
+   - CSV 文件最大可能多大？（几百行/几十万行）
+   - 输出需要支持哪些格式？（JSON/对象数组/数据库插入）
+
+2. 使用方式
+   - 命令行工具(CLI)还是代码库(import使用)？
+   - 如果是CLI，需要什么参数？（文件路径/编码/分隔符）
+
+3. 特殊需求
+   - 需要支持哪些特殊功能？（自动类型推断/空值处理/编码自动识别）
+   - 有性能要求吗？（普通/需要流式处理大文件）
+
+请简要回答，我们就可以开始开发了。
+```
+
+**澄清后确认：**
+
+```markdown
+## 需求确认
+
+经过快速澄清，我们确认：
+- **功能目标**: {明确的功能目标}
+- **输入**: {明确的输入格式}
+- **输出**: {明确的输出格式}
+- **使用方式**: {CLI/API/库}
+- **特殊需求**: {边界条件/性能要求}
+
+**确认开始开发？** (y/n)
+```
+
+只有在用户确认需求明确后，才能进入 Git 检查和分支创建阶段。
+
+#### 0.2 Git 前置检查与分支创建 ⭐
+
+在开始快速研发之前，必须执行以下 Git 操作：
+
+```bash
+# 1. 检查 Git 环境
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+  echo "❌ 错误: 当前目录不是 Git 仓库"
+  exit 1
+fi
+
+# 2. 从 master 创建新分支
+FEATURE_DESC=$(echo "$USER_REQUIREMENT" | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | cut -c1-30)
+BRANCH_NAME="feature/quick-dev-$(date +%Y%m%d)-$FEATURE_DESC"
+
+git checkout master
+git pull origin master
+git checkout -b "$BRANCH_NAME"
+git push -u origin "$BRANCH_NAME"
+
+echo "✅ 已创建并切换到分支: $BRANCH_NAME"
+```
+
+#### 0.3 会话目录初始化
 
 ```
 .aisdd/workspaces/session_{timestamp}/
@@ -104,7 +197,7 @@ tags: [quick, fast, tool, tdd, no-prd, no-review, lightweight, scenario-c]
 
 > 如果 `.aisdd/` 目录不存在，先提示用户执行 `init` skill，或自动创建最小化工作目录。
 
-#### 0.3 需求确认（可跳过）
+#### 0.4 需求确认（可跳过）
 
 直接向用户展示解析后的需求摘要，等待确认：
 
@@ -336,6 +429,46 @@ output: .aisdd/workspaces/session_xxx/task_verify_report.md
   → 或执行 delivery-archive 创建 PR 并归档
   → 或执行 git-diff-review 做一次代码评审
 ```
+
+#### 5.1 Git 提交 ⭐
+
+快速研发完成后，必须执行 Git 提交（参考 git-opt skill）：
+
+```bash
+# 1. 检查当前分支（非 master）
+CURRENT_BRANCH=$(git branch --show-current)
+if [ "$CURRENT_BRANCH" = "master" ] || [ "$CURRENT_BRANCH" = "main" ]; then
+  echo "❌ 错误: 不能在 master/main 分支上提交"
+  exit 1
+fi
+
+# 2. 查看变更
+git status
+
+# 3. 添加所有代码文件和文档
+git add .
+
+# 4. 生成提交信息（遵循 Conventional Commits）
+git commit -m "feat: implement quick-dev feature
+
+- Add implementation files with unit tests
+- Coverage: $(grep '覆盖率' .aisdd/workspaces/session_xxx/test_report.md | tail -1)
+- All tests passed
+
+Refs: quick-dev-$(date +%Y%m%d)"
+
+# 5. 推送到远程
+git push
+
+echo "✅ 代码已提交到远程分支: $CURRENT_BRANCH"
+```
+
+**提交信息规范**（参考 git-opt skill）：
+- **type**: `feat`（新功能）
+- **scope**: 可选（如 `feat(refund):`）
+- **subject**: 简短描述
+- **body**: 列出主要变更和测试覆盖情况
+- **Refs**: 可选的关联标识
 
 ---
 

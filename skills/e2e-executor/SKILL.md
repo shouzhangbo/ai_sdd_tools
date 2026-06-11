@@ -781,3 +781,41 @@ generated_at: {ISO-8601 时间}
 - **关联 Skill**:
   - [tech-generate](../tech-generate/SKILL.md) - 提供 API 接口契约
   - [constitution](../constitution/SKILL.md) - 测试范围约束
+
+---
+
+## 下一步引导
+
+E2E 测试执行完成后，请继续执行 **delivery-archive** skill 进行交付归档：
+
+```bash
+# 执行交付归档
+delivery-archive
+```
+
+**delivery-archive 将执行：**
+- 整理所有产物（PRD、技术设计、代码、测试报告）
+- 归档到知识库
+- 创建 Pull Request（如需要）
+- 生成交付报告
+
+**归档内容：**
+- 需求文档（MRD、PRD）
+- 技术设计文档（架构、接口、数据模型）
+- 源代码及单元测试
+- E2E 测试用例及报告
+- 代码评审记录
+
+**最终交付：**
+- 合并代码到主分支
+- 更新项目知识库
+- 发送交付通知
+
+> 🎉 **至此，完整的开发流程结束！**
+> 
+> 回顾流程：
+> ```
+> prd-generate → prd-review → tech-generate → tech-review → 
+> task-planner → task-executor → task-verify → 
+> e2e-generator → e2e-executor → delivery-archive
+> ```

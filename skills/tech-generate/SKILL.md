@@ -213,6 +213,256 @@ C. 确认此为特殊场景豁免（需提供充分理由并记录）
 
 ---
 
+### -1. 需求澄清 ⭐ **强制步骤**
+
+> **⚠️ 强制性要求**: 在接受用户指令后，如果 PRD 中存在**需求不明确、模糊、难理解或可能产生歧义**的地方，**必须进行需求理解和澄清**。这个过程可能需要多轮与用户沟通来明确真实需求，**严禁略过或省略**。
+
+#### -1.1 技术设计前的需求澄清重点
+
+在 tech-generate 阶段，需求澄清的重点从技术实现角度审视 PRD：
+
+```
+╔══════════════════════════════════════════════════════════════╗
+║  🔍 技术视角需求澄清检查清单                                   ║
+╠══════════════════════════════════════════════════════════════╣
+║                                                              ║
+║  1. 功能点细化不足                                            ║
+║    □ PRD 中的功能描述是否足够细化到可设计程度？                ║
+║    □ 每个功能点的输入/输出/处理逻辑是否明确？                  ║
+║    □ 功能之间的依赖关系是否清晰？                              ║
+║                                                              ║
+║  2. 技术约束缺失                                              ║
+║    □ 是否有指定的技术栈或框架要求？                            ║
+║    □ 是否有性能指标（QPS/RT/并发）？                          ║
+║    □ 是否有安全/合规要求（加密/脱敏/审计）？                  ║
+║                                                              ║
+║  3. 集成点模糊                                                ║
+║    □ 与哪些外部系统/服务集成？                                ║
+║    □ 集成的接口协议是否明确（REST/gRPC/MQ）？                 ║
+║    □ 外部系统的 SLA 和能力边界是否了解？                       ║
+║                                                              ║
+║  4. 数据模型不明确                                            ║
+║    □ 核心业务实体的字段和类型是否明确？                        ║
+║    □ 数据量级的估算（记录数/日增量）？                        ║
+║    □ 数据保留策略和归档要求？                                  ║
+║                                                              ║
+║  5. 异常场景缺失                                              ║
+║    □ 主流程的异常分支是否考虑？                                ║
+║    □ 失败重试策略？超时处理？降级方案？                        ║
+║    □ 数据一致性要求（强一致/最终一致）？                       ║
+║                                                              ║
+║  6. 非功能需求模糊                                            ║
+║    □ 可用性要求（几个9）？                                    ║
+║    □ 扩展性要求（未来数据量增长预期）？                        ║
+║    □ 部署环境约束（私有云/公有云/混合云）？                    ║
+║                                                              ║
+╚══════════════════════════════════════════════════════════════╝
+```
+
+#### -1.2 技术设计需求澄清流程
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                 技术设计需求澄清流程                              │
+└─────────────────────────────────────────────────────────────────┘
+
+    ┌──────────────┐
+    │ 读取 PRD 文档 │
+    └──────┬───────┘
+           ▼
+    ┌──────────────┐
+    │ 技术视角分析  │ ◄──── 检查上述6个维度
+    │ 识别模糊点    │
+    └──────┬───────┘
+           ▼
+    ┌──────────────────┐
+    │ 是否存在技术模糊点？│
+    └──────┬───────────┘
+           │
+      是 ──┴──► ┌──────────────────┐
+                │ 整理技术澄清问题  │
+                │ 按影响程度排序    │
+                │ （阻塞/建议）    │
+                └──────┬───────────┘
+                       ▼
+                ┌──────────────────┐
+                │ 向用户/BA提问    │
+                │ 说明影响         │
+                └──────┬───────────┘
+                       ▼
+                ┌──────────────────┐
+                │ 用户/BA回答      │
+                └──────┬───────────┘
+                       ▼
+                ┌──────────────────┐
+                │ 更新技术理解     │◄─┐
+                │ 还有模糊点？     │  │
+                └──────┬───────────┘  │
+                       │              │
+                  是 ──┴──► ──────────┘
+                       │
+                  否 ──┴──► ┌──────────────────┐
+                            │ 技术需求已明确   │
+                            │ 继续技术设计     │
+                            └──────┬───────────┘
+                                   ▼
+                            ┌──────────────┐
+                            │ 创建设计分支  │
+                            │ 开始技术设计  │
+                            └──────────────┘
+```
+
+#### -1.3 技术澄清问题示例
+
+**场景：PRD 描述"实现高性能订单查询接口"**
+
+```markdown
+## 技术设计需求澄清
+
+我在阅读 PRD 准备技术设计时，发现以下技术细节需要澄清：
+
+### 🔴 阻塞性问题（必须明确才能设计）
+
+1. **性能指标定义**
+   PRD 提到"高性能"，请问：
+   - 预期的 QPS 是多少？（如：1000 QPS）
+   - 响应时间要求？（如：P99 < 100ms）
+   - 当前系统的瓶颈在哪里？（数据库/网络/计算）
+
+2. **数据规模**
+   - 订单表当前数据量？（如：1000万条）
+   - 日增量？（如：10万条/天）
+   - 查询条件的复杂度？（单字段/多字段组合/全文检索）
+
+3. **一致性要求**
+   - 查询需要实时数据还是可接受延迟？（如：延迟<5秒可接受）
+   - 是否允许读写分离？（主库查询/从库查询/缓存查询）
+
+### 🟡 建议澄清（影响设计方案选择）
+
+4. **技术约束**
+   - 现有技术栈是什么？（如：MySQL + Redis + Java）
+   - 能否引入新组件？（如：Elasticsearch）
+   - 是否有云服务商限制？（如：必须用阿里云）
+
+5. **降级策略**
+   - 查询服务不可用时，业务如何降级？
+   - 是否允许返回部分数据或缓存数据？
+
+请优先回答 🔴 标记的问题，这些是技术选型和架构设计的基础。
+```
+
+#### -1.4 澄清记录与确认
+
+所有澄清必须记录：
+
+```markdown
+# 技术设计需求澄清记录
+
+## PRD 文档
+- 文档: prd_final.lock.md
+- 版本: V1.0.0
+- 需求ID: REQ-20240115143052012
+
+## 澄清问题与答案
+
+### Q1: 性能指标定义
+**问题**: PRD 提到"高性能"，具体的 QPS 和 RT 要求？
+
+**答案**: 
+- QPS: 峰值 2000，日常 500
+- RT: P99 < 50ms
+- 数据来源: 目前系统峰值 1000 QPS，未来半年翻倍
+
+**影响**: 需要缓存 + 读写分离，单库扛不住
+
+### Q2: 数据规模
+**问题**: 订单表数据量和增长预期？
+
+**答案**:
+- 当前: 500万条
+- 日增: 5万条
+- 保留: 3年
+
+**影响**: 需要分表或归档策略
+
+## 澄清后技术要点确认
+
+经过澄清，技术设计的关键约束：
+1. QPS 2000，RT P99<50ms → 需要 Redis 缓存 + 读写分离
+2. 数据量 500万，日增5万 → 需要分表策略
+3. 可接受5秒延迟 → 可以使用 ES 异步索引
+4. 技术栈 Java + MySQL + Redis → 可以在现有架构上扩展
+
+**确认人**: [用户/BA签名]
+**日期**: 2024-01-15
+```
+
+#### -1.5 澄清完成标准
+
+只有在以下检查通过后才能进入 Git 分支创建：
+
+```
+□ 性能指标已量化（QPS/RT/并发）
+□ 数据规模已明确（总量/增量/保留期）
+□ 技术约束已确认（技术栈/可引入组件）
+□ 一致性要求已明确（强一致/最终一致）
+□ 关键异常场景已定义（超时/降级/熔断）
+
+以上检查项全部通过 → 创建设计分支，开始技术设计
+有任何一项未通过 → 继续澄清对话
+```
+
+---
+
+### 0. Git 前置检查与分支创建 ⭐
+
+在开始技术设计之前，必须执行以下 Git 操作：
+
+#### 0.1 检查 Git 环境
+
+```bash
+# 检查是否在 git 仓库中
+git rev-parse --git-dir > /dev/null 2>&1
+if [ $? -ne 0 ]; then
+  echo "❌ 错误: 当前目录不是 Git 仓库"
+  echo "请先初始化 Git 仓库或切换到正确的项目目录"
+  exit 1
+fi
+
+# 检查是否有未提交的变更
+if [ -n "$(git status --porcelain)" ]; then
+  echo "⚠️ 警告: 当前工作区有未提交的变更"
+  git status
+fi
+```
+
+#### 0.2 从 master 创建新分支
+
+**分支命名规范**: `{type}/{requirement-id}-{brief-description}`
+- type: `feature` | `bugfix` | `hotfix` | `refactor` | `design`
+- requirement-id: PRD 中的需求ID
+- brief-description: 简短描述
+
+```bash
+# 1. 确保在 master 分支并拉取最新代码
+git checkout master
+git pull origin master
+
+# 2. 创建新分支（基于 PRD 信息）
+BRANCH_NAME="design/$(cat .aisdd/workspaces/session_xxx/prd_final.lock.md | grep -o 'REQ-[0-9]*')-tech-design"
+git checkout -b "$BRANCH_NAME"
+
+# 3. 推送新分支到远程
+git push -u origin "$BRANCH_NAME"
+
+echo "✅ 已创建并切换到分支: $BRANCH_NAME"
+```
+
+> **注意**: 技术设计阶段使用 `design/` 前缀的分支，与后续开发分支区分。
+
+---
+
 ### 1. 加载输入
 
 #### 1.1 加载锁定PRD
@@ -407,15 +657,549 @@ tech-design.md §4 技术方案选型对比
 
 ---
 
-### 3-prev. 需求规模评估
+### 3-prev. 需求规模评估与文档分层 ⭐ 新增
 
 根据 PRD 的规模和复杂度,自动决定产出的文档层级:
 
-| 需求规模 | 判断标准 | 产出文档 |
+| 需求规模 | 判断标准 | 产出文档 | 设计阶段 |
+|---------|---------|---------|---------|
+| **小型需求** | 功能点 ≤ 3 个,影响模块 ≤ 2 个,预计工作量 ≤ 3 人天 | 合并版设计文档(概要与详细合一) | 单阶段 |
+| **中型需求** | 功能点 3~10 个,影响模块 2~5 个,预计工作量 ≤ 10 人天 | 概要设计 + 详细设计 | 两阶段 |
+| **大型需求/新项目** | 功能点 > 10 个,影响模块 > 5 个,预计工作量 > 10 人天,或从0到1搭建 | **总体设计** + 概要设计 + 详细设计 | **三阶段** |
+
+---
+
+## 大型项目/新项目：概要设计 + 详细设计 两阶段流程 ⭐ 新增
+
+对于**大型需求**或**新项目从0到1搭建**，技术设计分为两个阶段：
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    大型项目/新项目技术设计流程                            │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────┐        ┌─────────────────┐        ┌─────────────────┐
+    │   Phase A       │        │   Phase B       │        │   Phase C       │
+    │   总体设计       │   ──▶  │   概要设计       │   ──▶  │   详细设计       │
+    │   (可选)        │        │   (必须)        │        │   (必须)        │
+    └─────────────────┘        └─────────────────┘        └─────────────────┘
+           │                          │                          │
+           ▼                          ▼                          ▼
+    • 项目定位与边界              • 分层架构设计               • 模块详细设计
+    • 架构五视图                  • 领域模型设计               • 接口详细设计
+    • 核心能力规划                • 模块划分与交互             • 数据详细设计
+    • 技术路线选型                • 整体流程/时序              • 代码级详细设计
+```
+
+### Phase A: 总体设计（可选，超大型项目/全新系统）
+
+适用于：**全新系统搭建**、**战略级项目**、**涉及多业务域的复杂项目**
+
+#### A.1 总体设计重点关注
+
+| 关注点 | 说明 | 产出 |
+|-------|------|------|
+| **项目定位** | 系统在整体业务架构中的位置、解决的问题、创造的价值 | 项目定位说明书 |
+| **项目边界** | 与周边系统的边界划分、职责归属、集成关系 | 上下文图 (Context Diagram) |
+| **核心能力** | 系统提供的核心业务能力、能力地图 | 能力地图 (Capability Map) |
+| **技术路线** | 宏观技术选型、技术栈组合、演进路线 | 技术路线规划 |
+
+#### A.2 总体设计文档结构
+
+```markdown
+# 总体设计说明书
+
+## 1. 项目概述
+### 1.1 项目背景与目标
+### 1.2 项目范围与边界
+### 1.3 项目定位（在整体架构中的位置）
+
+## 2. 业务上下文
+### 2.1 上下文图（与外部系统关系）
+### 2.2 利益相关者分析
+### 2.3 业务事件与响应
+
+## 3. 核心能力规划
+### 3.1 能力地图
+### 3.2 能力分层（基础能力/核心能力/增值能力）
+### 3.3 能力演进路线
+
+## 4. 宏观技术路线
+### 4.1 技术选型原则
+### 4.2 技术栈组合
+### 4.3 技术演进规划
+
+## 5. 风险评估与应对
+```
+
+---
+
+### Phase B: 概要设计（大型项目/新项目必须）
+
+适用于：**大型需求**、**新项目从0到1搭建**、**涉及架构变更的需求**
+
+#### B.1 概要设计重点关注
+
+概要设计关注**宏观架构**和**全局视角**，回答"系统如何整体组织"：
+
+| 关注点 | 说明 | 产出 |
+|-------|------|------|
+| **架构五视图** | 从五个维度描述系统架构 | 五视图架构图 |
+| **分层架构** | 系统的层次划分、各层职责、层间交互 | 分层架构图 |
+| **领域模型** | 核心业务领域、领域边界、领域关系 | 领域图 (Domain Diagram) |
+| **模块划分** | 系统模块划分、模块职责、模块关系 | 模块结构图 |
+| **整体流程** | 核心业务流程的全局视图 | 整体流程图/时序图 |
+
+#### B.2 架构五视图 ⭐ 核心
+
+概要设计必须包含**架构五视图**：
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         架构五视图 (Architectural Views)                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
+│   1. 逻辑架构     │  │   2. 运行架构     │  │   3. 代码架构     │
+│   (Logic View)   │  │   (Runtime View) │  │   (Code View)    │
+├──────────────────┤  ├──────────────────┤  ├──────────────────┤
+│ • 系统功能模块   │  │ • 运行时组件     │  │ • 代码组织方式   │
+│ • 模块职责划分   │  │ • 进程/线程模型  │  │ • 目录结构规范   │
+│ • 模块依赖关系   │  │ • 通信机制       │  │ • 包/命名空间    │
+│ • 领域模型       │  │ • 并发/并行策略  │  │ • 代码分层       │
+└──────────────────┘  └──────────────────┘  └──────────────────┘
+         │                     │                     │
+         └─────────────────────┼─────────────────────┘
+                               ▼
+                  ┌──────────────────┐
+                  │   4. 数据架构     │
+                  │   (Data View)    │
+                  ├──────────────────┤
+                  │ • 数据模型       │
+                  │ • 数据存储策略   │
+                  │ • 数据流转       │
+                  │ • 数据一致性     │
+                  └──────────────────┘
+                               │
+                               ▼
+                  ┌──────────────────┐
+                  │   5. 部署架构     │
+                  │   (Deployment)   │
+                  ├──────────────────┤
+                  │ • 物理部署拓扑   │
+                  │ • 网络架构       │
+                  │ • 高可用设计     │
+                  │ • 扩容策略       │
+                  └──────────────────┘
+```
+
+##### B.2.1 逻辑架构视图
+
+描述系统的功能模块划分和职责：
+
+```markdown
+### 逻辑架构视图
+
+#### 模块结构图
+```mermaid
+flowchart TB
+    subgraph "表示层"
+        Web["Web 界面"]
+        Mobile["移动端"]
+        Admin["管理后台"]
+    end
+
+    subgraph "应用层"
+        API["API Gateway"]
+        BFF["BFF 层"]
+    end
+
+    subgraph "领域层"
+        Order["订单域"]
+        Payment["支付域"]
+        Inventory["库存域"]
+    end
+
+    subgraph "基础设施层"
+        DB[(数据库)]
+        Cache[(缓存)]
+        MQ[(消息队列)]
+    end
+
+    Web --> API
+    Mobile --> API
+    API --> BFF
+    BFF --> Order
+    BFF --> Payment
+    Order --> DB
+    Order --> Cache
+    Payment --> MQ
+```
+
+#### 模块职责表
+
+| 模块 | 职责 | 对外接口 | 依赖模块 |
+|-----|------|---------|---------|
+| 订单域 | 订单生命周期管理、状态流转 | OrderService | 库存域、支付域 |
+| 支付域 | 支付处理、退款、对账 | PaymentService | 订单域、第三方支付 |
+| 库存域 | 库存扣减、预占、释放 | InventoryService | 无 |
+```
+
+##### B.2.2 运行架构视图
+
+描述系统的运行时行为和交互：
+
+```markdown
+### 运行架构视图
+
+#### 运行时组件图
+```mermaid
+flowchart LR
+    Client["客户端"]
+    LB["负载均衡"]
+    API1["API 实例 1"]
+    API2["API 实例 2"]
+    Worker["异步任务 worker"]
+    DB[(数据库)]
+    Cache[(Redis)]
+    MQ["消息队列"]
+
+    Client --> LB
+    LB --> API1
+    LB --> API2
+    API1 --> DB
+    API1 --> Cache
+    API1 --> MQ
+    MQ --> Worker
+    Worker --> DB
+```
+
+#### 并发模型
+- **Web 请求**: 每请求每线程，线程池大小 100
+- **异步任务**: 消费者并行度 5
+- **定时任务**: 单机执行，分布式锁保证唯一
+```
+
+##### B.2.3 代码架构视图
+
+描述代码的组织和分层：
+
+```markdown
+### 代码架构视图
+
+#### 目录结构
+```
+project/
+├── app/                      # 应用层
+│   ├── api/                  # API 接口
+│   ├── job/                  # 定时任务
+│   └── consumer/             # MQ 消费者
+├── domain/                   # 领域层
+│   ├── order/                # 订单域
+│   │   ├── model/            # 领域模型
+│   │   ├── repository/       # 仓储接口
+│   │   └── service/          # 领域服务
+│   ├── payment/              # 支付域
+│   └── inventory/            # 库存域
+├── infrastructure/           # 基础设施层
+│   ├── persistence/          # 数据持久化
+│   ├── cache/                # 缓存实现
+│   └── messaging/            # 消息实现
+└── shared/                   # 共享组件
+    ├── common/               # 通用工具
+    └── constants/            # 常量定义
+```
+
+#### 代码分层规范
+| 层 | 职责 | 允许依赖 |
+|---|------|---------|
+| 表示层 | HTTP 请求处理、参数校验 | 应用层 |
+| 应用层 | 流程编排、事务控制 | 领域层 |
+| 领域层 | 业务逻辑、领域模型 | 基础设施层(接口) |
+| 基础设施层 | 技术实现 | 无 |
+```
+
+##### B.2.4 数据架构视图
+
+描述数据模型和存储策略：
+
+```markdown
+### 数据架构视图
+
+#### 数据模型概览
+```mermaid
+erDiagram
+    ORDER ||--o{ ORDER_ITEM : contains
+    ORDER ||--|| PAYMENT : has
+    ORDER ||--|| REFUND : may_have
+    ORDER }|--|| INVENTORY : uses
+
+    ORDER {
+        bigint id PK
+        varchar order_no
+        bigint user_id
+        decimal total_amount
+        int status
+    }
+
+    ORDER_ITEM {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id
+        int quantity
+        decimal price
+    }
+```
+
+#### 存储策略
+| 数据类型 | 存储 | 策略 | 说明 |
+|---------|------|------|------|
+| 订单数据 | MySQL | 分库分表 | 按 user_id 分片 |
+| 商品数据 | MySQL | 主从复制 | 读多写少 |
+| 热点数据 | Redis | 集群 | 订单状态缓存 |
+| 日志数据 | ES | 索引 | 可搜索日志 |
+```
+
+##### B.2.5 部署架构视图
+
+描述系统的物理部署：
+
+```markdown
+### 部署架构视图
+
+#### 部署拓扑
+```mermaid
+flowchart TB
+    User["用户"]
+    CDN["CDN"]
+    LB["负载均衡\nNginx"]
+
+    subgraph "K8s 集群"
+        API["API Pod\nx3"]
+        Worker["Worker Pod\nx2"]
+    end
+
+    subgraph "数据层"
+        MySQL[(MySQL\n主从)]
+        Redis[(Redis\n哨兵)]
+        MQ[(RabbitMQ\n集群)]
+    end
+
+    User --> CDN
+    CDN --> LB
+    LB --> API
+    API --> MySQL
+    API --> Redis
+    API --> MQ
+    MQ --> Worker
+```
+
+#### 高可用设计
+- **API 层**: 3 实例 + K8s HPA
+- **数据库**: 主从复制 + 自动故障转移
+- **缓存**: Redis 哨兵模式
+- **消息**: RabbitMQ 镜像队列
+```
+
+#### B.3 概要设计其他核心图表
+
+除了架构五视图，概要设计还必须包含：
+
+##### B.3.1 领域图 (Domain Diagram)
+
+```mermaid
+flowchart TB
+    subgraph "订单域"
+        Order["订单"]
+        OrderItem["订单项"]
+        OrderStatus["订单状态"]
+    end
+
+    subgraph "支付域"
+        Payment["支付单"]
+        Refund["退款单"]
+        PaymentStatus["支付状态"]
+    end
+
+    subgraph "库存域"
+        Inventory["库存"]
+        InventoryLock["库存锁定"]
+    end
+
+    Order --> OrderItem
+    Order --> OrderStatus
+    Order --> Payment
+    Payment --> Refund
+    Payment --> PaymentStatus
+    Order --> InventoryLock
+    InventoryLock --> Inventory
+```
+
+##### B.3.2 模块交互图
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant OrderService
+    participant PaymentService
+    participant InventoryService
+    participant DB
+
+    Client->>API: 创建订单
+    API->>InventoryService: 检查库存
+    InventoryService-->>API: 库存充足
+    API->>OrderService: 创建订单
+    OrderService->>DB: 保存订单
+    OrderService-->>API: 订单创建成功
+    API->>PaymentService: 发起支付
+    PaymentService-->>API: 支付链接
+    API-->>Client: 返回支付链接
+```
+
+##### B.3.3 整体逻辑流程图
+
+```mermaid
+flowchart TD
+    Start([开始]) --> CheckInventory{检查库存}
+    CheckInventory -- 不足 --> Error1[返回库存不足]
+    CheckInventory -- 充足 --> CreateOrder[创建订单]
+    CreateOrder --> LockInventory[锁定库存]
+    LockInventory --> CreatePayment[创建支付单]
+    CreatePayment --> ReturnURL[返回支付链接]
+    ReturnURL --> UserPay[用户支付]
+    UserPay -- 成功 --> UpdateOrder[更新订单状态]
+    UserPay -- 失败 --> ReleaseInventory[释放库存]
+    UpdateOrder --> Notify[发送通知]
+    Notify --> End([结束])
+    ReleaseInventory --> End
+    Error1 --> End
+```
+
+##### B.3.4 整体逻辑时序图
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant C as 客户端
+    participant OS as 订单服务
+    participant IS as 库存服务
+    participant PS as 支付服务
+    participant NS as 通知服务
+    participant DB as 数据库
+
+    U->>C: 提交订单
+    C->>OS: 创建订单请求
+    OS->>IS: 检查并锁定库存
+    IS->>DB: 更新库存
+    IS-->>OS: 锁定成功
+    OS->>DB: 保存订单
+    OS->>PS: 创建支付单
+    PS-->>OS: 支付链接
+    OS-->>C: 订单创建成功
+    C-->>U: 跳转支付
+
+    U->>PS: 完成支付
+    PS->>OS: 支付回调
+    OS->>DB: 更新订单状态
+    OS->>NS: 发送支付成功通知
+    NS->>U: 推送通知
+```
+
+##### B.3.5 用例图 (Use Case Diagram)
+
+```mermaid
+flowchart TB
+    subgraph "系统边界"
+        UC1["创建订单"]
+        UC2["查询订单"]
+        UC3["取消订单"]
+        UC4["申请退款"]
+        UC5["审核退款"]
+        UC6["处理退款"]
+    end
+
+    Buyer["买家"]
+    Seller["卖家"]
+    Admin["管理员"]
+    System["系统"]
+
+    Buyer --> UC1
+    Buyer --> UC2
+    Buyer --> UC3
+    Buyer --> UC4
+    Seller --> UC2
+    Admin --> UC5
+    System --> UC6
+```
+
+#### B.4 概要设计文档结构
+
+```markdown
+# 概要设计说明书
+
+## 1. 概述
+### 1.1 设计目标
+### 1.2 设计范围
+### 1.3 术语定义
+
+## 2. 逻辑架构视图
+### 2.1 模块划分
+### 2.2 模块职责
+### 2.3 模块依赖关系
+### 2.4 领域模型
+
+## 3. 运行架构视图
+### 3.1 运行时组件
+### 3.2 进程/线程模型
+### 3.3 通信机制
+### 3.4 并发策略
+
+## 4. 代码架构视图
+### 4.1 目录结构
+### 4.2 代码分层
+### 4.3 包/模块组织
+
+## 5. 数据架构视图
+### 5.1 数据模型概览
+### 5.2 数据存储策略
+### 5.3 数据流转
+
+## 6. 部署架构视图
+### 6.1 部署拓扑
+### 6.2 高可用设计
+### 6.3 扩容策略
+
+## 7. 核心流程
+### 7.1 领域图
+### 7.2 模块交互图
+### 7.3 整体逻辑流程图
+### 7.4 整体逻辑时序图
+### 7.5 用例图
+
+## 8. 非功能设计
+### 8.1 性能设计
+### 8.2 安全设计
+### 8.3 可靠性设计
+```
+
+---
+
+### Phase C: 详细设计（所有规模项目必须）
+
+详细设计在概要设计的基础上，对每个模块进行**深入的、代码级的设计**。
+
+详细设计内容参考已有的 "6-design. 整体设计与详细设计的图表规范" 章节。
+
+---
+
+### 需求规模与文档层级对应
+
+| 需求规模 | 设计阶段 | 产出文档 |
 |---------|---------|---------|
-| **小型需求** | 功能点 ≤ 3 个,影响模块 ≤ 2 个,预计工作量 ≤ 3 人天 | 合并版设计文档(概要与详细合一) |
-| **中型需求** | 功能点 3~10 个,影响模块 2~5 个,预计工作量 ≤ 10 人天 | 概要设计 + 详细设计 |
-| **大型需求** | 功能点 > 10 个,影响模块 > 5 个,预计工作量 > 10 人天 | 总体设计 + 概要设计 + 详细设计 |
+| **小型需求** | 直接详细设计 | tech-design.md（合并） |
+| **中型需求** | 概要设计 + 详细设计 | tech-design-outline.md + tech-design-detail.md |
+| **大型需求/新项目** | 总体设计(可选) + 概要设计 + 详细设计 | tech-design-overview.md + tech-design-outline.md + tech-design-detail.md |
 
 ### 4-entry. 入口清单生成 ⭐ v2.0 核心
 
@@ -1728,24 +2512,190 @@ sequenceDiagram
 
 ---
 
-## 版本管理
+## 版本管理 ⭐ 更新
 
-### 版本号规范
+### 技术设计文档版本规范
 
-采用语义化版本号(SemVer)格式: `主版本号.次版本号.修订号`
+技术设计文档采用 `tech-design_v{N}.md` 格式进行版本管理：
 
-- **主版本号(Major)**: 重大架构变更、不兼容的接口改动
-- **次版本号(Minor)**: 新增功能模块、新增接口、向前兼容的功能扩展
-- **修订号(Patch)**: Bug 修复、文档错误更正、小幅优化
+**版本规则：**
+- **初始版本**: `tech-design.md` 或 `tech-design_v1.md`
+- **修订版本**: `tech-design_v2.md`, `tech-design_v3.md`, ...
+  - PRD 升级后重新生成
+  - tech-review 评审后修改
+  - 用户主动修改需求
+- **最新版本**: 自动检索并使用最大版本号
 
-### 版本联动机制
+**与 PRD 版本联动：**
 
-技术设计文档的版本必须与 PRD 文档的版本联动:
+| PRD 版本 | 技术设计版本 | 说明 |
+|---------|-------------|------|
+| prd_v1.md | tech-design_v1.md | 初始配套版本 |
+| prd_v2.md | tech-design_v2.md | PRD 升级后，技术设计同步升级 |
+| prd_v3.md | tech-design_v3.md | 再次修改后 |
+
+> **注意**: 技术设计文档版本与 PRD 版本保持一致，方便追溯对应关系。
+
+### 文档命名规范
+
+```
+技术设计主文档: tech-design_v{N}.md
+API 契约文档:   contracts/api-contract_v{N}.yaml
+数据模型文档:   data-model/data-model_v{N}.md
+调研报告:       research/tech-research_v{N}-YYYYMMDD.md
+```
+
+**版本索引文件：**
+
+```json
+// .aisdd/workspaces/session_xxx/tech_design_versions.json
+{
+  "requirement_id": "REQ-20240115143052012",
+  "prd_version": 2,
+  "versions": [
+    {
+      "version": 1,
+      "files": {
+        "tech-design": "tech-design_v1.md",
+        "api-contract": "contracts/api-contract_v1.yaml",
+        "data-model": "data-model/data-model_v1.md"
+      },
+      "status": "superseded",
+      "created_at": "2024-01-15T10:00:00Z",
+      "reason": "初始版本",
+      "prd_reference": "prd_v1.md"
+    },
+    {
+      "version": 2,
+      "files": {
+        "tech-design": "tech-design_v2.md",
+        "api-contract": "contracts/api-contract_v2.yaml",
+        "data-model": "data-model/data-model_v2.md"
+      },
+      "status": "current",
+      "created_at": "2024-01-20T14:00:00Z",
+      "reason": "PRD V2 升级后同步修订",
+      "prd_reference": "prd_v2.md",
+      "changes": {
+        "added": ["超时自动关闭接口", "超时任务调度"],
+        "modified": ["退款接口返回字段", "订单状态机"],
+        "removed": ["人工审核相关接口"]
+      },
+      "previous_version": 1
+    }
+  ],
+  "latest_version": 2
+}
+```
+
+### 触发技术设计版本升级的场景
+
+1. **PRD 版本升级**
+   - PRD 生成 v2/v3 等新版本
+   - 技术设计必须同步生成对应版本
+
+2. **tech-review 评审后修改**
+   - 评审发现设计问题需要修改
+   - 生成新版本并标注变更
+
+3. **用户主动修改需求**
+   - 用户说"我要修改技术方案"
+   - 进入澄清 → 生成新版本
+
+### 自动检测最新 PRD 版本
+
+```python
+def get_latest_prd_for_tech_design(workspace_path: str) -> tuple[str, int]:
+    """获取最新版本的 PRD 文件路径和版本号"""
+    versions_file = f"{workspace_path}/prd_versions.json"
+
+    if os.path.exists(versions_file):
+        with open(versions_file, 'r') as f:
+            prd_versions = json.load(f)
+        latest = prd_versions['latest_version']
+        return f"{workspace_path}/prd_v{latest}.md", latest
+
+    # 兼容旧版本
+    if os.path.exists(f"{workspace_path}/prd.md"):
+        return f"{workspace_path}/prd.md", 1
+
+    return None, 0
+
+# 使用示例
+prd_file, prd_version = get_latest_prd_for_tech_design(workspace)
+print(f"使用 PRD V{prd_version}: {prd_file}")
+```
+
+### 技术设计变更标注
+
+新版本技术设计必须标注相对于旧版本的变化：
+
+```markdown
+# 技术设计文档 - V2
+
+> **版本信息**
+> - 当前版本: V2
+> - 上一版本: V1 (tech-design_v1.md)
+> - 关联 PRD: prd_v2.md (PRD V2)
+> - 升级原因: PRD V2 升级后同步修订
+> - 升级时间: 2024-01-20
+
+---
+
+## 版本变更摘要
+
+### 接口变更
+
+#### 新增接口 ✅
+- `POST /api/v1/refunds/timeout-check` - 超时检查任务触发接口
+- `GET /api/v1/refunds/timeout-list` - 查询超时退款列表
+
+#### 修改接口 🔄
+- `POST /api/v1/refunds/apply` - 返回值增加 `estimatedCompletionTime` 字段
+
+#### 删除接口 ❌
+- `POST /api/v1/refunds/manual-review` - 移除人工审核接口（改为全自动）
+
+### 数据模型变更
+
+#### 新增字段 ✅
+- `refund_records.timeout_at` - 超时时间戳
+- `refund_records.auto_closed` - 是否自动关闭标记
+
+#### 修改字段 🔄
+- `refund_records.amount` - 类型从 DECIMAL(10,2) 改为 DECIMAL(12,2)
+
+### 技术方案变更
+
+#### 新增组件 ✅
+- 添加定时任务 `RefundTimeoutJob` - 扫描并关闭超时退款
+
+#### 修改逻辑 🔄
+- 审核流程从"人工+自动"改为"全自动"
+
+---
+
+## 正文
+
+[技术设计正文...]
+
+### 5.1 接口设计
+
+#### 5.1.3 超时检查任务触发接口 ✅【新增】
+
+> **变更说明**: V2 新增接口，用于手动触发超时检查任务
+
+...
+```
+
+### 版本联动机制（修订）
 
 | PRD 变更类型 | 技术设计文档操作 | 版本变更 |
 |------------|----------------|---------|
-| 新增功能需求 | 新增对应的设计章节 + 入口定义 + 数据流 | 次版本号 +1 |
-| 修改/删除现有需求 | 修改或删除对应设计内容 + 更新入口/数据流 | 次版本号 +1 |
+| PRD 生成 V2/V3 | 生成对应版本 tech-design_v2.md | 跟随 PRD 版本 |
+| 新增功能需求 | 新增对应的设计章节 + 入口定义 + 数据流 | 跟随 PRD 版本 |
+| 修改/删除现有需求 | 修改或删除对应设计内容 + 更新入口/数据流 | 跟随 PRD 版本 |
+| tech-review 评审后修改 | 根据评审意见修改生成新版本 | 版本 +1 |
 | 仅修正 PRD 文字/格式 | 无需变更设计文档 | 不变更 |
 | 架构级重大调整 | 重新设计并标注废弃内容 | 主版本号 +1 |
 
@@ -1871,6 +2821,51 @@ data-model.md
 └── 类图方法签名与 tech-design.md 的时序图保持一致
 ```
 
+### Git 提交规范
+
+技术设计文档生成完成后，必须执行 Git 提交：
+
+```bash
+# 1. 检查当前分支（应在 design/xxx 分支）
+git branch --show-current
+
+# 2. 查看变更
+git status
+
+# 3. 添加所有设计文档
+git add .aisdd/workspaces/session_xxx/
+
+# 4. 生成提交信息（遵循 Conventional Commits）
+# 格式: type(scope): subject
+#
+# [optional body]
+#
+# Refs: requirement-id
+
+REQUIREMENT_ID=$(cat .aisdd/workspaces/session_xxx/prd_final.lock.md | grep -o 'REQ-[0-9]*' | head -1)
+
+git commit -m "docs(tech-design): generate technical design documents
+
+- Add tech-design.md with architecture and entry points
+- Add api-contract.yaml with OpenAPI 3.1 definitions
+- Add data-model.md with E-R diagrams and DDL
+- Add tech-research report with technology evaluation
+
+Refs: $REQUIREMENT_ID"
+
+# 5. 推送到远程
+git push
+
+echo "✅ 技术设计文档已提交到远程分支"
+```
+
+**提交信息规范**（参考 git-opt skill）：
+- **type**: `docs`（文档类产出）
+- **scope**: `tech-design`（技术设计）
+- **subject**: 简短描述
+- **body**: 列出主要产出物
+- **Refs**: 关联需求ID
+
 ## 相关 Skill
 
 - **前置 Skill**:
@@ -1881,3 +2876,31 @@ data-model.md
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
   - [task-planner](../task-planner/SKILL.md) - 基于设计拆分任务(可按入口拆分任务)
   - [adr-generator](../adr-generator/SKILL.md) - 将调研结论归档为 ADR（建议）
+
+---
+
+## 下一步引导
+
+技术设计文档生成完成后，建议执行 **tech-review** skill 进行技术设计评审：
+
+```bash
+# 执行技术设计评审
+tech-review
+```
+
+**tech-review 将执行：**
+- 检查技术设计完整性（入口清单、数据流、时序图）
+- 验证与 PRD 的可追溯性
+- 检查架构合理性
+- 评估实现风险
+
+**评审通过后**，请继续执行 **task-planner** 拆分开发任务：
+
+```bash
+# 执行任务拆分
+task-planner
+```
+
+> ⚠️ **注意**: 
+> - 小型需求或快速迭代可跳过 tech-review，直接进入 task-planner
+> - 大型项目或架构复杂变更强烈建议先执行 tech-review

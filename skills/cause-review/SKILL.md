@@ -6,25 +6,27 @@ description: >
   以错误堆栈/日志/用户反馈为输入，通过知识库关联检索、代码定位、5Why 根因分析，
   逐层追溯到最底层原因，并回溯当时的需求背景与设计方案；最终将问题分类为
   Bug 或未实现需求，等待用户指令后转为 bug-fix 任务或新需求，并生成结构化复盘文档；
-  用户确认"复盘归档"后将文档归档到 .aisdd/review/ 目录。
+  用户确认"复盘归档"后将文档归档到 .aisdd/case_review/ 目录。
+  当用户口头提到 case-review 或 case review 时，也按 cause-review skill 处理。
 trigger:
   - 用户输入错误堆栈 / 日志片段 / 用户反馈
   - 用户手动执行 cause-review
+  - 用户明确提到 case-review / case review
 commands:
   cause-start:    启动复盘流程（接收错误信息作为输入）
   cause-classify: 对当前已完成 5Why 的问题进行分类（Bug / 未实现需求）
   cause-fix:      将问题转为 Bug Fix 子任务（输出给 task-planner）
   cause-feature:  将问题转为新需求子任务（输出给 mrd-generator）
-  cause-archive:  确认复盘归档，将文档存入 .aisdd/review/
+  cause-archive:  确认复盘归档，将文档存入 .aisdd/case_review/
 dependencies:
   - knowledge-init
   - mrd-generator
   - task-planner
 output:
   - .aisdd/workspaces/session_xxx/cause-review_draft.md（复盘草稿）
-  - .aisdd/review/RETRO-{YYYYMMDD}-{slug}.md（归档后的正式复盘文档）
-  - .aisdd/review/tasks/BUGFIX-{ID}.md（Bug Fix 子任务，可选）
-  - .aisdd/review/tasks/FEATURE-{ID}.md（新需求子任务，可选）
+  - .aisdd/case_review/RETRO-{YYYYMMDD}-{slug}.md（归档后的正式复盘文档）
+  - .aisdd/case_review/tasks/BUGFIX-{ID}.md（Bug Fix 子任务，可选）
+  - .aisdd/case_review/tasks/FEATURE-{ID}.md（新需求子任务，可选）
 templates:
   - skills/cause-review/templates/cause-review-template.md
 tags: [cause-review, 5why, root-cause, bug, incident, postmortem, knowledge-base]
@@ -37,6 +39,8 @@ tags: [cause-review, 5why, root-cause, bug, incident, postmortem, knowledge-base
 复盘 Skill 是问题驱动的**逆向追溯引擎**。它不是简单地记录"发生了什么"，而是通过系统性的 5Why 分析，从表象问题一层层深挖到根本原因，再回溯到最初的需求背景和设计决策，最终形成完整的因果闭环。
 
 > **核心理念**: "修复 Bug 很容易，理解 Bug 从哪里来才是真正的价值"。
+>
+> **别名兼容**: 如果用户在对话里说的是 `case-review` 或 `case review`，统一视为调用 `cause-review`，不要当成新的独立 skill。
 
 ### 核心流程概览
 
@@ -669,6 +673,7 @@ slug 生成规则:
 5. **子任务瘦身**: Bug Fix 和 Feature 子任务文档要**精简**，只包含必要信息，详细分析保留在主复盘文档中。
 6. **归档不可逆**: 执行 `cause-archive` 后，复盘文档进入 review 目录，后续修改需记录变更。
 7. **根因未确认不归档**: 如果根本原因仍不明确（标注为"根因待确认"），不允许执行归档，须继续分析。
+8. **别名归一**: 用户说 `case-review` / `case review` 时，统一按 `cause-review` 处理，输出目录、命令名和归档规范仍以 `cause-review` 为准。
 
 ---
 

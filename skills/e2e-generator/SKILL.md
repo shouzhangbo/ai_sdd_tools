@@ -410,3 +410,31 @@ JSON Path 示例:
   - [e2e-executor](../e2e-executor/SKILL.md) - 执行测试用例、采集覆盖率、生成测试报告
 - **关联 Skill**:
   - [constitution](../constitution/SKILL.md) - 测试范围约束
+
+---
+
+## 下一步引导
+
+E2E 测试用例生成完成后，请继续执行 **e2e-executor** skill 运行端到端测试：
+
+```bash
+# 执行 E2E 测试
+e2e-executor
+```
+
+**e2e-executor 将执行：**
+- 部署被测系统（如有需要）
+- 执行所有 E2E 测试用例
+- 采集测试覆盖率
+- 生成测试报告
+
+**预期产出：**
+- `e2e-test-report.md` - 测试执行报告
+- `e2e-coverage-report.html` - 覆盖率报告（HTML 格式）
+- 测试截图和视频（失败时）
+
+**E2E 测试通过后**，可选择：
+1. 执行 **delivery-archive** 进行交付归档
+2. 创建 Pull Request 合并代码
+
+> ⚠️ **注意**: 如果 E2E 测试失败，需要修复代码或更新测试用例后重新执行。

@@ -7,7 +7,7 @@
 ### 核心特性
 
 - **Git 风格子命令**：`ai-skill <command>` 操作直观
-- **多 Agent 支持**：同时安装到 `.claude/skills/`、`.cursor/skills/`、`.catpaw/skills/`
+- **多 Agent 支持**：同时安装到 `.claude/skills/`、`.cursor/skills/`、`.catpaw/skills/`、`.codex/skills/`
 - **Shell 兼容**：支持 Bash 和 Zsh
 - **全局可用**：注册后可在任意目录下执行
 
@@ -77,7 +77,7 @@ ai-skill -h
 
 | 选项 | 缩写 | 说明 |
 |------|------|------|
-| `--targets <列表>` | — | 指定安装目标，逗号分隔。可选值：`claude`, `cursor`, `catpaw`。默认全部 |
+| `--targets <列表>` | — | 指定安装目标，逗号分隔。可选值：`claude`, `cursor`, `catpaw`, `codex`。默认全部 |
 | `--skills <列表>` | — | 指定 Skill 名称，逗号分隔。默认全部 |
 | `--dry-run` | — | 模拟运行，不实际修改任何文件 |
 | `-f, --force` | — | 强制覆盖已有文件 / 静默确认删除 |
@@ -91,6 +91,7 @@ ai-skill -h
 | `claude` | 项目/.claude/skills/ | Claude Code (Anthropic) |
 | `cursor` | 项目/.cursor/skills/ | Cursor IDE |
 | `catpaw` | 项目/.catpaw/skills/ | CatPaw IDE |
+| `codex` | 项目/.codex/skills/ | OpenAI Codex CLI |
 
 ---
 
@@ -129,6 +130,7 @@ your-project/
 │   └── tech-review/
 ├── .cursor/skills/                 # Cursor Skills ← 新增（同上结构）
 ├── .catpaw/skills/                 # CatPaw Skills ← 新增（同上结构）
+├── .codex/skills/                  # OpenAI Codex Skills ← 新增（从 .claude/skills 复制）
 └── ...                             # 你原有的项目代码
 ```
 
@@ -174,7 +176,7 @@ ai-skill init --dry-run -v
 ```
 
 **执行效果**：
-1. 将所有 Skills 复制到 `.claude/skills/`、`.cursor/skills/`、`.catpaw/skills/`
+1. 将所有 Skills 复制到 `.claude/skills/`、`.cursor/skills/`、`.catpaw/skills/`、`.codex/skills/`
 2. 在项目根目录生成 `.aisdd` JSON 配置文件，记录版本和安装信息
 
 `.aisdd` 配置文件示例：
@@ -184,7 +186,7 @@ ai-skill init --dry-run -v
   "version": "1.0.0",
   "initializedAt": "2026-04-20T05:30:38.759Z",
   "source": "/Users/houzhangbo/workspace/ai_pipline_skill/skills",
-  "targets": ["claude", "cursor", "catpaw"],
+  "targets": ["claude", "cursor", "catpaw", "codex"],
   "skills": [
     { "name": "task-planner", "version": "2.0.0", "installedAt": "..." },
     { "name": "knowledge-init", "version": "2.0.0", "installedAt": "..." }
@@ -308,6 +310,10 @@ ai-skill status /path/to/project
   ...
 
 ▶ CatPaw (.catpaw/skills/)
+  ✔ delivery-archive
+  ...
+
+▶ OpenAI Codex (.codex/skills/)
   ✔ delivery-archive
   ...
 ```
@@ -466,7 +472,8 @@ your-project/                  # 你的项目
 ├── .aisdd                     # 配置文件（init 时生成）
 ├── .claude/skills/            # Claude Code 读取此目录
 ├── .cursor/skills/            # Cursor 读取此目录
-└── .catpaw/skills/            # CatPaw 读取此目录
+├── .catpaw/skills/            # CatPaw 读取此目录
+└── .codex/skills/             # OpenAI Codex 读取此目录（从 .claude/skills 复制）
 ```
 
 ---

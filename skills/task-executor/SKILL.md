@@ -179,13 +179,60 @@ C. 标记为已知豁免，需用户确认
 
 ### Phase 0: 启动与状态恢复 ⭐ v2.0 新增
 
-#### 0.1 加载输入
+#### 0.1 加载输入 ⭐ 版本检测
 
 ```yaml
 必须加载:
   - .aisdd/workspaces/session_xxx/task_manifest.json (任务定义)
   - .aisdd/workspaces/session_xxx/task_state.json (运行状态,如存在)
   - .aisdd/Constitution.md (宪法约束，已在 Phase -1 完成检查，执行期持续参考)
+  - 自动检测最新版本的技术设计文档 (用于任务上下文中的参考)
+```
+
+**文档版本说明：**
+
+Task Executor 本身通过 `task_manifest.json` 获取任务定义，但任务中的 `precise_context` 可能包含对技术设计文档的引用。
+
+版本检测规则：
+1. **优先使用 task_manifest 中的版本**: 如果 task_manifest 明确指定了技术设计文档路径，使用该路径
+2. **自动检测最新版本**: 如果未指定或指定为 "latest"，自动检测最新版本
+
+```python
+def resolve_doc_reference(doc_ref: str, workspace: str) -> str:
+    """解析文档引用，支持版本检测"""
+    if doc_ref == "latest" or doc_ref == "auto":
+        # 自动检测最新版本
+        versions_file = f"{workspace}/tech_design_versions.json"
+        if os.path.exists(versions_file):
+            with open(versions_file, 'r') as f:
+                info = json.load(f)
+            latest = info['latest_version']
+            return f"{workspace}/tech-design_v{latest}.md"
+        return f"{workspace}/tech-design.md"
+
+    # 如果包含版本号，直接使用
+    return doc_ref
+```
+
+**版本一致性检查：**
+
+在断点续跑时，检查 task_manifest 版本与当前最新版本是否一致：
+
+```python
+def check_manifest_version(manifest: dict, workspace: str):
+    """检查任务清单版本是否与最新文档版本一致"""
+    manifest_version = manifest.get('tech_design_version', 1)
+
+    versions_file = f"{workspace}/tech_design_versions.json"
+    if os.path.exists(versions_file):
+        with open(versions_file, 'r') as f:
+            info = json.load(f)
+        latest_version = info['latest_version']
+
+        if manifest_version != latest_version:
+            print(f"⚠️ 警告: 任务清单基于技术设计 V{manifest_version}，但最新版本是 V{latest_version}")
+            print(f"   建议: 重新执行 task-planner 生成基于最新版本的任务清单")
+            print(f"   或: 确认是否继续使用当前版本")
 ```
 
 #### 0.2 判断执行模式
@@ -302,47 +349,249 @@ async def execute_plan(manifest, state):
     return state
 ```
 
-#### 1.1.1 Sub Agent 并行分发规则
+#### 1.1.1 Sub Agent 并行分发规则 ⭐ 分支管理增强
 
 ```python
-async def execute_level_parallel(tasks, resolver, state_persister):
+async def execute_level_parallel(tasks, resolver, state_persister, main_branch: str):
     """
     同层任务并行分发 — 强制使用 Sub Agent 或新 Context
+    每个 Sub Agent 在独立分支上工作，最后合并到主分支
     """
+    # 获取当前主开发分支
+    main_dev_branch = main_branch or get_current_branch()
+
     if supports_sub_agent():  # 优先判断当前环境是否支持 sub agent
-        # === 模式 1: Sub Agent 并行 ===
-        # 为每个任务创建独立 Sub Agent，完全隔离 context
+        # === 模式 1: Sub Agent 并行（带分支管理）===
         agents = []
+        branch_map = {}  # 记录 task_id -> branch_name
+
         for task in tasks:
+            task_id = task['id']
+
+            # 为每个任务创建独立分支
+            task_branch = f"{main_dev_branch}-task-{task_id.lower()}"
+            branch_map[task_id] = task_branch
+
+            # 创建并切换到任务分支（从主开发分支切出）
+            create_task_branch(main_dev_branch, task_branch)
+
+            # 解析上下文（包含规范文档）
             context = resolver.resolve(task['precise_context'])
+
+            # 添加规范文档到上下文
+            if 'specifications' in task:
+                context['specifications'] = load_specifications(task['specifications'])
+
+            # 启动 Sub Agent，在独立分支上工作
             agent = launch_sub_agent(
-                prompt=render_task_prompt(task, context),
-                task_id=task['id'],
-                isolated=True   # 每个 agent 拥有独立 context，互不干扰
+                prompt=render_task_prompt_with_git(task, context, task_branch),
+                task_id=task_id,
+                isolated=True,
+                working_branch=task_branch,  # 指定工作分支
+                env_vars={
+                    'TASK_BRANCH': task_branch,
+                    'MAIN_BRANCH': main_dev_branch,
+                    'TASK_ID': task_id
+                }
             )
-            agents.append((task['id'], agent))
-        
+            agents.append((task_id, agent, task_branch))
+
         # 等待所有 sub agent 完成
-        results = await asyncio.gather(*[a.wait() for _, a in agents])
-        return results
-    
+        results = await asyncio.gather(*[a.wait() for _, a, _ in agents])
+
+        # === 合并阶段 ===
+        merge_results = await merge_task_branches(
+            main_dev_branch=main_dev_branch,
+            task_branches=branch_map,
+            results=results
+        )
+
+        return merge_results
+
     else:
-        # === 模式 2: 新 Context 并行（降级方案）===
-        # 在不支持 sub agent 的环境中，为每个任务开启独立 context 窗口
+        # === 模式 2: 新 Context 并行（降级方案，仍带分支管理）===
         log("⚠️ 当前环境不支持 Sub Agent，启用新 Context 并行模式")
         contexts = []
+        branch_map = {}
+
         for task in tasks:
+            task_id = task['id']
+            task_branch = f"{main_dev_branch}-task-{task_id.lower()}"
+            branch_map[task_id] = task_branch
+
+            # 创建任务分支
+            create_task_branch(main_dev_branch, task_branch)
+
             context = resolver.resolve(task['precise_context'])
+            if 'specifications' in task:
+                context['specifications'] = load_specifications(task['specifications'])
+
             ctx = open_new_context(
-                prompt=render_task_prompt(task, context),
-                task_id=task['id'],
-                output_path=get_task_output_path(task['id'])
+                prompt=render_task_prompt_with_git(task, context, task_branch),
+                task_id=task_id,
+                output_path=get_task_output_path(task_id),
+                env_vars={
+                    'TASK_BRANCH': task_branch,
+                    'MAIN_BRANCH': main_dev_branch
+                }
             )
-            contexts.append(ctx)
-        
-        # 等待所有 context 完成并收集结果
-        results = await asyncio.gather(*[c.wait() for c in contexts])
-        return results
+            contexts.append((task_id, ctx, task_branch))
+
+        results = await asyncio.gather(*[c.wait() for _, c, _ in contexts])
+
+        # 合并分支
+        merge_results = await merge_task_branches(
+            main_dev_branch=main_dev_branch,
+            task_branches=branch_map,
+            results=results
+        )
+
+        return merge_results
+
+
+def create_task_branch(main_branch: str, task_branch: str):
+    """从主开发分支创建任务分支"""
+    # 确保在主开发分支上
+    run_git_command(f"git checkout {main_branch}")
+    run_git_command("git pull origin {main_branch}")
+
+    # 创建任务分支
+    run_git_command(f"git checkout -b {task_branch}")
+    run_git_command(f"git push -u origin {task_branch}")
+
+    log(f"✅ 已创建任务分支: {task_branch} (基于 {main_branch})")
+
+
+def load_specifications(specs_config: dict) -> list:
+    """加载规范文档内容"""
+    loaded_specs = []
+    base_path = os.getcwd()
+
+    for spec in specs_config.get('required_specs', []):
+        spec_path = os.path.join(base_path, spec['path'])
+        if os.path.exists(spec_path):
+            with open(spec_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+
+            # 如果指定了章节，提取对应章节
+            if 'sections' in spec and spec['sections']:
+                content = extract_sections(content, spec['sections'])
+
+            loaded_specs.append({
+                'name': spec['name'],
+                'content': content,
+                'reason': spec.get('reason', '')
+            })
+        else:
+            log(f"⚠️ 规范文档不存在: {spec_path}")
+
+    return loaded_specs
+
+
+async def merge_task_branches(main_dev_branch: str, task_branches: dict, results: list) -> list:
+    """
+    将所有任务分支合并到主开发分支
+    处理冲突，如有冲突则提醒人工接管
+    """
+    log(f"\n{'='*60}")
+    log(f"开始合并任务分支到主分支: {main_dev_branch}")
+    log(f"{'='*60}\n")
+
+    # 切换回主开发分支
+    run_git_command(f"git checkout {main_dev_branch}")
+
+    merged_tasks = []
+    conflicted_tasks = []
+
+    for task_id, result in zip(task_branches.keys(), results):
+        task_branch = task_branches[task_id]
+
+        if result['status'] != 'success':
+            log(f"⏭️  任务 {task_id} 执行失败，跳过合并分支 {task_branch}")
+            continue
+
+        try:
+            # 尝试合并任务分支
+            log(f"🔄 合并任务 {task_id} 的分支 {task_branch}...")
+
+            # 先拉取远程最新代码
+            run_git_command(f"git pull origin {main_dev_branch}")
+
+            # 尝试合并
+            merge_output = run_git_command(f"git merge --no-ff {task_branch} -m 'Merge {task_branch} into {main_dev_branch}'")
+
+            log(f"✅ 任务 {task_id} 合并成功")
+            merged_tasks.append({
+                'task_id': task_id,
+                'branch': task_branch,
+                'status': 'merged'
+            })
+
+        except GitMergeConflictError as e:
+            # 合并冲突，需要人工处理
+            log(f"❌ 任务 {task_id} 合并冲突!")
+            log(f"   冲突分支: {task_branch}")
+            log(f"   冲突文件: {e.conflicted_files}")
+
+            # 中止合并
+            run_git_command("git merge --abort")
+
+            conflicted_tasks.append({
+                'task_id': task_id,
+                'branch': task_branch,
+                'conflicted_files': e.conflicted_files,
+                'status': 'conflict'
+            })
+
+    # 推送合并结果到远程
+    if merged_tasks:
+        run_git_command(f"git push origin {main_dev_branch}")
+        log(f"\n✅ 已推送 {len(merged_tasks)} 个任务的合并结果到远程")
+
+    # 处理冲突
+    if conflicted_tasks:
+        log(f"\n{'='*60}")
+        log(f"⚠️ 检测到 {len(conflicted_tasks)} 个任务存在合并冲突")
+        log(f"{'='*60}\n")
+
+        for conflict in conflicted_tasks:
+            log(f"  - 任务 {conflict['task_id']}: {conflict['branch']}")
+            log(f"    冲突文件: {', '.join(conflict['conflicted_files'])}")
+
+        log(f"\n🔧 请人工解决以下冲突后手动合并:")
+        log(f"\n解决步骤:")
+        log(f"  1. git checkout {main_dev_branch}")
+        for conflict in conflicted_tasks:
+            log(f"  2. git merge {conflict['branch']}  # 解决冲突")
+        log(f"  3. git push origin {main_dev_branch}")
+
+        # 保存冲突信息到文件
+        conflict_report = {
+            'main_branch': main_dev_branch,
+            'timestamp': datetime.utcnow().isoformat(),
+            'conflicted_tasks': conflicted_tasks,
+            'merged_tasks': merged_tasks,
+            'manual_resolution_required': True
+        }
+
+        conflict_file = f".aisdd/workspaces/session_xxx/merge_conflicts_{int(time.time())}.json"
+        with open(conflict_file, 'w', encoding='utf-8') as f:
+            json.dump(conflict_report, f, indent=2, ensure_ascii=False)
+
+        log(f"\n📄 冲突报告已保存: {conflict_file}")
+
+        # 抛出异常，提醒人工接管
+        raise MergeConflictException(
+            f"存在 {len(conflicted_tasks)} 个合并冲突需要人工解决",
+            conflicted_tasks=conflicted_tasks,
+            conflict_file=conflict_file
+        )
+
+    log(f"\n{'='*60}")
+    log(f"✅ 所有任务分支合并完成")
+    log(f"{'='*60}\n")
+
+    return results
 ```
 
 > ⚠️ **调用者注意**: 主调度器 `execute_plan` 不得在 `for task in tasks` 循环中 `await` 单个任务——
@@ -415,7 +664,7 @@ sequenceDiagram
   - 任意 Sub Agent 失败不中断其他 Sub Agent 的执行
 ```
 
-#### 2.1 子Agent Prompt 模板 (v2.0)
+#### 2.1 子Agent Prompt 模板 (v2.0) ⭐ 含 Git 分支和规范
 
 ```markdown
 ## 📋 任务执行指令
@@ -424,6 +673,32 @@ sequenceDiagram
 **任务标题**: {{title}}
 **类型**: {{type}} | **层级**: {{layer}}
 **关联入口**: {{entry_point_id}}
+**工作分支**: {{task_branch}}
+**主开发分支**: {{main_branch}}
+
+---
+
+### 🔀 Git 分支信息
+
+⚠️ **重要**: 你在独立分支 `{{task_branch}}` 上工作
+- 所有代码变更提交到此分支
+- 不要切换分支
+- 任务完成后执行 commit 和 push
+- 主调度器会自动合并到 `{{main_branch}}`
+
+```bash
+# 检查当前分支（应该是 {{task_branch}}）
+git branch --show-current
+
+# 任务完成后执行
+git add .
+git commit -m "feat({{scope}}): {{title}}
+
+- {{description}}
+
+Refs: {{task_id}}"
+git push origin {{task_branch}}
+```
 
 ---
 
@@ -459,6 +734,15 @@ sequenceDiagram
 ```go
 {{this.focused_content}}
 ```
+*引用原因: {{this.reason}}*
+{{/each}}
+
+#### 📜 开发规范文档 ⭐ 必须遵守
+
+{{#each specifications}}
+--- {{this.name}} ---
+{{this.content}}
+
 *引用原因: {{this.reason}}*
 {{/each}}
 
@@ -540,6 +824,39 @@ sequenceDiagram
   {{failure_output}}
   ```
 ```
+
+**Step 4 — Git 提交** ⭐
+代码和测试都通过后，提交到你的工作分支:
+
+```bash
+# 1. 检查当前分支（必须是 {{task_branch}}）
+git branch --show-current
+
+# 2. 查看变更
+git status
+
+# 3. 添加所有文件（代码 + 测试）
+git add .
+
+# 4. 提交（遵循 Conventional Commits）
+git commit -m "feat({{task_id}}): {{title}}
+
+- {{description}}
+- 单测覆盖率: {{coverage}}%
+
+Refs: {{task_id}}"
+
+# 5. 推送到远程
+git push origin {{task_branch}}
+
+# 6. 确认推送成功
+git log --oneline -1
+```
+
+> ⚠️ **重要**: 
+> - 必须提交到 `{{task_branch}}` 分支，不是 `{{main_branch}}`
+> - 提交信息必须包含任务ID
+> - 推送成功后任务才算完成
 
 {{else}}
 
@@ -1129,6 +1446,126 @@ stateDiagram-v2
 5. **恢复优先于重跑**: 中断后优先尝试恢复，只有确定无法恢复时才重跑
 6. **Sub Agent 并行是硬约束** ⭐: 同层任务必须并行，任何情况下不得在同一 Context 内串行执行多个任务
 7. **编码任务单测不可省略** ⭐: 未提供单测运行结果的编码任务不得标记为 `success`，测试报告是交付物的一部分
+8. **分支隔离是硬约束** ⭐: 每个 Sub Agent 必须在独立分支上工作，禁止直接在主开发分支上修改
+9. **规范文档必须加载** ⭐: 执行任务前必须根据 task 的 specifications 配置加载对应的规范文档
+10. **合并冲突必须人工处理** ⭐: 自动合并失败时，必须保存冲突报告并通知人工接管
+
+## Git 提交 ⭐
+
+任务执行完成后（所有任务成功或达到最终状态），必须执行 Git 提交（参考 git-opt skill）：
+
+```bash
+# 1. 检查当前分支（非 master）
+CURRENT_BRANCH=$(git branch --show-current)
+if [ "$CURRENT_BRANCH" = "master" ] || [ "$CURRENT_BRANCH" = "main" ]; then
+  echo "❌ 错误: 不能在 master/main 分支上提交"
+  exit 1
+fi
+
+# 2. 查看所有变更
+git status
+
+# 3. 添加所有代码文件
+git add .
+
+# 4. 统计变更信息
+FILE_COUNT=$(git diff --cached --numstat | wc -l)
+INSERTIONS=$(git diff --cached --stat | grep -o '[0-9]* insertions' | grep -o '[0-9]*' || echo 0)
+DELETIONS=$(git diff --cached --stat | grep -o '[0-9]* deletions' | grep -o '[0-9]*' || echo 0)
+
+# 5. 从 task_state.json 提取任务统计
+TASK_STATS=$(cat .aisdd/workspaces/session_xxx/task_state.json | jq -r '
+  [.task_states[] | select(.status == "success")] | length as $completed |
+  [.task_states[] | select(.status == "failed")] | length as $failed |
+  "\($completed) completed, \($failed) failed"
+')
+
+# 6. 生成提交信息
+git commit -m "feat: implement tasks from task_manifest
+
+- Total tasks: $TASK_STATS
+- Files changed: $FILE_COUNT
+- Insertions: ${INSERTIONS}, Deletions: ${DELETIONS}
+- All unit tests passed (see test_report.md)"
+
+# 7. 推送到远程
+git push
+
+echo "✅ 代码已提交到远程分支: $CURRENT_BRANCH"
+```
+
+**提交信息规范**（参考 git-opt skill）：
+- **type**: `feat`（新功能）
+- **scope**: 可选（如 `feat(refund):`）
+- **subject**: 简短描述
+- **body**: 
+  - 任务统计（完成数/失败数）
+  - 文件变更统计
+  - 测试通过说明
+
+---
+
+## 分支管理策略 ⭐
+
+### 多任务并行分支模型
+
+当同一层级有多个任务时，采用**每个 Sub Agent 独立分支**的策略：
+
+```
+main_dev_branch: feature/REQ-001-refund
+├── task_branch: feature/REQ-001-refund-task-t07  (Sub Agent 1)
+├── task_branch: feature/REQ-001-refund-task-t08  (Sub Agent 2)
+├── task_branch: feature/REQ-001-refund-task-t09  (Sub Agent 3)
+└── task_branch: feature/REQ-001-refund-task-t10  (Sub Agent 4)
+```
+
+### 分支生命周期
+
+1. **创建阶段** (Phase 1)
+   - 从主开发分支切出任务分支
+   - 推送到远程
+   - Sub Agent 在任务分支上工作
+
+2. **开发阶段** (Phase 2)
+   - Sub Agent 独立开发，互不干扰
+   - 代码 + 单测完成后提交到任务分支
+   - 推送任务分支到远程
+
+3. **合并阶段** (Phase 3)
+   - 所有任务完成后，统一合并到主开发分支
+   - 使用 `--no-ff` 保留合并历史
+   - 推送合并结果到远程
+
+### 冲突处理策略
+
+| 场景 | 处理方式 | 说明 |
+|-----|---------|------|
+| 修改不同文件 | 自动合并 | Git 自动处理，无冲突 |
+| 修改同一文件不同区域 | 自动合并 | Git 自动处理，无冲突 |
+| 修改同一文件同一区域 | 人工解决 | 需要人工介入解决冲突 |
+| 删除/重命名冲突 | 人工解决 | 需要人工判断 |
+
+### 冲突解决流程
+
+```
+检测到冲突
+    ↓
+自动中止合并 (git merge --abort)
+    ↓
+保存冲突报告到文件
+    ↓
+通知人工接管
+    ↓
+人工执行以下步骤：
+  1. git checkout <main_dev_branch>
+  2. git merge <conflicted_task_branch>
+  3. # 解决冲突文件
+  4. git add <resolved_files>
+  5. git commit
+  6. git push
+```
+
+---
 
 ## 相关 Skill
 

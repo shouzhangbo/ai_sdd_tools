@@ -248,6 +248,60 @@ try {
 }
 ```
 
+**【强制】核心业务逻辑、关键分支和重要业务规则必须添加中文注释，说明业务背景、设计意图或边界条件；禁止使用无意义注释或将代码逐行翻译成注释。**
+
+**反例：**
+```java
+// ❌ 错误：核心逻辑缺少中文注释，无法体现业务意图
+public void settleOrder(Order order) {
+    deductStock(order);
+    paymentClient.pay(order);
+}
+```
+
+**正例：**
+```java
+// ✅ 正确：中文注释解释关键业务原因
+public void settleOrder(Order order) {
+    // 先锁定库存再发起支付，避免支付成功后出现超卖
+    deductStock(order);
+    paymentClient.pay(order);
+}
+```
+
+**【强制】核心业务流程必须在关键节点输出日志，至少覆盖入口参数、关键状态变化、外部依赖调用结果和异常分支；日志需携带必要上下文信息，确保问题可追踪、可定位。**
+
+**反例：**
+```java
+// ❌ 错误：核心流程无关键日志，故障时难以排查
+public void createOrder(Order order) {
+    deductStock(order);
+    paymentClient.pay(order);
+    orderRepository.save(order);
+}
+```
+
+**正例：**
+```java
+@Slf4j
+public class OrderService {
+    public void createOrder(Order order) {
+        log.info("订单创建开始, orderId={}, userId={}", order.getId(), order.getUserId());
+        try {
+            // 先锁库存再支付，避免并发场景下出现超卖
+            deductStock(order);
+            log.info("库存锁定成功, orderId={}", order.getId());
+            paymentClient.pay(order);
+            log.info("支付调用成功, orderId={}", order.getId());
+            orderRepository.save(order);
+        } catch (Exception e) {
+            log.error("订单创建失败, orderId={}, userId={}", order.getId(), order.getUserId(), e);
+            throw e;
+        }
+    }
+}
+```
+
 
 ## 二、Spring Framework 规范
 
@@ -1319,7 +1373,9 @@ logging:
 - [ ] 常量是否全部大写并用下划线分隔？
 - [ ] 是否使用 `isEmpty()` 判断集合为空？
 - [ ] 集合初始化时是否指定了容量？
+- [ ] 核心逻辑是否补充了说明业务意图的中文注释？
 - [ ] 异常日志是否包含足够上下文信息？
+- [ ] 核心业务流程关键节点是否输出了可追踪日志？
 
 ### Spring Framework
 - [ ] 是否使用构造器注入而非字段注入？

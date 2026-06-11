@@ -37,12 +37,14 @@ const TARGET_DIRS = {
   claude: '.claude/skills',
   cursor: '.cursor/skills',
   catpaw: '.catpaw/skills',
+  codex: '.codex/skills',
 };
 
 const TARGET_LABELS = {
   claude: 'Claude Code (.claude/skills/)',
   cursor: 'Cursor IDE (.cursor/skills/)',
   catpaw: 'CatPaw (.catpaw/skills/)',
+  codex: 'OpenAI Codex (.codex/skills/)',
 };
 
 const COLORS = {
@@ -272,7 +274,7 @@ ${COLORS.cyan}用法:${COLORS.reset}
 
 ${COLORS.cyan}说明:${COLORS.reset}
   在目标项目中初始化 AI Pipeline Skill 环境：
-  1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/
+  1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/, .codex/skills/
   2. 创建 .aisdd 配置文件（记录版本和安装信息）
 
 ${COLORS.cyan}选项:${COLORS.reset}
@@ -289,6 +291,7 @@ ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd init /path/to/project          # 初始化指定路径项目
   ai-sdd init --targets claude          # 只初始化 Claude Code
   ai-sdd init --targets claude,cursor   # 初始化多个目标
+  ai-sdd init --targets claude,codex    # 同时初始化 Claude 和 Codex（Codex 会从 Claude 复制 skills）
   ai-sdd init --skills task-planner,kb-manager  # 只安装指定 skill
   ai-sdd init --dry-run                 # 预览将要安装的内容
   ai-sdd init -v                        # 显示详细安装过程
@@ -318,6 +321,7 @@ ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd install                        # 安装到当前目录
   ai-sdd install /my/project            # 安装到指定项目
   ai-sdd install --targets claude       # 只安装 Claude Code
+  ai-sdd install --targets claude,codex # 安装到 Claude 和 Codex（Codex 会从 Claude 复制）
   ai-sdd install --skills task-planner,kb-manager
   ai-sdd install --dry-run -v           # 预览+详细输出
 `);
@@ -426,7 +430,7 @@ ${COLORS.bold}别名:${COLORS.reset}
   init → setup | status → check | update → upgrade
 
 ${COLORS.cyan}全局选项:${COLORS.reset}
-  --targets <列表>    指定目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     指定 skill 名称，逗号分隔
   --dry-run           模拟运行，不实际修改文件
   -f, --force         强制覆盖已有文件
@@ -438,6 +442,7 @@ ${COLORS.cyan}安装目标:${COLORS.reset}
   claude  → 项目/.claude/skills/   (Claude Code)
   cursor  → 项目/.cursor/skills/   (Cursor IDE)
   catpaw  → 项目/.catpaw/skills/   (CatPaw IDE)
+  codex   → 项目/.codex/skills/    (OpenAI Codex)
 
 ${COLORS.cyan}快速上手:${COLORS.reset}
   ${COLORS.dim}# 在你的项目目录下执行：${COLORS.reset}
@@ -497,6 +502,9 @@ function cmdInstall(args) {
   let totalInstalled = 0;
   let totalSkipped = 0;
 
+  // 追踪需要从 .claude/skills 复制到 .codex/skills 的 skill
+  const codexCopyFromClaude = new Set();
+
   for (const targetName of args.targets) {
     if (!(targetName in TARGET_DIRS)) {
       warn(`未知目标: ${targetName}`);
@@ -527,9 +535,48 @@ function cmdInstall(args) {
         });
         success(`${skill.name}/ (${skill.fileCount} 个文件)`);
         totalInstalled++;
+
+        // 标记需要从 .claude/skills 复制到 .codex/skills 的 skill
+        if (targetName === 'claude' && args.targets.includes('codex')) {
+          codexCopyFromClaude.add(skill.name);
+        }
       } catch (err) {
         error(`安装失败 ${skill.name}: ${err.message}`);
         totalSkipped++;
+      }
+    }
+  }
+
+  // 如果从源安装到 codex，同时从 .claude/skills 复制（如果存在）
+  if (args.targets.includes('codex') && args.targets.includes('claude')) {
+    const claudePath = path.join(targetRoot, TARGET_DIRS.claude);
+    const codexPath = path.join(targetRoot, TARGET_DIRS.codex);
+
+    if (fs.existsSync(claudePath)) {
+      bold(`\n▶ 从 .claude/skills 复制到 .codex/skills`);
+      divider();
+
+      for (const skillName of codexCopyFromClaude) {
+        const claudeSkillDir = path.join(claudePath, skillName);
+        const codexSkillDir = path.join(codexPath, skillName);
+
+        if (fs.existsSync(claudeSkillDir)) {
+          if (args.dryRun) {
+            info(`  [模拟] 复制 ${skillName}/ 从 .claude/skills 到 .codex/skills`);
+            continue;
+          }
+
+          try {
+            copyRecursive(claudeSkillDir, codexSkillDir, {
+              force: args.force,
+              verbose: args.verbose,
+              baseDest: codexPath,
+            });
+            success(`${skillName}/ (从 .claude/skills 复制)`);
+          } catch (err) {
+            warn(`从 .claude/skills 复制 ${skillName} 失败: ${err.message}`);
+          }
+        }
       }
     }
   }

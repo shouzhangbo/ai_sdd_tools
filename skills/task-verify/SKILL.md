@@ -483,3 +483,32 @@ Agent 在生成验收报告前，必须执行以下自检：
 - **后续 Skill**（质量门禁通过后）:
   - [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
   - [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
+
+---
+
+## 下一步引导
+
+任务验收通过后（质量门禁 PASSED），请继续执行 **e2e-generator** skill 生成端到端测试：
+
+```bash
+# 执行 E2E 测试生成
+e2e-generator
+```
+
+**e2e-generator 将执行：**
+- 基于 PRD 业务场景生成 E2E 测试用例
+- 覆盖核心业务流程和关键路径
+- 生成 Playwright/Cypress/Selenium 测试脚本
+- 包含测试数据和 Mock 配置
+
+**预期产出：**
+- `e2e-tests/` 目录下的测试脚本
+- `e2e-test-data.json` 测试数据
+- `e2e-run-book.md` 测试执行手册
+
+**质量门禁状态检查：**
+- 如果 task-verify 返回 **PASSED** → 继续执行 e2e-generator
+- 如果 task-verify 返回 **FAILED** → 必须先修复失败任务，重新验收
+
+> ⚠️ **重要**: e2e-generator 完成后，执行 **e2e-executor** 运行端到端测试。
+> 如需跳过 E2E 测试，可直接执行 **delivery-archive** 进行交付归档。
