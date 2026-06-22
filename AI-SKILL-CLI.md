@@ -117,7 +117,7 @@ your-project/
 ├── .aisdd                          # 初始化生成的配置文件
 ├── .claude/skills/                 # Claude Code Skills ← 新增
 │   ├── delivery-archive/
-│   ├── e2e-generator/
+│   ├── e2e-generate/
 │   ├── git-diff-review/        # ← 分支 diff 代码评审
 │   ├── init/
 │   ├── knowledge-init/
@@ -359,7 +359,7 @@ ai-skill update --dry-run
 | `tech-review` | 2.0.0 | 技术设计评审 |
 | `task-planner` | 2.0.0 | 任务拆分与执行计划（V3.0 核心） |
 | `task-executor` | 2.0.0 | 并行调度子 Agent 执行任务 |
-| `e2e-generator` | 1.0.0 | 端到端测试用例生成 |
+| `e2e-generate` | 1.0.0 | 端到端测试用例生成 |
 | `git-diff-review` | 1.0.0 | 分支 diff 代码评审，默认当前分支 vs master |
 | `pr-review` | 1.0.0 | GitHub PR 评审建议，通过 gh CLI 拉取并提交建议 |
 | `delivery-archive` | 1.0.0 | 规范提交、创建 PR、知识库归档 |
@@ -450,7 +450,7 @@ ai_pipline_skill/              # 工具根目录
 ├── ai-skill                   # Shell 入口脚本（全局命令）
 ├── skills/                    # Skill 源码目录（共 12 个）
 │   ├── delivery-archive/SKILL.md
-│   ├── e2e-generator/SKILL.md
+│   ├── e2e-generate/SKILL.md
 │   ├── git-diff-review/SKILL.md   # 分支 diff 代码评审
 │   ├── init/SKILL.md + rules/
 │   ├── knowledge-init/SKILL.md

@@ -44,7 +44,7 @@
 ```
 init → knowledge-init → mrd-generator → mrd-review
      → tech-generate → tech-review → task-planner
-     → task-executor → task-verify → e2e-generator
+     → task-executor → task-verify → e2e-generate
      → e2e-executor → git-diff-review → pr-review
      → delivery-archive
 （独立触发）cause-review
@@ -112,7 +112,7 @@ flowchart TD
     end
 
     subgraph QA["🧪 质量保障阶段"]
-        Q1["⑨ e2e-generator\n基于 API 契约生成 E2E 用例\n绑定 git commit 签名"]
+        Q1["⑨ e2e-generate\n基于 API 契约生成 E2E 用例\n绑定 git commit 签名"]
         Q2["⑩ e2e-executor\n执行 E2E 测试\n采集覆盖率（JaCoCo/coverage.py）\n追加写入 test_report.md"]
         Q3["e2e-summary\n生成最终测试报告\nfinal-test-report.md\n（含需求ID + git branch）"]
         Q4{"🔴 质量门禁\n单测100% + E2E≥95% + 行覆盖≥80%？"}
@@ -271,7 +271,7 @@ flowchart TD
 | task-planner | ✅ 必须 | ✅ 必须 |
 | task-executor（TDD） | ✅ 必须 | ✅ 必须 |
 | task-verify | ✅ 必须 | ✅ 必须 |
-| e2e-generator | ✅ 必须 | ⚠️ 推荐 |
+| e2e-generate | ✅ 必须 | ⚠️ 推荐 |
 | e2e-executor | ✅ 必须 | ⚠️ 推荐 |
 | git-diff-review | ✅ 推荐 | ⚠️ 可选 |
 | pr-review | ✅ 推荐 | ⚠️ 可选 |
@@ -473,7 +473,7 @@ flowchart TD
 | `task-planner` | ✅ 必须 | ✅ 必须 | ✅ 必须 |
 | `task-executor` | ✅ 必须（TDD） | ✅ 必须（TDD） | ✅ 必须（TDD） |
 | `task-verify` | ✅ 必须 | ✅ 必须 | ⚠️ 推荐 |
-| `e2e-generator` | ✅ 必须 | ⚠️ 推荐 | ❌ 跳过 |
+| `e2e-generate` | ✅ 必须 | ⚠️ 推荐 | ❌ 跳过 |
 | `e2e-executor` | ✅ 必须 | ⚠️ 推荐 | ❌ 跳过 |
 | `git-diff-review` | ✅ 推荐 | ⚠️ 可选 | ❌ 跳过 |
 | `pr-review` | ✅ 推荐 | ⚠️ 可选 | ❌ 跳过 |

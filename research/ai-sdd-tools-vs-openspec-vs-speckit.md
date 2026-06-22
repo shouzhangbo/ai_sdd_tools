@@ -117,7 +117,7 @@ Constitution.md（最高约束）
 | **任务拆分** | `task-planner` ⭐ — 拆分为原子任务 DAG，强制单测定义，生成 `task_manifest.json` | 包含在 `/opsx:propose` 的 `tasks.md` 中 | `speckit.tasks` — 生成含 `[P]` 并行标记的任务清单 |
 | **任务执行** | `task-executor` ⭐ — Sub Agent 并行，强制 TDD 三步流程，结果写入 `test_report.md` | `/opsx:apply` — 按 tasks.md 逐项执行 | `speckit.implement` — 执行所有任务 |
 | **任务验收** | `task-verify` ⭐ — 6项检查（执行状态/文件/函数/测试记录/测试结果/覆盖率），质量门禁 | ❌ 无独立验收 | ❌ 无独立验收 |
-| **E2E 测试生成** | `e2e-generator` ⭐ — 基于 API 契约生成测试用例，绑定 git commit 签名 | ❌ 无 | ❌ 无 |
+| **E2E 测试生成** | `e2e-generate` ⭐ — 基于 API 契约生成测试用例，绑定 git commit 签名 | ❌ 无 | ❌ 无 |
 | **E2E 测试执行** | `e2e-executor` ⭐ — 执行 E2E 用例，采集覆盖率，上报至 `test_report.md`，`e2e-summary` 生成最终报告 | ❌ 无 | ❌ 无 |
 | **代码评审** | `git-diff-review` — 分支 diff 评审，8 维度分析 | ❌ 无 | ❌ 无 |
 | **PR 评审** | `pr-review` — GitHub PR 评审，支持提交 Review Comments | ❌ 无 | ❌ 无 |
@@ -183,7 +183,7 @@ Constitution.md（最高约束）
     ↓
 ⑧.5 task-verify（6项验收检查）🔴 PASSED
     ↓
-⑨ e2e-generator（E2E 测试用例，commit 签名绑定）
+⑨ e2e-generate（E2E 测试用例，commit 签名绑定）
     ↓
 ⑩ e2e-executor（执行 E2E + 覆盖率 + 上报 test_report.md）
    → e2e-summary（最终测试报告，含需求标记+git branch）
@@ -242,7 +242,7 @@ specify init → /speckit.constitution（仅首次）
 | **代码质量** | `git-diff-review`（8维度） + `pr-review`（GitHub PR 级） | ❌ 无 | ❌ 无 |
 | **单元测试** | ✅ **强制 TDD**：task-executor 强制三步流程，测试未通过不得标 success | ❌ 无 | ❌ 无 |
 | **任务验收** | `task-verify` 6项检查（不信任执行器自报状态） | ❌ 无 | ❌ 无 |
-| **E2E 测试** | `e2e-generator` + `e2e-executor`，commit 签名绑定，覆盖率采集 | ❌ 无 | ❌ 无 |
+| **E2E 测试** | `e2e-generate` + `e2e-executor`，commit 签名绑定，覆盖率采集 | ❌ 无 | ❌ 无 |
 | **最终测试报告** | `test_report.md` 汇总单测+E2E + `final-test-report.md`（含需求ID+git branch） | ❌ 无 | ❌ 无 |
 | **实现验证** | 集成在 task-verify（基于事实检查） | `/opsx:verify`（完整性/正确性/一致性） | `/speckit.analyze` |
 | **问题复盘** | `cause-review`（5Why + 需求/设计回溯 + 转任务） | ❌ 无 | ❌ 无 |
@@ -348,7 +348,7 @@ specify init → /speckit.constitution（仅首次）
 │   ├── task-planner/SKILL.md          ← 任务拆分（含单测定义）
 │   ├── task-executor/SKILL.md         ← 并行执行（强制 TDD）
 │   ├── task-verify/SKILL.md           ← 任务验收
-│   ├── e2e-generator/SKILL.md         ← E2E 生成
+│   ├── e2e-generate/SKILL.md         ← E2E 生成
 │   ├── e2e-executor/SKILL.md          ← E2E 执行（含汇总报告）
 │   ├── git-diff-review/SKILL.md       ← 代码评审
 │   ├── pr-review/SKILL.md             ← PR 评审

@@ -31,7 +31,7 @@ your-project/
 │   ├── task-planner/      # ← 任务拆分 DAG
 │   ├── task-executor/     # ← 任务并行执行（TDD 强制）
 │   ├── task-verify/       # ← 任务验收质量门禁
-│   ├── e2e-generator/     # ← E2E 测试用例生成
+│   ├── e2e-generate/     # ← E2E 测试用例生成
 │   ├── e2e-executor/      # ← E2E 测试用例执行（含覆盖率）
 │   ├── quick-dev/         # ← 快速研发模式（跳过正式评审）
 │   ├── git-diff-review/   # ← 分支 diff 代码评审
@@ -494,7 +494,7 @@ Refs: {需求ID}"
 
 ---
 
-### Skill 8：E2E 测试用例生成 (`e2e-generator`) ⭐ v3.0
+### Skill 8：E2E 测试用例生成 (`e2e-generate`) ⭐ v3.0
 
 **目的**：根据技术文档中的 API/RPC 契约定义，生成可执行的 E2E 测试用例（YAML 格式），测试用例与当前 Git Commit 绑定。
 
@@ -524,7 +524,7 @@ git push origin feature/{需求ID}
 **目的**：执行 E2E 测试用例，采集代码覆盖率，生成多版本可对比的测试报告。
 
 **核心约束**：
-- 只能执行 `e2e-generator` 生成的测试用例（Commit 签名校验）
+- 只能执行 `e2e-generate` 生成的测试用例（Commit 签名校验）
 - 支持 Java（JaCoCo）和 Python（coverage.py）代码覆盖率采集
 
 **多版本管理**：
@@ -727,7 +727,7 @@ gh pr create \
                                                                 ↓
                                                               git push
                                                                 ↓
-                                                    [e2e-generator]（Commit签名）
+                                                    [e2e-generate]（Commit签名）
                                                                 ↓
                                                     [e2e-executor]（覆盖率采集）
                                                                 ↓
@@ -762,8 +762,8 @@ prd-generate tech-  task-     task-      task-verify
 |--------|---------|---------|
 | PRD 评审 | `prd-review` 发现 PRD 未锁定 | "请先执行 prd-generate 并确认 PRD" |
 | 技术评审 | `task-planner` 发现技术设计未锁定 | "请先完成 tech-review" |
-| Git Push | `e2e-generator` 发现未 push | "请先推送代码到远程分支" |
-| Commit 签名 | `e2e-executor` 发现签名不匹配 | "测试用例版本不一致，请重新运行 e2e-generator" |
+| Git Push | `e2e-generate` 发现未 push | "请先推送代码到远程分支" |
+| Commit 签名 | `e2e-executor` 发现签名不匹配 | "测试用例版本不一致，请重新运行 e2e-generate" |
 | Constitution | 任意 Skill 发现与宪法冲突 | "检测到与 Constitution.md 冲突，请人工决策" |
 
 ---
@@ -783,7 +783,7 @@ prd-generate tech-  task-     task-      task-verify
 | ⑦ | `task-planner` | 执行 | 任务清单 DAG | 无循环依赖 |
 | ⑧ | `task-executor` | 执行 | 源代码 + 单元测试 | TDD 强制通过 |
 | ⑧.5 | `task-verify` | 质量门禁 | 验收报告 | **6 项检查 PASSED** |
-| ⑨ | `e2e-generator` | 测试 | E2E 测试用例 | git push 校验通过 |
+| ⑨ | `e2e-generate` | 测试 | E2E 测试用例 | git push 校验通过 |
 | ⑩ | `e2e-executor` | 测试 | 测试报告 + 覆盖率 | 按需执行 |
 | ⑪ | `git-diff-review` | 评审 | 分支 diff 评审报告 | 按需执行 |
 | ⑫ | `pr-review` | 评审 | PR Review Comments | 按需执行 |

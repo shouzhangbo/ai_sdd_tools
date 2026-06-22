@@ -103,7 +103,7 @@
 
 | 功能 | ai-sdd-tools | OpenSpec | Spec Kit |
 |------|:----------:|:--------:|:--------:|
-| E2E 测试用例生成 | ✅ `e2e-generator`（Commit 签名绑定） | ❌ | ❌ |
+| E2E 测试用例生成 | ✅ `e2e-generate`（Commit 签名绑定） | ❌ | ❌ |
 | E2E 多版本执行与对比 | ✅ `e2e-executor` + `e2e-compare` | ❌ | ❌ |
 | 代码覆盖率采集 | ✅ JaCoCo / coverage.py | ❌ | ❌ |
 | 分支 Diff 代码评审 | ✅ `git-diff-review` | ❌ | ❌ |

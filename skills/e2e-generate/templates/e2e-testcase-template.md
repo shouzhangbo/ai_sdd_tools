@@ -4,7 +4,7 @@ type: e2e.testcase
 feature: {功能模块名称，如 refund / order-create}
 version: 1.0.0
 generated_at: {YYYY-MM-DD HH:mm:ss}
-generated_by: e2e-generator
+generated_by: e2e-generate
 sources:
   prd_ref: {prd_final.lock.md 路径}
   api_contract_ref: {contracts/api-contract.yaml 路径}
@@ -16,10 +16,10 @@ coverage_tool: {jacoco | coverage.py | none}
 
 # E2E 测试用例：{功能模块名称}
 
-> 📋 **来源**：由 `e2e-generator` 自动生成
+> 📋 **来源**：由 `e2e-generate` 自动生成
 > 🔗 **PRD 引用**：`{prd_final.lock.md}`
 > 🔗 **API 契约引用**：`{contracts/api-contract.yaml}`
-> ⚠️ 本文件由 `e2e-generator` 生成，需经 `e2e-executor` 执行。禁止手动修改 `sources` 和 `git_commit` 字段。
+> ⚠️ 本文件由 `e2e-generate` 生成，需经 `e2e-executor` 执行。禁止手动修改 `sources` 和 `git_commit` 字段。
 
 ---
 

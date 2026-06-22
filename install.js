@@ -12,7 +12,7 @@
  *   ai-sdd update [路径] [选项]    更新已安装的 skills
  *
  * 全局选项:
- *   --targets <列表>  指定目标 (claude,cursor,catpaw)，默认全部
+ *   --targets <列表>  指定目标 (claude,cursor,catpaw,codex)，默认全部
  *   --skills <列表>   指定 skill 名称，逗号分隔
  *   -f, --force       强制覆盖 / 静默确认
  *   -v, --verbose     详细输出
@@ -39,6 +39,7 @@ const TARGET_DIRS = {
   catpaw: '.catpaw/skills',
   codex: '.codex/skills',
 };
+const DEFAULT_TARGETS = Object.keys(TARGET_DIRS);
 
 const TARGET_LABELS = {
   claude: 'Claude Code (.claude/skills/)',
@@ -164,14 +165,14 @@ function listSkills() {
 
 /**
  * 解析命令行参数（子命令模式）
- * 格式: ai-skill <command> [path] [options]
+ * 格式: ai-sdd <command> [path] [options]
  */
 function parseArgs(argv) {
   // 默认值
   const args = {
     command: null,     // install | uninstall | list | init | status | update
     targetDir: null,
-    targets: ['claude', 'cursor', 'catpaw'],
+    targets: [...DEFAULT_TARGETS],
     skills: null,
     dryRun: false,
     force: false,
@@ -278,7 +279,7 @@ ${COLORS.cyan}说明:${COLORS.reset}
   2. 创建 .aisdd 配置文件（记录版本和安装信息）
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     只安装指定的 skill，逗号分隔
   --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
@@ -310,7 +311,7 @@ ${COLORS.cyan}说明:${COLORS.reset}
   将 AI Pipeline Skills 安装到目标项目的开发 agent 目录下。
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     只安装指定的 skill，逗号分隔
   --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
@@ -339,7 +340,7 @@ ${COLORS.cyan}说明:${COLORS.reset}
   从目标项目中卸载已安装的 AI Pipeline Skills。
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw)
+  --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw,codex)
   --skills <列表>     只卸载指定的 skill
   --dry-run           模拟运行，不实际删除文件
   -f, --force         静默确认删除，跳过提示
@@ -502,12 +503,16 @@ function cmdInstall(args) {
   let totalInstalled = 0;
   let totalSkipped = 0;
 
-  // 追踪需要从 .claude/skills 复制到 .codex/skills 的 skill
-  const codexCopyFromClaude = new Set();
+  const validTargets = args.targets.filter(targetName => {
+    if (targetName in TARGET_DIRS) return true;
+    warn(`未知目标: ${targetName}`);
+    return false;
+  });
+  const shouldCopyCodexFromClaude =
+    validTargets.includes('codex') && validTargets.includes('claude');
 
-  for (const targetName of args.targets) {
-    if (!(targetName in TARGET_DIRS)) {
-      warn(`未知目标: ${targetName}`);
+  for (const targetName of validTargets) {
+    if (targetName === 'codex' && shouldCopyCodexFromClaude) {
       continue;
     }
 
@@ -535,11 +540,6 @@ function cmdInstall(args) {
         });
         success(`${skill.name}/ (${skill.fileCount} 个文件)`);
         totalInstalled++;
-
-        // 标记需要从 .claude/skills 复制到 .codex/skills 的 skill
-        if (targetName === 'claude' && args.targets.includes('codex')) {
-          codexCopyFromClaude.add(skill.name);
-        }
       } catch (err) {
         error(`安装失败 ${skill.name}: ${err.message}`);
         totalSkipped++;
@@ -547,43 +547,55 @@ function cmdInstall(args) {
     }
   }
 
-  // 如果从源安装到 codex，同时从 .claude/skills 复制（如果存在）
-  if (args.targets.includes('codex') && args.targets.includes('claude')) {
+  // 默认 init/install 同时安装 Claude 与 Codex 时，Codex 复用 Claude 目录中的同一批 skill。
+  if (shouldCopyCodexFromClaude) {
     const claudePath = path.join(targetRoot, TARGET_DIRS.claude);
     const codexPath = path.join(targetRoot, TARGET_DIRS.codex);
 
-    if (fs.existsSync(claudePath)) {
-      bold(`\n▶ 从 .claude/skills 复制到 .codex/skills`);
-      divider();
+    bold(`\n▶ 从 .claude/skills 复制到 .codex/skills`);
+    divider();
 
-      for (const skillName of codexCopyFromClaude) {
-        const claudeSkillDir = path.join(claudePath, skillName);
-        const codexSkillDir = path.join(codexPath, skillName);
+    for (const skill of skillsToInstall) {
+      const claudeSkillDir = path.join(claudePath, skill.name);
+      const codexSkillDir = path.join(codexPath, skill.name);
 
-        if (fs.existsSync(claudeSkillDir)) {
-          if (args.dryRun) {
-            info(`  [模拟] 复制 ${skillName}/ 从 .claude/skills 到 .codex/skills`);
-            continue;
-          }
+      if (args.dryRun) {
+        info(`  [模拟] 复制 ${skill.name}/ 从 .claude/skills 到 .codex/skills`);
+        totalInstalled++;
+        continue;
+      }
 
-          try {
-            copyRecursive(claudeSkillDir, codexSkillDir, {
-              force: args.force,
-              verbose: args.verbose,
-              baseDest: codexPath,
-            });
-            success(`${skillName}/ (从 .claude/skills 复制)`);
-          } catch (err) {
-            warn(`从 .claude/skills 复制 ${skillName} 失败: ${err.message}`);
-          }
-        }
+      if (!fs.existsSync(claudeSkillDir)) {
+        warn(`Claude skill 不存在，跳过 Codex 复制: ${skill.name}`);
+        totalSkipped++;
+        continue;
+      }
+
+      try {
+        copyRecursive(claudeSkillDir, codexSkillDir, {
+          force: args.force,
+          verbose: args.verbose,
+          baseDest: codexPath,
+        });
+        success(`${skill.name}/ (从 .claude/skills 复制)`);
+        totalInstalled++;
+      } catch (err) {
+        warn(`从 .claude/skills 复制 ${skill.name} 失败: ${err.message}`);
+        totalSkipped++;
       }
     }
   }
 
+  if (validTargets.length === 0) {
+    warn('没有有效的安装目标');
+  } else if (shouldCopyCodexFromClaude) {
+    log('');
+    info(`Codex 已通过 .claude/skills 同步，目标路径: ${TARGET_DIRS.codex}`);
+  }
+
   divider('═');
   bold('📊 安装摘要');
-  info(`  总计: ${totalInstalled} 个 skill × ${args.targets.length} 个目标`);
+  info(`  已处理: ${totalInstalled} 个 skill 安装项`);
   if (totalSkipped > 0) warn(`  失败: ${totalSkipped}`);
 
   if (args.dryRun) {

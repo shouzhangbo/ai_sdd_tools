@@ -87,6 +87,226 @@ Step 3 — 执行单测 + 上报结果
 
 **这是硬约束，不可妥协**：同一 Level 内的任务绝对不允许串行在同一 Context 内顺序执行。
 
+### 4. 强制日志规范 ⭐ **强制性要求**
+
+所有代码生成任务必须在**核心模块和与外部交互的地方**添加日志输出，日志必须写入文件。
+
+#### 日志输出路径规范
+
+| 项目类型 | 日志文件路径 |
+|----------|--------------|
+| 纯后端项目 | `{project_root}/logs/info.log` |
+| 前后端分离项目 | `{backend_project_root}/logs/info.log` |
+
+#### 必须添加日志的位置（强制检查）
+
+| 位置类型 | 日志级别 | 日志内容要求 |
+|----------|----------|--------------|
+| 核心模块入口 | INFO | 模块初始化、启动信息 |
+| 外部 API 调用 | INFO | 请求参数、目标地址 |
+| 外部 API 响应 | INFO | 响应状态、耗时 |
+| 数据库操作 | INFO | SQL/操作类型、表名、耗时 |
+| 文件 I/O 操作 | INFO | 文件路径、操作类型 |
+| 异常捕获 | ERROR | 错误详情、堆栈信息 |
+| 关键业务逻辑 | INFO | 业务状态变更、关键决策点 |
+
+#### 日志格式规范
+
+```
+[时间] [级别] [模块/类名] [TraceID] - 消息内容
+```
+
+示例：
+```
+[2026-01-15 10:30:45.123] [INFO] [OrderService] [trace-abc123] - 创建订单开始，用户ID: 10086, 金额: 199.99
+[2026-01-15 10:30:45.234] [INFO] [PaymentClient] [trace-abc123] - 调用支付网关，URL: /api/v1/pay, 超时: 30s
+[2026-01-15 10:30:45.456] [INFO] [PaymentClient] [trace-abc123] - 支付网关响应，状态: 200, 耗时: 222ms
+[2026-01-15 10:30:45.567] [INFO] [OrderService] [trace-abc123] - 订单创建成功，订单ID: ORD-20260115-001
+```
+
+#### 各语言日志配置示例
+
+**Go (使用 zap/logrus)：**
+```go
+// 日志初始化 - 必须写入文件
+func initLogger() *zap.Logger {
+    config := zap.NewProductionConfig()
+    config.OutputPaths = []string{
+        "stdout",
+        "./logs/info.log",  // 强制写入此路径
+    }
+    config.ErrorOutputPaths = []string{
+        "stderr",
+        "./logs/error.log",
+    }
+    logger, _ := config.Build()
+    return logger
+}
+
+// 使用示例 - 核心模块和外部交互必须记录
+func (s *OrderService) CreateOrder(ctx context.Context, req *CreateOrderReq) (*Order, error) {
+    logger.Info("创建订单开始",
+        zap.String("trace_id", getTraceID(ctx)),
+        zap.Int64("user_id", req.UserID),
+        zap.Float64("amount", req.Amount),
+    )
+    
+    // 调用外部服务
+    logger.Info("调用支付服务", zap.String("service", "payment"))
+    resp, err := s.paymentClient.Charge(ctx, req)
+    if err != nil {
+        logger.Error("支付服务调用失败", zap.Error(err))
+        return nil, err
+    }
+    logger.Info("支付服务响应", zap.Int("status", resp.Status))
+    
+    return order, nil
+}
+```
+
+**Java (使用 SLF4J/Logback)：**
+```java
+// logback.xml 配置
+<configuration>
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/info.log</file>  <!-- 强制此路径 -->
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/info.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%level] [%logger{36}] [%X{traceId}] - %msg%n</pattern>
+        </encoder>
+    </appender>
+</configuration>
+
+// 使用示例
+@Service
+public class OrderService {
+    private static final Logger logger = LoggerFactory.getLogger(OrderService.class);
+    
+    public Order createOrder(CreateOrderRequest request) {
+        logger.info("创建订单开始, userId={}, amount={}", request.getUserId(), request.getAmount());
+        
+        try {
+            // 调用外部服务
+            logger.info("调用支付服务, service=payment");
+            PaymentResponse response = paymentClient.charge(request);
+            logger.info("支付服务响应, status={}", response.getStatus());
+            
+            return order;
+        } catch (Exception e) {
+            logger.error("创建订单失败, error={}", e.getMessage(), e);
+            throw e;
+        }
+    }
+}
+```
+
+**Python (使用 logging)：**
+```python
+import logging
+from logging.handlers import RotatingFileHandler
+import os
+
+# 强制创建日志目录并配置文件
+os.makedirs('logs', exist_ok=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] [%(name)s] [%(trace_id)s] - %(message)s',
+    handlers=[
+        RotatingFileHandler('logs/info.log', maxBytes=10*1024*1024, backupCount=5),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
+
+# 使用示例
+def create_order(request):
+    logger.info(f"创建订单开始, user_id={request.user_id}, amount={request.amount}")
+    
+    try:
+        logger.info("调用支付服务, service=payment")
+        response = payment_client.charge(request)
+        logger.info(f"支付服务响应, status={response.status}")
+        return order
+    except Exception as e:
+        logger.error(f"创建订单失败, error={str(e)}", exc_info=True)
+        raise
+```
+
+**Node.js (使用 winston/pino)：**
+```javascript
+const winston = require('winston');
+const fs = require('fs');
+const path = require('path');
+
+// 强制创建日志目录
+const logDir = path.join(process.cwd(), 'logs');
+if (!fs.existsSync(logDir)) {
+    fs.mkdirSync(logDir, { recursive: true });
+}
+
+const logger = winston.createLogger({
+    level: 'info',
+    format: winston.format.combine(
+        winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }),
+        winston.format.printf(({ timestamp, level, message, ...meta }) => {
+            const traceId = meta.traceId || 'no-trace';
+            return `[${timestamp}] [${level.toUpperCase()}] [${meta.module || 'default'}] [${traceId}] - ${message}`;
+        })
+    ),
+    transports: [
+        new winston.transports.File({ filename: 'logs/info.log' }),  // 强制此路径
+        new winston.transports.File({ filename: 'logs/error.log', level: 'error' }),
+        new winston.transports.Console()
+    ]
+});
+
+// 使用示例
+class OrderService {
+    async createOrder(request) {
+        logger.info('创建订单开始', { 
+            module: 'OrderService',
+            traceId: request.traceId,
+            userId: request.userId,
+            amount: request.amount 
+        });
+        
+        try {
+            logger.info('调用支付服务', { module: 'OrderService', traceId: request.traceId, service: 'payment' });
+            const response = await this.paymentClient.charge(request);
+            logger.info('支付服务响应', { module: 'OrderService', traceId: request.traceId, status: response.status });
+            
+            return order;
+        } catch (error) {
+            logger.error('创建订单失败', { module: 'OrderService', traceId: request.traceId, error: error.message });
+            throw error;
+        }
+    }
+}
+```
+
+#### 子 Agent 任务执行检查清单
+
+子 Agent 在编码任务完成时，必须确认以下日志相关检查项：
+
+```yaml
+日志规范检查清单:
+  □ 核心模块入口有 INFO 级别日志（初始化/启动信息）
+  □ 所有外部 API 调用有 INFO 级别日志（请求参数、目标地址）
+  □ 所有外部 API 响应有 INFO 级别日志（响应状态、耗时）
+  □ 所有数据库操作有 INFO 级别日志（SQL/表名/耗时）
+  □ 所有文件 I/O 操作有 INFO 级别日志（文件路径、操作类型）
+  □ 所有异常捕获有 ERROR 级别日志（错误详情、堆栈）
+  □ 关键业务逻辑有 INFO 级别日志（状态变更、关键决策）
+  □ 日志配置写入指定路径: logs/info.log
+  □ 日志格式符合规范: [时间] [级别] [模块] [TraceID] - 消息
+```
+
+⚠️ **强制性**: 以上检查项为强制性要求，子 Agent 必须在代码中实现。如未实现，任务不得标记为 `success`。
+
 ```
 优先级 1 — Sub Agent 模式（推荐）:
   每个任务 → 独立 Sub Agent → 完全隔离的 Context
@@ -819,23 +1039,49 @@ git push origin {{task_branch}}
 - **结果**: ✅ 通过 / ❌ 失败
 - **用例数**: {{total_cases}} 个（通过 {{passed}}，失败 {{failed}}）
 - **覆盖率**: {{coverage}}%（如工具支持）
+- **日志规范**: ✅ 已配置 / ❌ 未配置（输出路径: logs/info.log）
 - **失败详情**（如有）:
   ```
   {{failure_output}}
   ```
 ```
 
-**Step 4 — Git 提交** ⭐
-代码和测试都通过后，提交到你的工作分支:
+**Step 4 — 日志规范检查** ⭐ **强制性**
+
+在提交代码前，必须确认以下日志规范检查项：
+
+```yaml
+日志规范强制检查:
+  □ 核心模块入口有 INFO 级别日志（初始化/启动信息）
+  □ 所有外部 API 调用有 INFO 级别日志（请求参数、目标地址）
+  □ 所有外部 API 响应有 INFO 级别日志（响应状态、耗时）
+  □ 所有数据库操作有 INFO 级别日志（SQL/表名/耗时）
+  □ 所有文件 I/O 操作有 INFO 级别日志（文件路径、操作类型）
+  □ 所有异常捕获有 ERROR 级别日志（错误详情、堆栈）
+  □ 关键业务逻辑有 INFO 级别日志（状态变更、关键决策）
+  □ 日志配置写入指定路径: logs/info.log
+  □ 日志格式符合: [时间] [级别] [模块] [TraceID] - 消息
+```
+
+**日志配置示例（根据语言选择）：**
+- Go: `zap.Config.OutputPaths = []string{"stdout", "./logs/info.log"}`
+- Java: `<file>logs/info.log</file>` in logback.xml
+- Python: `logging.FileHandler('logs/info.log')`
+- Node.js: `new winston.transports.File({ filename: 'logs/info.log' })`
+
+⚠️ **未实现日志规范的任务不得标记为 success**
+
+**Step 5 — Git 提交** ⭐
+代码、测试和日志都通过后，提交到你的工作分支:
 
 ```bash
 # 1. 检查当前分支（必须是 {{task_branch}}）
 git branch --show-current
 
-# 2. 查看变更
+# 2. 查看变更（包括 logs 目录）
 git status
 
-# 3. 添加所有文件（代码 + 测试）
+# 3. 添加所有文件（代码 + 测试 + 日志配置）
 git add .
 
 # 4. 提交（遵循 Conventional Commits）
@@ -843,6 +1089,7 @@ git commit -m "feat({{task_id}}): {{title}}
 
 - {{description}}
 - 单测覆盖率: {{coverage}}%
+- 添加日志输出到 logs/info.log
 
 Refs: {{task_id}}"
 
@@ -1192,7 +1439,26 @@ class CheckpointValidator:
                 elif check_type == 'compilation_success':
                     # 由子Agent在执行过程中保证
                     pass
-                    
+
+                elif check_type == 'log_config_exists':
+                    # 检查日志配置是否存在
+                    path = check_item['path']
+                    log_file = os.path.join(os.path.dirname(path), 'logs', 'info.log')
+                    if not os.path.exists(os.path.dirname(log_file)):
+                        errors.append(f"日志目录不存在: {os.path.dirname(log_file)}")
+
+                elif check_type == 'log_calls_present':
+                    # 检查关键位置是否有日志调用
+                    path = check_item['path']
+                    required_patterns = check_item.get('patterns', [])
+                    if os.path.exists(path):
+                        content = self._read_file(path)
+                        for pattern in required_patterns:
+                            if pattern not in content:
+                                errors.append(f"文件 {path} 缺少日志调用: {pattern}")
+                    else:
+                        errors.append(f"源文件不存在: {path}")
+
             except Exception as e:
                 errors.append(f"校验异常 [{check_type}]: {str(e)}")
         
@@ -1262,6 +1528,7 @@ class IntegrationMerger:
 | 存在失败 ❌ | {{failed_count}} |
 | 未运行单测 ⚠️ | {{skipped_count}} |
 | 平均覆盖率 | {{avg_coverage}}% |
+| 日志规范达标 📝 | {{log_compliant_count}}/{{total_coding_tasks}} |
 
 ---
 
@@ -1309,12 +1576,17 @@ def generate_test_report(manifest, state, report_path):
                   if state['task_states'].get(t['id'], {}).get('test_result') == 'failed')
     skipped = total - passed - failed
     
+    # 统计日志规范达标情况
+    log_compliant = sum(1 for t in coding_tasks
+                       if state['task_states'].get(t['id'], {}).get('log_configured', False))
+    
     # 更新报告头部汇总表（不覆盖各任务详情区）
     update_report_header(report_path, {
         'total_coding_tasks': total,
         'all_passed_count': passed,
         'failed_count': failed,
         'skipped_count': skipped,
+        'log_compliant_count': log_compliant,
         'generated_at': datetime.utcnow().isoformat(),
     })
     
@@ -1329,8 +1601,13 @@ def generate_test_report(manifest, state, report_path):
         append_failed_section(report_path, failed_tasks)
         log(f"⚠️ {len(failed_tasks)} 个任务单测失败，请查看 test_report.md")
     
+    # 如有未配置日志的任务，发出警告
+    if log_compliant < total:
+        log(f"⚠️ {total - log_compliant} 个任务未配置日志规范")
+    
     log(f"📊 测试报告已生成: {report_path}")
     log(f"   总计 {total} 个编码任务 | ✅ {passed} 通过 | ❌ {failed} 失败 | ⚠️ {skipped} 未运行")
+    log(f"   日志规范达标: {log_compliant}/{total}")
 ```
 
 ## 执行状态管理
@@ -1385,19 +1662,22 @@ stateDiagram-v2
       "status": "success",
       "duration_sec": 18,
       "tokens_used": 5200,
-      "files_modified": ["internal/refund/service/refund_service.go"],
+      "files_modified": ["internal/refund/service/refund_service.go", "logs/info.log"],
       "tests_passed": true,
       "test_result": "passed",
       "coverage": "87%",
       "checkpoint_verified": true,
-      "test_report_updated": true
+      "test_report_updated": true,
+      "log_configured": true,
+      "log_output_path": "logs/info.log"
     },
     {
       "task_id": "T13",
       "status": "failed",
       "error": "MQ client mock配置缺失,无法完成Consumer测试",
       "attempts": 2,
-      "needs_human_intervention": true
+      "needs_human_intervention": true,
+      "log_configured": false
     }
   ],
   
@@ -1449,6 +1729,7 @@ stateDiagram-v2
 8. **分支隔离是硬约束** ⭐: 每个 Sub Agent 必须在独立分支上工作，禁止直接在主开发分支上修改
 9. **规范文档必须加载** ⭐: 执行任务前必须根据 task 的 specifications 配置加载对应的规范文档
 10. **合并冲突必须人工处理** ⭐: 自动合并失败时，必须保存冲突报告并通知人工接管
+11. **日志规范是强制要求** ⭐: 所有核心模块和外部交互处必须添加日志，写入 `logs/info.log`，未实现不得标记为 `success`
 
 ## Git 提交 ⭐
 
@@ -1572,5 +1853,5 @@ main_dev_branch: feature/REQ-001-refund
 - **前置 Skill**: [task-planner](../task-planner/SKILL.md) - 提供任务清单和精准上下文定义
 - **后续 Skill**: 
   - [task-verify](../task-verify/SKILL.md) - **任务验收（直接后续）**：读取 test_report.md 与 task_state.json，逐任务校验执行完成度、单测运行情况及测试结果，输出结构化验收报告和质量门禁结论
-  - [e2e-generator](../e2e-generator/SKILL.md) - 生成 E2E 测试（验收通过后）
+  - [e2e-generate](../e2e-generate/SKILL.md) - 生成 E2E 测试（验收通过后）
   - [delivery-archive](../delivery-archive/SKILL.md) - 交付与归档（验收通过后）

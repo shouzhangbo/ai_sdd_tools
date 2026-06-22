@@ -2875,7 +2875,7 @@ echo "✅ 技术设计文档已提交到远程分支"
 - **后续 Skill**:
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
   - [task-planner](../task-planner/SKILL.md) - 基于设计拆分任务(可按入口拆分任务)
-  - [adr-generator](../adr-generator/SKILL.md) - 将调研结论归档为 ADR（建议）
+  - [adr-generat2](../adr-generat2/SKILL.md) - 将调研结论归档为 ADR（建议）
 
 ---
 

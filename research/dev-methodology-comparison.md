@@ -109,7 +109,7 @@ flowchart TD
     end
 
     subgraph Phase5["✅ Phase 5: 质量保障"]
-        E2E["Skill: e2e-generator\n生成 E2E 测试"]
+        E2E["Skill: e2e-generate\n生成 E2E 测试"]
         GITDIFF["Skill: git-diff-review\n代码 Diff 评审"]
         PRREVIEW["Skill: pr-review\nPR 评审建议"]
         E2E --> GITDIFF --> PRREVIEW

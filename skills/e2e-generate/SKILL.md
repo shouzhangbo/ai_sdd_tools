@@ -1,5 +1,5 @@
 ---
-skillId: e2e-generator
+skillId: e2e-generate
 name: 端到端测试用例生成
 version: 2.0.0
 description: 在 git push 完成后，根据技术文档（api-contract.yaml、tech-design.md）和 PRD 验收标准（Gherkin），生成标准化的 E2E API/RPC 接口测试用例文件。测试用例以独立的 YAML 格式存储，供 e2e-executor 执行。
@@ -17,7 +17,7 @@ output:
   - .aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md（测试用例文件）
   - .aisdd/workspaces/session_xxx/e2e/e2e_index.json（用例索引）
 templates:
-  - skills/e2e-generator/templates/e2e-testcase-template.md
+  - skills/e2e-generate/templates/e2e-testcase-template.md
 tags: [e2e, testing, api, rpc, testcase, coverage, gherkin]
 ---
 

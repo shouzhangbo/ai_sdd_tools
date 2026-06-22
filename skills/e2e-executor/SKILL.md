@@ -2,9 +2,9 @@
 skillId: e2e-executor
 name: 端到端测试用例执行
 version: 2.1.0
-description: 执行 e2e-generator 生成的 E2E 测试用例，通过 curl 或代码驱动方式按用例逐一调用接口，使用 JaCoCo（Java）或 coverage.py（Python）采集测试覆盖率，将 E2E 执行结果追加上报到 .aisdd/workspaces/session_xxx/test_report.md（与单测报告汇总），最终生成包含需求标记、git branch 的完整测试报告。同一需求（session）支持在不同 git branch 上多次执行，每次执行按 branch+timestamp 独立存档，并支持跨 branch 版本对比。
+description: 执行 e2e-generate 生成的 E2E 测试用例，通过 curl 或代码驱动方式按用例逐一调用接口，使用 JaCoCo（Java）或 coverage.py（Python）采集测试覆盖率，将 E2E 执行结果追加上报到 .aisdd/workspaces/session_xxx/test_report.md（与单测报告汇总），最终生成包含需求标记、git branch 的完整测试报告。同一需求（session）支持在不同 git branch 上多次执行，每次执行按 branch+timestamp 独立存档，并支持跨 branch 版本对比。
 trigger:
-  - e2e-generator 生成测试用例后手动触发
+  - e2e-generate 生成测试用例后手动触发
   - 用户手动执行 e2e-execute（可在同一需求下多次执行）
 commands:
   e2e-execute: 执行当前 branch 的全部 E2E 测试用例并生成报告
@@ -13,7 +13,7 @@ commands:
   e2e-compare: 对比同一 session 内不同 branch 的测试报告
   e2e-summary: 汇总 test_report.md 生成最终测试报告（含需求标记 + git branch）
 dependencies:
-  - e2e-generator
+  - e2e-generate
 output:
   - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/run.json（执行结果）
   - .aisdd/workspaces/session_xxx/e2e/runs/{branch_slug}/{timestamp}/coverage/（覆盖率数据）
@@ -30,10 +30,10 @@ tags: [e2e, testing, executor, coverage, jacoco, report, curl, multi-run, branch
 
 ## 概述
 
-E2E 测试用例执行 Skill 负责读取 `e2e-generator` 生成的标准化测试用例（`.testcase.md`），按照用例定义逐一执行 HTTP API / RPC 接口调用，并通过覆盖率工具采集代码覆盖数据，最终汇总生成完整的测试报告。
+E2E 测试用例执行 Skill 负责读取 `e2e-generate` 生成的标准化测试用例（`.testcase.md`），按照用例定义逐一执行 HTTP API / RPC 接口调用，并通过覆盖率工具采集代码覆盖数据，最终汇总生成完整的测试报告。
 
 > **核心约束**：
-> - 只能执行由 `e2e-generator` 生成的测试用例（通过签名校验）
+> - 只能执行由 `e2e-generate` 生成的测试用例（通过签名校验）
 > - 执行前必须校验测试用例的 `git_commit` 与当前代码版本一致
 > - 测试报告必须记录每个用例的执行结果、耗时和断言详情
 > - **同一需求下支持多次执行**：每次执行按 `{branch_slug}/{timestamp}` 独立存档，不覆盖历史记录
@@ -51,7 +51,7 @@ E2E 测试用例执行 Skill 负责读取 `e2e-generator` 生成的标准化测�
 
 ```
 .aisdd/workspaces/session_xxx/e2e/
-├── {feature}.testcase.md             # 测试用例（e2e-generator 生成，不变）
+├── {feature}.testcase.md             # 测试用例（e2e-generate 生成，不变）
 ├── e2e_index.json                    # 用例索引
 └── runs/                             # 所有历史执行记录
     ├── runs_index.json               # 全量执行历史索引（按 branch 聚合）
@@ -101,17 +101,17 @@ E2E 测试用例执行 Skill 负责读取 `e2e-generator` 生成的标准化测�
 #### 0.1 测试用例来源校验
 
 ```yaml
-检查目标: 确认测试用例由 e2e-generator 生成，非手动创建或篡改
+检查目标: 确认测试用例由 e2e-generate 生成，非手动创建或篡改
 
 执行步骤:
   1. 读取 .aisdd/workspaces/session_xxx/e2e/e2e_index.json
      - 检查文件是否存在
      - 检查 version 字段是否为 "2.0"
-     - 检查 generated_by 字段是否为 "e2e-generator"（来自 testcase frontmatter）
+     - 检查 generated_by 字段是否为 "e2e-generate"（来自 testcase frontmatter）
 
   2. 对每个 .testcase.md 文件，验证 YAML frontmatter：
      - type 必须为 "e2e.testcase"
-     - generated_by 必须为 "e2e-generator"
+     - generated_by 必须为 "e2e-generate"
      - git_commit 字段必须存在且非空
 
 如果不存在 e2e_index.json:
@@ -122,7 +122,7 @@ E2E 测试用例执行 Skill 负责读取 `e2e-generator` 生成的标准化测�
 如果 frontmatter 校验失败:
   阻塞输出:
     ❌ 测试用例文件 {filename} 来源非法，或已被手动修改。
-       E2E 测试只能执行由 e2e-generator 生成的用例文件。
+       E2E 测试只能执行由 e2e-generate 生成的用例文件。
        请重新执行 e2e-generate 以生成合法的用例文件。
 ```
 
@@ -775,7 +775,7 @@ generated_at: {ISO-8601 时间}
 ## 相关 Skill
 
 - **前置 Skill**:
-  - [e2e-generator](../e2e-generator/SKILL.md) - 生成合法的测试用例文件（强制依赖）
+  - [e2e-generate](../e2e-generate/SKILL.md) - 生成合法的测试用例文件（强制依赖）
 - **后续 Skill**:
   - [delivery-archive](../delivery-archive/SKILL.md) - 将测试报告归档
 - **关联 Skill**:
@@ -817,5 +817,5 @@ delivery-archive
 > ```
 > prd-generate → prd-review → tech-generate → tech-review → 
 > task-planner → task-executor → task-verify → 
-> e2e-generator → e2e-executor → delivery-archive
+> e2e-generate → e2e-executor → delivery-archive
 > ```

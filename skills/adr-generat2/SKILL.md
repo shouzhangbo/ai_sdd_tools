@@ -1,5 +1,5 @@
 ---
-skillId: adr-generator
+skillId: adr-generat2
 name: ADR 架构决策记录生成
 version: 1.0.0
 description: 从已确认的技术设计文档（tech_design_final.lock.md）中识别并提取高影响度、难以逆转的关键架构决策，生成标准 ADR（Architecture Decision Records）文档。ADR 记录"为什么做此选择"，防止架构决策知识流失。在 delivery-archive 归档时自动写入知识库。
