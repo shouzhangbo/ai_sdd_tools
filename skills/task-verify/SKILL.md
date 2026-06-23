@@ -129,6 +129,9 @@ def parse_tester_report(report_path: str) -> dict:
 | **TR** 测试记录存在检查 | 编码任务 | `tester_report.md` 中是否有该任务的测试记录 | `has_record == true` |
 | **TP** 测试通过检查 | 编码任务 | 测试记录中结果是否为通过 | `result == "passed"` 且 `failed_cases == 0` |
 | **CV** 覆盖率检查（可选） | 编码任务 | 覆盖率是否达到任务定义的 `coverage_target` | 实际覆盖率 ≥ `coverage_target`（若未定义则跳过）|
+| **LC** ⭐ 日志配置检查 | 编码任务 | 项目是否配置日志输出到 `logs/info.log` | 存在日志配置文件或代码中初始化日志 |
+| **LL** ⭐ 日志打印检查 | 编码任务 | 核心模块是否有日志打印，特别是外部交互处 | 核心函数入口/出口、API调用、DB操作等有日志 |
+| **CM** ⭐ 代码注释检查 | 编码任务 | 核心模块是否有必要的注释 | 公共函数/接口有文档注释，复杂逻辑有行注释 |
 
 **检查项代码说明**（用于报告中的简洁标记）：
 
@@ -139,6 +142,9 @@ def parse_tester_report(report_path: str) -> dict:
 ✅ TR  测试记录存在
 ✅ TP  测试全部通过
 ✅ CV  覆盖率达标
+✅ LC  日志配置正确 ⭐
+✅ LL  日志打印完整 ⭐
+✅ CM  代码注释充分 ⭐
 ❌ 对应表示各项未通过
 ⚠️ 表示不适用/跳过/需人工确认
 ```
@@ -152,7 +158,7 @@ VerifyItem = {
     "type":       str,         # 任务类型
     "layer":      str,         # 任务层级
 
-    # 6 个检查项的结果
+    # 9 个检查项的结果
     "checks": {
         "EX": {"status": "pass"|"fail"|"skip", "detail": str},
         "FE": {"status": "pass"|"fail"|"skip", "detail": str},
@@ -160,6 +166,9 @@ VerifyItem = {
         "TR": {"status": "pass"|"fail"|"skip", "detail": str},
         "TP": {"status": "pass"|"fail"|"skip", "detail": str},
         "CV": {"status": "pass"|"fail"|"skip", "detail": str},
+        "LC": {"status": "pass"|"fail"|"skip", "detail": str},  // ⭐ 日志配置
+        "LL": {"status": "pass"|"fail"|"skip", "detail": str},  // ⭐ 日志打印
+        "CM": {"status": "pass"|"fail"|"skip", "detail": str},  // ⭐ 代码注释
     },
 
     # 整体验收结论
@@ -184,7 +193,13 @@ flowchart TD
     FE_CHECK -- 有文件不存在 --> FE_FAIL["❌ FE 未通过\n记录 blocker: 产物文件缺失"]
     FE_CHECK -- 全部存在 --> FN_CHECK["FN 检查: checkpoint 中 function_exists 项"]
     FN_CHECK -- 有函数不存在 --> FN_FAIL["❌ FN 未通过\n记录 blocker: 函数/接口缺失"]
-    FN_CHECK -- 全部存在 --> TR_CHECK["TR 检查: tester_report.md 中是否有记录"]
+    FN_CHECK -- 全部存在 --> LC_CHECK["LC 检查 ⭐: 日志配置是否正确\nlogs/info.log 配置存在"]
+    LC_CHECK -- 未配置 --> LC_FAIL["❌ LC 未通过\n记录 blocker: 日志未配置"]
+    LC_CHECK -- 已配置 --> LL_CHECK["LL 检查 ⭐: 日志打印是否完整\n核心模块/外部交互处有日志"]
+    LL_CHECK -- 不完整 --> LL_FAIL["❌ LL 未通过\n记录 blocker: 缺少关键日志"]
+    LL_CHECK -- 完整 --> CM_CHECK["CM 检查 ⭐: 代码注释是否充分\n公共函数/复杂逻辑有注释"]
+    CM_CHECK -- 不充分 --> CM_WARN["⚠️ CM 警告\n记录 warning: 注释不足"]
+    CM_CHECK -- 充分 --> TR_CHECK["TR 检查: tester_report.md 中是否有记录"]
     TR_CHECK -- 无记录 --> TR_FAIL["❌ TR 未通过\n记录 blocker: 单测未运行或未记录"]
     TR_CHECK -- 有记录 --> TP_CHECK["TP 检查: 测试是否全部通过"]
     TP_CHECK -- 存在失败 --> TP_FAIL["❌ TP 未通过\n记录 blocker: 单测存在失败用例"]
@@ -193,15 +208,49 @@ flowchart TD
     CV_CHECK -- 是 --> CV_VERIFY["CV 检查: 实际覆盖率 ≥ coverage_target?"]
     CV_VERIFY -- 达标 --> PASS
     CV_VERIFY -- 未达标 --> CV_WARN["⚠️ CV 警告\nverdict=PARTIAL\n记录 warning"]
-    
+
     EX_FAIL --> VERDICT_FAIL
     FE_FAIL --> VERDICT_FAIL
     FN_FAIL --> VERDICT_FAIL
+    LC_FAIL --> VERDICT_FAIL
+    LL_FAIL --> VERDICT_FAIL
     TR_FAIL --> VERDICT_FAIL
     TP_FAIL --> VERDICT_FAIL["verdict=FAIL\n生成 fix_action"]
+    CM_WARN --> TR_CHECK
+    CV_WARN --> VERDICT_PARTIAL["verdict=PARTIAL\n生成 warning"]
 ```
 
-#### 2.2 非编码任务验收流程
+#### 2.2 日志与注释检查细则 ⭐ **新增**
+
+**LC — 日志配置检查：**
+
+| 检查点 | 检查方式 | 通过标准 |
+|--------|---------|---------|
+| 日志目录存在 | 检查 `logs/` 目录是否存在 | 目录存在或可自动创建 |
+| 日志配置文件 | 检查语言特定配置文件 | Go: zap/logrus 配置; Java: logback/log4j; Python: logging 配置; Node: winston/pino 配置 |
+| 日志输出路径 | 检查配置中是否指定 `logs/info.log` | 配置中包含 `./logs/info.log` 或 `logs/info.log` |
+
+**LL — 日志打印检查：**
+
+| 检查位置 | 日志级别 | 检查方式 |
+|----------|---------|---------|
+| 核心模块入口/出口 | INFO | 函数开始和结束处有日志记录 |
+| 外部 API 调用 | INFO | 调用前记录请求参数和目标 |
+| 外部 API 响应 | INFO | 调用后记录响应状态和耗时 |
+| 数据库操作 | INFO | 记录 SQL/表名/操作类型 |
+| 文件 I/O 操作 | INFO | 记录文件路径和操作类型 |
+| 异常捕获处 | ERROR | 记录错误详情和堆栈 |
+| 关键业务逻辑 | INFO | 记录状态变更和关键决策 |
+
+**CM — 代码注释检查：**
+
+| 注释类型 | 要求 | 检查方式 |
+|----------|------|---------|
+| 公共函数/接口文档 | 必须有 | 函数前有文档注释（如 GoDoc/JSDoc/Javadoc） |
+| 复杂逻辑注释 | 建议有 | 复杂算法或业务逻辑有行注释说明 |
+| 常量/配置说明 | 建议有 | 关键常量和配置项有注释说明用途 |
+
+#### 2.3 非编码任务验收流程
 
 非编码任务（`definition` / `database` / `config` / `test_execution` 等类型）只执行以下检查：
 
@@ -210,9 +259,9 @@ flowchart TD
 | **EX** | 执行状态必须为 `success` |
 | **FE** | `checkpoint.check_items` 中所有 `file_exists` 项必须满足 |
 
-TR / TP / CV 三项标记为 `skip`（不适用）。
+TR / TP / CV / LC / LL / CM 六项标记为 `skip`（不适用）。
 
-#### 2.3 Fix Action 生成规则
+#### 2.4 Fix Action 生成规则
 
 每个 `FAIL` 结论的任务必须自动生成 `fix_action`，内容包括：
 
@@ -222,6 +271,14 @@ TR / TP / CV 三项标记为 `skip`（不适用）。
 重新执行命令（如有）：[从 task 的 test_generation.test_command 中提取]
 预计影响任务（依赖本任务的下游任务）：[从 manifest DAG 中计算]
 ```
+
+**日志与注释相关修复建议：**
+
+| 失败项 | 修复建议模板 |
+|--------|-------------|
+| LC 失败 | 在项目中添加日志配置，确保输出到 `logs/info.log`。参考：Go 使用 zap/logrus，Java 使用 logback/log4j，Python 使用 logging，Node 使用 winston/pino |
+| LL 失败 | 在核心函数入口/出口、外部 API 调用、数据库操作、文件 I/O、异常捕获处添加日志打印 |
+| CM 警告 | 为公共函数/接口添加文档注释，为复杂逻辑添加行注释说明 |
 
 ---
 
@@ -245,6 +302,13 @@ VerifySummary = {
         "tasks_tested":     int,   # 实际运行了测试的编码任务数
         "tasks_all_pass":   int,   # 测试全部通过的编码任务数
         "avg_coverage":     str,   # 平均覆盖率（有数据时）
+    },
+    "log_compliance": {
+        "tasks_log_configured": int,   # 日志配置达标的编码任务数 ⭐
+        "tasks_log_printed":    int,   # 日志打印完整的编码任务数 ⭐
+    },
+    "comment_compliance": {
+        "tasks_commented": int,   # 代码注释充分的编码任务数 ⭐
     },
 
     "blocker_count":      int,   # 阻塞性问题总数
@@ -299,6 +363,9 @@ VerifySummary = {
 | 编码任务有测试记录 | {{tasks_with_tests}} |
 | 编码任务测试全部通过 | {{tasks_all_pass}} |
 | 平均测试覆盖率 | {{avg_coverage}} |
+| **日志配置达标** ⭐ | {{log_config_pass}}/{{coding_tasks_total}} |
+| **日志打印完整** ⭐ | {{log_print_pass}}/{{coding_tasks_total}} |
+| **代码注释充分** ⭐ | {{comment_pass}}/{{coding_tasks_total}} |
 | 阻塞性问题数 | {{blocker_count}} |
 | 警告性问题数 | {{warning_count}} |
 
@@ -306,13 +373,13 @@ VerifySummary = {
 
 ## 逐任务验收清单
 
-| 任务ID | 标题 | 类型 | EX | FE | FN | TR | TP | CV | 结论 |
-|-------|------|------|----|----|----|----|----|----|------|
-| T01 | [标题] | definition | ✅ | ✅ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ✅ PASS |
-| T07 | [标题] | implementation | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ PASS |
-| T13 | [标题] | implementation | ✅ | ✅ | ✅ | ✅ | ❌ | ⚠️ | ❌ FAIL |
+| 任务ID | 标题 | 类型 | EX | FE | FN | LC ⭐ | LL ⭐ | CM ⭐ | TR | TP | CV | 结论 |
+|-------|------|------|----|----|----|------|------|------|----|----|----|------|
+| T01 | [标题] | definition | ✅ | ✅ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ✅ PASS |
+| T07 | [标题] | implementation | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ PASS |
+| T13 | [标题] | implementation | ✅ | ✅ | ✅ | ❌ | ⚠️ | ⚠️ | ✅ | ✅ | ⚠️ | ❌ FAIL |
 
-> 检查项说明: EX=执行完成 FE=产物存在 FN=函数/接口存在 TR=测试记录存在 TP=测试通过 CV=覆盖率达标 ⚠️=不适用/跳过
+> 检查项说明: EX=执行完成 FE=产物存在 FN=函数/接口存在 **LC=日志配置** **LL=日志打印** **CM=代码注释** TR=测试记录存在 TP=测试通过 CV=覆盖率达标 ⚠️=不适用/跳过 ⭐=新增检查项
 
 ---
 
@@ -376,13 +443,13 @@ VerifySummary = {
 
 {{#if quality_gate_is_warnings}}
 > ⚠️ 质量门禁通过（含警告），建议关注覆盖率不足的任务，可继续执行后续 Skill：
-> → [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
+> → [e2e-generate](../e2e-generate/SKILL.md) — 生成 E2E 测试用例
 > → [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
 {{/if}}
 
 {{#if quality_gate_is_passed}}
 > ✅ 质量门禁通过，可继续执行后续 Skill：
-> → [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
+> → [e2e-generate](../e2e-generate/SKILL.md) — 生成 E2E 测试用例
 > → [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
 {{/if}}
 ```
@@ -407,6 +474,9 @@ VerifySummary = {
     "tasks_with_tests": 18,
     "tasks_all_pass": 15,
     "avg_coverage": "84%",
+    "log_config_pass": 18,
+    "log_print_pass": 17,
+    "comment_pass": 16,
     "blocker_count": 4,
     "warning_count": 0
   },
@@ -421,6 +491,9 @@ VerifySummary = {
         "EX": {"status": "pass", "detail": "status=success"},
         "FE": {"status": "pass", "detail": "internal/refund/service/refund_service.go 存在"},
         "FN": {"status": "pass", "detail": "CreateRefund 函数签名存在"},
+        "LC": {"status": "pass", "detail": "日志配置正确，输出到 logs/info.log"},
+        "LL": {"status": "pass", "detail": "核心函数和外部交互处有日志打印"},
+        "CM": {"status": "pass", "detail": "公共函数有文档注释"},
         "TR": {"status": "pass", "detail": "tester_report.md 中有 T07 记录"},
         "TP": {"status": "fail", "detail": "TestCreateRefund_Timeout 失败: Expected PROCESSING got TIMEOUT"},
         "CV": {"status": "skip", "detail": "未定义 coverage_target"}
@@ -452,6 +525,8 @@ Agent 在生成验收报告前，必须执行以下自检：
 | 4 | 质量门禁与明细一致 | `fail_count > 0` ↔ `quality_gate=FAILED`，不得矛盾 |
 | 5 | 下游影响分析完整 | 每个 FAIL 任务必须标注影响的下游任务 ID（可为空列表） |
 | 6 | 修复顺序合理 | `ordered_fix_sequence` 按 DAG 依赖拓扑排序，依赖先修复 |
+| 7 ⭐ | 编码任务均有 LC/LL/CM 检查 | 所有 `coding_types` 任务都执行了 LC、LL 和 CM 检查 |
+| 8 ⭐ | 日志检查有详细说明 | LC/LL 检查失败时，detail 中需指明具体缺失点 |
 
 ---
 
@@ -463,6 +538,9 @@ Agent 在生成验收报告前，必须执行以下自检：
 - ❌ **生成没有 fix_action 的 FAIL 条目** — 每个失败必须给出可操作的修复建议
 - ❌ **忽略下游影响分析** — 失败任务若有下游依赖任务，必须在报告中明确列出
 - ❌ **在质量门禁 FAILED 时建议进入后续流程** — 必须先修复所有 FAIL 任务，通过验收后才可继续
+- ❌ **跳过日志配置检查 (LC)** — 编码任务必须检查日志是否配置正确
+- ❌ **跳过日志打印检查 (LL)** — 编码任务必须检查核心模块和外部交互处是否有日志
+- ❌ **跳过代码注释检查 (CM)** — 编码任务必须检查核心模块是否有必要注释
 
 ---
 
@@ -481,5 +559,34 @@ Agent 在生成验收报告前，必须执行以下自检：
   - [task-planner](../task-planner/SKILL.md) — 提供 `task_manifest.json` 和 `task_state.json`
   - [task-executor](../task-executor/SKILL.md) — 提供代码产物和 `tester_report.md`
 - **后续 Skill**（质量门禁通过后）:
-  - [e2e-generator](../e2e-generator/SKILL.md) — 生成 E2E 测试用例
+  - [e2e-generate](../e2e-generate/SKILL.md) — 生成 E2E 测试用例
   - [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
+
+---
+
+## 下一步引导
+
+任务验收通过后（质量门禁 PASSED），请继续执行 **e2e-generate** skill 生成端到端测试：
+
+```bash
+# 执行 E2E 测试生成
+e2e-generate
+```
+
+**e2e-generate 将执行：**
+- 基于 PRD 业务场景生成 E2E 测试用例
+- 覆盖核心业务流程和关键路径
+- 生成 Playwright/Cypress/Selenium 测试脚本
+- 包含测试数据和 Mock 配置
+
+**预期产出：**
+- `e2e-tests/` 目录下的测试脚本
+- `e2e-test-data.json` 测试数据
+- `e2e-run-book.md` 测试执行手册
+
+**质量门禁状态检查：**
+- 如果 task-verify 返回 **PASSED** → 继续执行 e2e-generate
+- 如果 task-verify 返回 **FAILED** → 必须先修复失败任务，重新验收
+
+> ⚠️ **重要**: e2e-generate 完成后，执行 **e2e-executor** 运行端到端测试。
+> 如需跳过 E2E 测试，可直接执行 **delivery-archive** 进行交付归档。

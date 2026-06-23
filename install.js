@@ -12,7 +12,7 @@
  *   ai-sdd update [路径] [选项]    更新已安装的 skills
  *
  * 全局选项:
- *   --targets <列表>  指定目标 (claude,cursor,catpaw)，默认全部
+ *   --targets <列表>  指定目标 (claude,cursor,catpaw,codex)，默认全部
  *   --skills <列表>   指定 skill 名称，逗号分隔
  *   -f, --force       强制覆盖 / 静默确认
  *   -v, --verbose     详细输出
@@ -37,12 +37,15 @@ const TARGET_DIRS = {
   claude: '.claude/skills',
   cursor: '.cursor/skills',
   catpaw: '.catpaw/skills',
+  codex: '.codex/skills',
 };
+const DEFAULT_TARGETS = Object.keys(TARGET_DIRS);
 
 const TARGET_LABELS = {
   claude: 'Claude Code (.claude/skills/)',
   cursor: 'Cursor IDE (.cursor/skills/)',
   catpaw: 'CatPaw (.catpaw/skills/)',
+  codex: 'OpenAI Codex (.codex/skills/)',
 };
 
 const COLORS = {
@@ -162,14 +165,14 @@ function listSkills() {
 
 /**
  * 解析命令行参数（子命令模式）
- * 格式: ai-skill <command> [path] [options]
+ * 格式: ai-sdd <command> [path] [options]
  */
 function parseArgs(argv) {
   // 默认值
   const args = {
     command: null,     // install | uninstall | list | init | status | update
     targetDir: null,
-    targets: ['claude', 'cursor', 'catpaw'],
+    targets: [...DEFAULT_TARGETS],
     skills: null,
     dryRun: false,
     force: false,
@@ -272,11 +275,11 @@ ${COLORS.cyan}用法:${COLORS.reset}
 
 ${COLORS.cyan}说明:${COLORS.reset}
   在目标项目中初始化 AI Pipeline Skill 环境：
-  1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/
+  1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/, .codex/skills/
   2. 创建 .aisdd 配置文件（记录版本和安装信息）
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     只安装指定的 skill，逗号分隔
   --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
@@ -289,6 +292,7 @@ ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd init /path/to/project          # 初始化指定路径项目
   ai-sdd init --targets claude          # 只初始化 Claude Code
   ai-sdd init --targets claude,cursor   # 初始化多个目标
+  ai-sdd init --targets claude,codex    # 同时初始化 Claude 和 Codex（Codex 会从 Claude 复制 skills）
   ai-sdd init --skills task-planner,kb-manager  # 只安装指定 skill
   ai-sdd init --dry-run                 # 预览将要安装的内容
   ai-sdd init -v                        # 显示详细安装过程
@@ -307,7 +311,7 @@ ${COLORS.cyan}说明:${COLORS.reset}
   将 AI Pipeline Skills 安装到目标项目的开发 agent 目录下。
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定安装目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定安装目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     只安装指定的 skill，逗号分隔
   --dry-run           模拟运行，不实际写入文件
   -f, --force         强制覆盖已有文件
@@ -318,6 +322,7 @@ ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd install                        # 安装到当前目录
   ai-sdd install /my/project            # 安装到指定项目
   ai-sdd install --targets claude       # 只安装 Claude Code
+  ai-sdd install --targets claude,codex # 安装到 Claude 和 Codex（Codex 会从 Claude 复制）
   ai-sdd install --skills task-planner,kb-manager
   ai-sdd install --dry-run -v           # 预览+详细输出
 `);
@@ -335,7 +340,7 @@ ${COLORS.cyan}说明:${COLORS.reset}
   从目标项目中卸载已安装的 AI Pipeline Skills。
 
 ${COLORS.cyan}选项:${COLORS.reset}
-  --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw)
+  --targets <列表>    指定要卸载的目标 (claude,cursor,catpaw,codex)
   --skills <列表>     只卸载指定的 skill
   --dry-run           模拟运行，不实际删除文件
   -f, --force         静默确认删除，跳过提示
@@ -426,7 +431,7 @@ ${COLORS.bold}别名:${COLORS.reset}
   init → setup | status → check | update → upgrade
 
 ${COLORS.cyan}全局选项:${COLORS.reset}
-  --targets <列表>    指定目标 (claude,cursor,catpaw)，默认全部
+  --targets <列表>    指定目标 (claude,cursor,catpaw,codex)，默认全部
   --skills <列表>     指定 skill 名称，逗号分隔
   --dry-run           模拟运行，不实际修改文件
   -f, --force         强制覆盖已有文件
@@ -438,6 +443,7 @@ ${COLORS.cyan}安装目标:${COLORS.reset}
   claude  → 项目/.claude/skills/   (Claude Code)
   cursor  → 项目/.cursor/skills/   (Cursor IDE)
   catpaw  → 项目/.catpaw/skills/   (CatPaw IDE)
+  codex   → 项目/.codex/skills/    (OpenAI Codex)
 
 ${COLORS.cyan}快速上手:${COLORS.reset}
   ${COLORS.dim}# 在你的项目目录下执行：${COLORS.reset}
@@ -497,9 +503,16 @@ function cmdInstall(args) {
   let totalInstalled = 0;
   let totalSkipped = 0;
 
-  for (const targetName of args.targets) {
-    if (!(targetName in TARGET_DIRS)) {
-      warn(`未知目标: ${targetName}`);
+  const validTargets = args.targets.filter(targetName => {
+    if (targetName in TARGET_DIRS) return true;
+    warn(`未知目标: ${targetName}`);
+    return false;
+  });
+  const shouldCopyCodexFromClaude =
+    validTargets.includes('codex') && validTargets.includes('claude');
+
+  for (const targetName of validTargets) {
+    if (targetName === 'codex' && shouldCopyCodexFromClaude) {
       continue;
     }
 
@@ -534,9 +547,55 @@ function cmdInstall(args) {
     }
   }
 
+  // 默认 init/install 同时安装 Claude 与 Codex 时，Codex 复用 Claude 目录中的同一批 skill。
+  if (shouldCopyCodexFromClaude) {
+    const claudePath = path.join(targetRoot, TARGET_DIRS.claude);
+    const codexPath = path.join(targetRoot, TARGET_DIRS.codex);
+
+    bold(`\n▶ 从 .claude/skills 复制到 .codex/skills`);
+    divider();
+
+    for (const skill of skillsToInstall) {
+      const claudeSkillDir = path.join(claudePath, skill.name);
+      const codexSkillDir = path.join(codexPath, skill.name);
+
+      if (args.dryRun) {
+        info(`  [模拟] 复制 ${skill.name}/ 从 .claude/skills 到 .codex/skills`);
+        totalInstalled++;
+        continue;
+      }
+
+      if (!fs.existsSync(claudeSkillDir)) {
+        warn(`Claude skill 不存在，跳过 Codex 复制: ${skill.name}`);
+        totalSkipped++;
+        continue;
+      }
+
+      try {
+        copyRecursive(claudeSkillDir, codexSkillDir, {
+          force: args.force,
+          verbose: args.verbose,
+          baseDest: codexPath,
+        });
+        success(`${skill.name}/ (从 .claude/skills 复制)`);
+        totalInstalled++;
+      } catch (err) {
+        warn(`从 .claude/skills 复制 ${skill.name} 失败: ${err.message}`);
+        totalSkipped++;
+      }
+    }
+  }
+
+  if (validTargets.length === 0) {
+    warn('没有有效的安装目标');
+  } else if (shouldCopyCodexFromClaude) {
+    log('');
+    info(`Codex 已通过 .claude/skills 同步，目标路径: ${TARGET_DIRS.codex}`);
+  }
+
   divider('═');
   bold('📊 安装摘要');
-  info(`  总计: ${totalInstalled} 个 skill × ${args.targets.length} 个目标`);
+  info(`  已处理: ${totalInstalled} 个 skill 安装项`);
   if (totalSkipped > 0) warn(`  失败: ${totalSkipped}`);
 
   if (args.dryRun) {

@@ -12,7 +12,7 @@ output:
   - .aisdd/workspaces/session_xxx/tech_design_final.lock.md
   - .aisdd/workspaces/session_xxx/review_reports/tech_review.json
   - .aisdd/workspaces/session_xxx/review_reports/tech_review_discussion.md (讨论记录)
-  - .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md（架构决策记录草案，由 adr-generator 生成）
+  - .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md（架构决策记录草案，由 adr-generat2 生成）
   - .aisdd/workspaces/session_xxx/adr/adr_index.json
 tags: [review, architecture, quality, reasonableness, scalability, cost, react, adr]
 ---
@@ -860,9 +860,9 @@ V{x.y.z} → V{x.(y+1).0}
 
 技术设计通过评审意味着架构决策已达成共识，此时是生成 ADR 的**最佳时机**。
 
-#### 9.1 触发 adr-generator
+#### 9.1 触发 adr-generat2
 
-在输出 `tech_design_final.lock.md` 后，立即调用 [adr-generator](../adr-generator/SKILL.md) Skill：
+在输出 `tech_design_final.lock.md` 后，立即调用 [adr-generat2](../adr-generat2/SKILL.md) Skill：
 
 ```yaml
 触发条件: tech_design_final.lock.md 成功生成（评审状态 approved）
@@ -874,7 +874,7 @@ V{x.y.z} → V{x.(y+1).0}
 
 #### 9.2 ADR 生成结果提示
 
-adr-generator 完成后，向用户展示识别到的架构决策清单，并提示：
+adr-generat2 完成后，向用户展示识别到的架构决策清单，并提示：
 
 ```
 📋 ADR 生成完成！技术设计评审已通过，同时识别到以下架构决策：
@@ -923,11 +923,213 @@ adr-generator 完成后，向用户展示识别到的架构决策清单，并提
 
 ## 相关 Skill
 
-- **前置 Skill**: 
+- **前置 Skill**:
   - [tech-generate](../tech-generate/SKILL.md) - 生成技术设计草稿
   - [prd-review](../prd-review/SKILL.md) - PRD评审(提供需求基线)
   - [knowledge-init](../knowledge-init/SKILL.md) - 提供项目技术现状知识
-- **后续 Skill**: 
+- **后续 Skill**:
   - [task-planner](../task-planner/SKILL.md) - 基于锁定的技术设计拆分任务
   - [task-executor](../task-executor/SKILL.md) - 执行开发任务
   - [delivery-archive](../delivery-archive/SKILL.md) - 交付时归档技术设计及评审报告
+
+---
+
+## 评审后技术设计版本升级流程 ⭐
+
+### 触发技术设计版本升级
+
+当 tech-review 评审产生以下结果时，需要触发技术设计版本升级：
+
+| 评审结果 | 处理方式 | 版本变化 |
+|---------|---------|---------|
+| **评审通过（无修改建议）** | 直接进入 task-planner | 版本不变 |
+| **评审通过（有非阻塞性建议）** | 可选：根据建议修改 → 生成 V2 | v1 → v2（可选） |
+| **评审有条件通过（需修改）** | 必须：根据评审意见修改 → 生成 V2 | v1 → v2（必须） |
+| **评审不通过（阻塞性问题）** | 必须：解决问题后重新评审 → 生成 V2 | v1 → v2（必须） |
+
+### 技术设计版本升级流程
+
+```
+tech-review 评审完成
+    │
+    ▼
+评审报告中有需要修改的内容？
+    │
+    ├── 是 ──▶ 整理修改意见
+    │           │
+    │           ▼
+    │      通知用户确认修改方案
+    │           │
+    │           ▼
+    │      触发 tech-generate 重新生成
+    │           │
+    │           ▼
+    │      生成 tech-design_v2.md（标注变更）
+    │           │
+    │           ▼
+    │      更新 tech_design_versions.json
+    │           │
+    │           ▼
+    │      使用 tech-design_v2.md 继续后续流程
+    │
+    └── 否 ──▶ 使用当前版本继续后续流程
+```
+
+### 修改意见整理格式
+
+```markdown
+# 技术设计评审修改意见汇总
+
+## 来源
+- 评审报告: tech_review.json
+- 评审时间: 2024-01-22
+
+## 修改意见分类
+
+### 🔴 必须修改（阻塞性问题）
+1. **问题**: 订单接口缺少幂等性设计
+   **位置**: 5.1.2 节 POST /api/v1/orders
+   **建议**: 添加幂等键 Idempotency-Key 处理
+   **原因**: 防止重复提交导致重复订单
+
+2. **问题**: 数据库事务范围过大
+   **位置**: 6.2 数据库设计
+   **建议**: 拆分大事务，使用 Saga 模式处理分布式事务
+   **原因**: 当前设计可能导致长时间锁表
+
+### 🟡 建议修改（优化建议）
+1. **问题**: 缓存策略未定义过期时间
+   **位置**: 8.3 缓存设计
+   **建议**: 为不同数据类型设置合理的 TTL
+   **原因**: 避免缓存雪崩
+
+## 修改确认
+用户确认以上修改方案？ (y/n)
+- 如确认，将生成技术设计 V2
+- 如不确认，请说明调整意见
+```
+
+### 触发 tech-generate 重新生成
+
+```bash
+# 使用评审报告作为输入，重新生成技术设计
+# 自动检测当前版本为 V1，生成 V2
+
+tech-generate --revision \
+  --input-review-report .aisdd/workspaces/session_xxx/review_reports/tech_review.json \
+  --previous-version tech-design_v1.md \
+  --upgrade-reason "根据 tech-review 评审意见修订"
+
+# 输出: tech-design_v2.md + api-contract_v2.yaml + data-model_v2.md
+```
+
+### 技术设计 V2 变更标注示例
+
+```markdown
+# 技术设计文档 V2
+
+> **版本信息**
+> - 当前版本: V2
+> - 上一版本: V1 (tech-design_v1.md)
+> - 升级原因: 根据 tech-review 评审意见修订
+> - 升级时间: 2024-01-22
+
+---
+
+## 版本变更摘要
+
+### 🔴 必须修改项（已处理）
+1. ✅ 【新增】5.1.2 节：添加了幂等键 Idempotency-Key 处理
+2. ✅ 【修改】6.2 节：拆分了数据库事务，改用 Saga 模式
+
+### 🟡 建议修改项（已处理）
+3. 🔄 【修改】8.3 节：为缓存设置了 TTL（订单数据 5 分钟，商品数据 1 小时）
+
+---
+
+## 正文
+
+### 5.1 接口设计
+
+#### 5.1.2 创建订单接口
+
+##### 幂等性设计 ✅【新增】
+
+> **变更说明**: V2 新增，根据评审意见添加幂等处理
+
+- **请求头**: `Idempotency-Key: {uuid}`
+- **幂等存储**: Redis，TTL 24 小时
+- **处理逻辑**: 相同的幂等键 24 小时内返回相同结果
+
+...
+```
+
+---
+
+## 下一步引导
+
+技术设计评审完成后，根据评审结果选择下一步：
+
+### 情况 1: 评审通过（无需修改）
+
+直接进入 **task-planner**：
+
+```bash
+# 使用当前版本技术设计
+task-planner
+```
+
+### 情况 2: 评审后需要修改技术设计
+
+1. **先执行 tech-generate 生成新版本**：
+
+```bash
+# 根据评审意见生成 V2
+tech-generate --revision \
+  --review-report tech_review.json \
+  --output tech-design_v2.md
+```
+
+2. **然后执行 task-planner**（自动使用最新版本）：
+
+```bash
+# 自动检测并使用最新版本
+task-planner
+```
+
+### 情况 3: 用户后续主动修改技术方案
+
+任何时候用户说"我要修改技术方案"：
+
+```bash
+# 进入技术澄清 → 生成新版本
+tech-generate --revision \
+  --user-request "修改方案：使用消息队列替代同步调用" \
+  --output tech-design_v3.md
+```
+
+### 自动版本检测
+
+```python
+def get_latest_tech_design(workspace_path: str) -> tuple[str, int]:
+    """自动获取最新版本的技术设计文档路径和版本号"""
+    versions_file = f"{workspace_path}/tech_design_versions.json"
+
+    if os.path.exists(versions_file):
+        with open(versions_file, 'r') as f:
+            versions_info = json.load(f)
+        latest = versions_info['latest_version']
+        return f"{workspace_path}/tech-design_v{latest}.md", latest
+
+    # 兼容旧版本
+    if os.path.exists(f"{workspace_path}/tech-design.md"):
+        return f"{workspace_path}/tech-design.md", 1
+
+    return None, 0
+
+# 后续流程自动使用最新版本
+tech_file, tech_version = get_latest_tech_design(workspace)
+print(f"使用技术设计 V{tech_version}: {tech_file}")
+```
+
+> ⚠️ **重要**: 所有后续流程自动使用最新版本技术设计，无需手动指定版本号。

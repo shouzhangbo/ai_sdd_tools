@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{PAGE_NAME}} - {{PROJECT_NAME}}</title>
+    <meta name="description" content="{{PAGE_DESCRIPTION}}">
+
+    <!-- Design System CSS -->
+    <link rel="stylesheet" href="../assets/css/design-system.css">
+    <link rel="stylesheet" href="../assets/css/components/button.css">
+    <link rel="stylesheet" href="../assets/css/components/input.css">
+    <link rel="stylesheet" href="../assets/css/components/card.css">
+    <link rel="stylesheet" href="../assets/css/components/table.css">
+    <link rel="stylesheet" href="../assets/css/components/modal.css">
+    <link rel="stylesheet" href="../assets/css/components/navigation.css">
+    <link rel="stylesheet" href="../assets/css/layouts/{{LAYOUT_TYPE}}.css">
+
+    <!-- Page Specific CSS -->
+    <link rel="stylesheet" href="../assets/css/pages/{{PAGE_ID}}.css">
+</head>
+<body data-page="{{PAGE_ID}}">
+    <!-- App Layout -->
+    <div class="app-layout" data-layout="{{LAYOUT_TYPE}}">
+
+        {{#SIDEBAR}}
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" role="navigation" aria-label="主导航">
+            <div class="sidebar-header">
+                <a href="index.html" class="brand">
+                    <img src="../assets/icons/logo.svg" alt="{{PROJECT_NAME}}" class="brand-logo">
+                    <span class="brand-name">{{PROJECT_NAME}}</span>
+                </a>
+            </div>
+            <nav class="sidebar-nav">
+                <ul class="nav-list">
+                    {{NAV_ITEMS}}
+                </ul>
+            </nav>
+            <div class="sidebar-footer">
+                {{SIDEBAR_FOOTER}}
+            </div>
+        </aside>
+        {{/SIDEBAR}}
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+
+            {{#HEADER}}
+            <!-- Header -->
+            <header class="header" role="banner">
+                <div class="header-left">
+                    <button class="sidebar-toggle" aria-label="切换侧边栏">
+                        <svg width="20" height="20" viewBox="0 0 20 20">
+                            <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                        </svg>
+                    </button>
+                    {{BREADCRUMB}}
+                </div>
+                <div class="header-right">
+                    {{HEADER_ACTIONS}}
+                </div>
+            </header>
+            {{/HEADER}}
+
+            <!-- Page Content -->
+            <div class="page-content">
+                {{PAGE_CONTENT}}
+            </div>
+
+        </main>
+    </div>
+
+    {{#MODALS}}
+    <!-- Modals Container -->
+    <div class="modal-container" id="modalContainer" aria-hidden="true">
+        {{MODAL_CONTENTS}}
+    </div>
+    {{/MODALS}}
+
+    {{#TOASTS}}
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true">
+    </div>
+    {{/TOASTS}}
+
+    <!-- Global Scripts -->
+    <script src="../assets/js/utils.js"></script>
+    <script src="../assets/js/components.js"></script>
+    <script src="../assets/js/design-system.js"></script>
+
+    <!-- Page Specific Scripts -->
+    <script src="../assets/js/pages/{{PAGE_ID}}.js"></script>
+</body>
+</html>

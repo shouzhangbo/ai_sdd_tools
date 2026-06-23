@@ -1,5 +1,5 @@
 ---
-skillId: e2e-generator
+skillId: e2e-generate
 name: 端到端测试用例生成
 version: 2.0.0
 description: 在 git push 完成后，根据技术文档（api-contract.yaml、tech-design.md）和 PRD 验收标准（Gherkin），生成标准化的 E2E API/RPC 接口测试用例文件。测试用例以独立的 YAML 格式存储，供 e2e-executor 执行。
@@ -17,7 +17,7 @@ output:
   - .aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md（测试用例文件）
   - .aisdd/workspaces/session_xxx/e2e/e2e_index.json（用例索引）
 templates:
-  - skills/e2e-generator/templates/e2e-testcase-template.md
+  - skills/e2e-generate/templates/e2e-testcase-template.md
 tags: [e2e, testing, api, rpc, testcase, coverage, gherkin]
 ---
 
@@ -410,3 +410,31 @@ JSON Path 示例:
   - [e2e-executor](../e2e-executor/SKILL.md) - 执行测试用例、采集覆盖率、生成测试报告
 - **关联 Skill**:
   - [constitution](../constitution/SKILL.md) - 测试范围约束
+
+---
+
+## 下一步引导
+
+E2E 测试用例生成完成后，请继续执行 **e2e-executor** skill 运行端到端测试：
+
+```bash
+# 执行 E2E 测试
+e2e-executor
+```
+
+**e2e-executor 将执行：**
+- 部署被测系统（如有需要）
+- 执行所有 E2E 测试用例
+- 采集测试覆盖率
+- 生成测试报告
+
+**预期产出：**
+- `e2e-test-report.md` - 测试执行报告
+- `e2e-coverage-report.html` - 覆盖率报告（HTML 格式）
+- 测试截图和视频（失败时）
+
+**E2E 测试通过后**，可选择：
+1. 执行 **delivery-archive** 进行交付归档
+2. 创建 Pull Request 合并代码
+
+> ⚠️ **注意**: 如果 E2E 测试失败，需要修复代码或更新测试用例后重新执行。

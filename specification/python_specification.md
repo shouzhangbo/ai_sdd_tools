@@ -255,6 +255,27 @@ age = current_year - birth_year   # 用当前年份减出生年份计算年龄
 age = current_year - birth_year
 ```
 
+**【强制】核心业务逻辑、关键分支和重要业务规则必须补充中文注释，说明业务意图、边界条件或兼容性原因；禁止将注释写成代码的逐行直译。**
+
+**反例：**
+```python
+# ❌ 错误：核心逻辑缺少中文注释，业务约束无法快速理解
+def settle_order(order: Order) -> None:
+    total_amount = calculate_total(order)
+    inventory_service.lock(order.items)
+    payment_client.pay(order.user_id, total_amount)
+```
+
+**正例：**
+```python
+# ✅ 正确：中文注释说明关键业务约束
+def settle_order(order: Order) -> None:
+    # 先锁库存再扣款，避免支付成功后出现超卖
+    total_amount = calculate_total(order)
+    inventory_service.lock(order.items)
+    payment_client.pay(order.user_id, total_amount)
+```
+
 
 ### 1.5 函数设计规范
 
@@ -1277,12 +1298,43 @@ dictConfig(LOGGING_CONFIG)
 logger = logging.getLogger(__name__)
 
 def process_order(order_id):
-    logger.info("Processing order", extra={"order_id": order_id})
+    logger.info("开始处理订单", extra={"order_id": order_id})
     try:
-        # 业务逻辑
-        logger.info("Order completed", extra={"order_id": order_id})
-    except Exception as e:
-        logger.exception("Order processing failed", extra={"order_id": order_id})
+        # 扣款前先校验订单状态，避免重复支付
+        validate_order_status(order_id)
+        logger.info("订单状态校验通过", extra={"order_id": order_id})
+        process_payment(order_id)
+        logger.info("订单处理完成", extra={"order_id": order_id})
+    except Exception:
+        logger.exception("订单处理失败", extra={"order_id": order_id})
+        raise
+```
+
+**【强制】核心业务流程必须在关键节点输出日志，至少覆盖入口、关键状态变化、外部依赖调用结果和异常分支；日志中应包含便于排查问题的上下文信息。**
+
+**反例：**
+```python
+# ❌ 错误：核心流程缺少关键日志，故障时难以定位
+def create_order(order_id: int) -> None:
+    lock_inventory(order_id)
+    call_payment(order_id)
+    update_order_status(order_id, "PAID")
+```
+
+**正例：**
+```python
+# ✅ 正确：关键节点记录日志，并保留必要上下文
+def create_order(order_id: int) -> None:
+    logger.info("开始创建订单", extra={"order_id": order_id})
+    try:
+        # 支付前先锁库存，避免并发场景下超卖
+        lock_inventory(order_id)
+        logger.info("库存锁定完成", extra={"order_id": order_id})
+        call_payment(order_id)
+        update_order_status(order_id, "PAID")
+        logger.info("订单状态更新完成", extra={"order_id": order_id, "status": "PAID"})
+    except Exception:
+        logger.exception("订单创建失败", extra={"order_id": order_id})
         raise
 ```
 
@@ -1597,6 +1649,7 @@ def api_get_user(user_id):
 - [ ] 是否使用 4 空格缩进，禁用了 Tab？
 - [ ] 函数是否添加了类型注解？
 - [ ] 模块/类/函数是否有 Docstring？
+- [ ] 核心逻辑是否补充了说明业务意图的中文注释？
 - [ ] 是否运行了 `black` 或 `ruff` 格式化？
 
 ### FastAPI
@@ -1633,6 +1686,7 @@ def api_get_user(user_id):
 ### 日志
 - [ ] 是否配置了 logging 模块？
 - [ ] 是否禁止了 `print()` 调试输出？
+- [ ] 核心业务流程关键节点是否输出了日志？
 
 
 本规范应与之前的 Java 系列规范配套使用，作为 AI Agent 生成 Python Web 应用代码的完整约束。建议在实际项目中结合团队实际情况调整部分非强制性条目。

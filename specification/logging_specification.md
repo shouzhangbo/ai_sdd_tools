@@ -561,9 +561,117 @@ class OrderService {
 
 ---
 
-## 八、日志配置参考
+## 八、日志文件存放规范
 
-### 8.1 Java（logback-spring.xml）
+### 8.1 默认日志目录结构
+
+**【强制】除非用户明确创建或指定日志目录，否则默认日志目录应为项目根目录下的 `logs/` 目录。**
+
+**【强制】按日志级别分离文件，默认文件名规范如下：**
+
+| 日志级别 | 文件名 | 说明 |
+|---------|--------|------|
+| INFO | `logs/info.log` | 记录 INFO 级别日志 |
+| WARN | `logs/warn.log` | 记录 WARN 级别日志 |
+| ERROR | `logs/error.log` | 记录 ERROR 级别日志 |
+
+**【推荐】目录不存在时应自动创建，避免启动失败。**
+
+**Java 示例（logback-spring.xml）：**
+```xml
+<!-- ✅ 正确：按级别分离，默认存放在 logs/ 目录 -->
+<appender name="INFO_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/info.log</file>
+    <filter class="ch.qos.logback.classic.filter.LevelFilter">
+        <level>INFO</level>
+        <onMatch>ACCEPT</onMatch>
+        <onMismatch>DENY</onMismatch>
+    </filter>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+        <fileNamePattern>logs/info.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+        <maxHistory>30</maxHistory>
+    </rollingPolicy>
+</appender>
+
+<appender name="WARN_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/warn.log</file>
+    <filter class="ch.qos.logback.classic.filter.LevelFilter">
+        <level>WARN</level>
+        <onMatch>ACCEPT</onMatch>
+        <onMismatch>DENY</onMismatch>
+    </filter>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+        <fileNamePattern>logs/warn.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+        <maxHistory>30</maxHistory>
+    </rollingPolicy>
+</appender>
+
+<appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/error.log</file>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+        <level>ERROR</level>
+    </filter>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+        <fileNamePattern>logs/error.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+        <maxHistory>30</maxHistory>
+    </rollingPolicy>
+</appender>
+```
+
+**Python 示例：**
+```python
+# ✅ 正确：按级别分离，自动创建 logs/ 目录
+import os
+import logging
+from logging.handlers import RotatingFileHandler
+
+# 默认日志目录为项目根目录下的 logs/
+LOG_DIR = os.getenv("LOG_DIR", "logs")
+os.makedirs(LOG_DIR, exist_ok=True)  # 自动创建目录
+
+# 按级别分离文件
+handlers = {
+    "info": RotatingFileHandler(f"{LOG_DIR}/info.log", maxBytes=10*1024*1024, backupCount=5),
+    "warn": RotatingFileHandler(f"{LOG_DIR}/warn.log", maxBytes=10*1024*1024, backupCount=5),
+    "error": RotatingFileHandler(f"{LOG_DIR}/error.log", maxBytes=10*1024*1024, backupCount=5),
+}
+
+handlers["info"].setLevel(logging.INFO)
+handlers["warn"].setLevel(logging.WARNING)
+handlers["error"].setLevel(logging.ERROR)
+
+# 添加过滤器确保只记录对应级别
+handlers["info"].addFilter(lambda r: r.levelno == logging.INFO)
+handlers["warn"].addFilter(lambda r: r.levelno == logging.WARNING)
+```
+
+**Node.js 示例（pino）：**
+```javascript
+// ✅ 正确：按级别分离，默认 logs/ 目录
+const pino = require('pino');
+const fs = require('fs');
+const path = require('path');
+
+const LOG_DIR = process.env.LOG_DIR || 'logs';
+// 自动创建目录
+if (!fs.existsSync(LOG_DIR)) {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+}
+
+const logger = pino({
+    level: process.env.LOG_LEVEL || 'info',
+}, pino.multistream([
+    { level: 'info', stream: pino.destination({ dest: path.join(LOG_DIR, 'info.log'), sync: false }) },
+    { level: 'warn', stream: pino.destination({ dest: path.join(LOG_DIR, 'warn.log'), sync: false }) },
+    { level: 'error', stream: pino.destination({ dest: path.join(LOG_DIR, 'error.log'), sync: false }) },
+]));
+```
+
+---
+
+## 九、日志配置参考
+
+### 9.1 Java（logback-spring.xml）
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -608,7 +716,7 @@ class OrderService {
 </configuration>
 ```
 
-### 8.2 Python（structlog 配置）
+### 9.2 Python（structlog 配置）
 
 ```python
 import structlog
@@ -644,7 +752,7 @@ def configure_logging(log_level: str = "INFO"):
     )
 ```
 
-### 8.3 Node.js（pino 配置）
+### 9.3 Node.js（pino 配置）
 
 ```javascript
 // logger.js
