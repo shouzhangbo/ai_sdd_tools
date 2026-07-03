@@ -1,8 +1,8 @@
 ---
 skillId: delivery-archive
 name: 交付与知识库归档
-version: 1.0.0
-description: 规范提交、创建PR,并将本次所有有效产出回写知识库,完成闭环
+version: 1.1.0
+description: 规范提交、创建PR,归档 API 文档、维护项目 README,并将本次所有有效产出回写知识库,完成闭环
 trigger:
   - e2e-generate 完成后自动触发
   - 用户手动执行 delivery
@@ -14,15 +14,17 @@ dependencies:
 output:
   - Git PR 链接
   - 更新后的知识库
+  - .ai-sdd/api_docs/（合并后的需求 API 文档）
+  - README.md（项目介绍、能力、技术配置、测试状态、启动部署说明）
   - .aisdd/knowledges/manual/adr/ADR-{NNN}-*.md（已归档的架构决策记录）
-tags: [delivery, git, pr, archive, knowledge-base, adr]
+tags: [delivery, git, pr, archive, knowledge-base, api-docs, readme, adr]
 ---
 
 # 交付与知识库归档 Skill
 
 ## 概述
 
-交付与知识库归档 Skill 是整个 SDD/TDD 流程的终点。它负责规范提交代码、创建 PR,并将本次所有有效产出回写知识库,完成从需求到交付的完整闭环,确保知识资产的持续积累。
+交付与知识库归档 Skill 是整个 SDD/TDD 流程的终点。它负责规范提交代码、创建 PR,归档需求产出的 API 文档,生成或更新项目 README,并将本次所有有效产出回写知识库,完成从需求到交付的完整闭环,确保知识资产的持续积累。
 
 ## 核心原则
 
@@ -38,15 +40,38 @@ tags: [delivery, git, pr, archive, knowledge-base, adr]
 将本次产出的有效资产归档到知识库:
 - PRD 文档归档
 - 技术设计文档归档
+- API 文档归档与接口级去重合并
 - 代码块索引更新
 - 测试用例索引更新
+- 项目 README 生成或更新
 
-### 3. 可追溯性
+### 3. API 文档单一事实源
+
+需求中产出的 API 文档必须落到 `.ai-sdd/api_docs/` 下。若目标目录中已经存在 API 文档,必须按接口粒度检查是否存在相同接口:
+
+- 相同接口存在: 用本次需求产出的最新定义更新覆盖该接口,保留其他无关接口。
+- 相同接口不存在: 将该接口新增到目标 API 文档中。
+- 不允许因为追加整份文档而制造重复接口。
+- 更新后必须同步维护 API 文档索引或目录说明,确保后续需求可检索已有接口。
+
+### 4. README 可交付性
+
+交付时必须生成或更新项目根目录 `README.md`,让代码仓库具备独立可读的项目说明。README 必须包含:
+
+- 项目介绍
+- 项目能力描述
+- 适用场景和业务
+- 当前系统 SDK 或技术配置,以及是否通过测试
+- 项目启动方式和部署方式
+
+### 5. 可追溯性
 
 确保每个 PR 都能追溯到:
 - 关联的 PRD 文档
 - 关联的技术设计文档
+- 关联的 API 文档变更
 - E2E 测试运行结果
+- README 中记录的测试状态和启动/部署方式
 
 ## 执行流程
 
@@ -148,14 +173,156 @@ PR Body 包含:
 1. 复制 `prd_final.lock.md` 到 `knowledges/business/requirements/`
 2. 复制 `tech_design_final.lock.md` 到 `knowledges/tech/architecture/`
 3. 扫描新增代码,更新 `INDEX.md` 中的 `code_blocks` 指针
-4. 归档 ADR（架构决策记录）到知识库
-5. 清理临时工作区 `session_xxx/`
+4. 合并需求产出的 API 文档到 `.ai-sdd/api_docs/`
+5. 生成或更新项目根目录 `README.md`
+6. 归档 ADR（架构决策记录）到知识库
+7. 清理临时工作区 `session_xxx/`
 
 #### 4.1 ~ 4.3 原有归档步骤（保持不变）
 
 按原有逻辑执行 PRD、技术设计归档和代码索引更新。
 
-#### 4.4 ADR 归档（新增）
+#### 4.4 API 文档归档与接口合并（强制）
+
+```yaml
+API 文档归档流程:
+
+  1. 定位本次需求产出的 API 文档:
+     优先读取:
+       - .aisdd/workspaces/session_xxx/contracts/api-contract.yaml
+       - .aisdd/workspaces/session_xxx/contracts/api-contract_v*.yaml
+       - .aisdd/workspaces/session_xxx/api*.md
+       - .aisdd/workspaces/session_xxx/tech_design_final.lock.md 中明确标注的 API 契约章节
+     如果没有任何 API 产出:
+       - 输出提示: "本次需求未产出 API 文档,跳过 API 文档归档。"
+       - 继续后续归档步骤
+
+  2. 准备目标目录:
+     目标路径: .ai-sdd/api_docs/
+     如果目录不存在:
+       - 创建 .ai-sdd/api_docs/
+       - 创建或初始化 .ai-sdd/api_docs/INDEX.md
+
+  3. 提取接口唯一标识:
+     HTTP API:
+       - key = "{METHOD} {normalized_path}"
+       - METHOD 统一大写
+       - path 去除尾部斜杠,保留路径参数语义
+     RPC / SDK API:
+       - key = "{service_or_class}.{method_or_function}({signature})"
+     MQ / Event API:
+       - key = "{topic_or_channel}:{event_name}:{version}"
+
+  4. 查找已有接口:
+     扫描 .ai-sdd/api_docs/**/*.{yaml,yml,json,md}
+     对每个本次产出的接口:
+       - 如果找到相同 key:
+           更新覆盖该接口定义
+           保留同一文档中的其他接口、说明和历史内容
+       - 如果找不到相同 key:
+           新增该接口定义到合适的领域文档或 api-contract.yaml
+
+  5. 合并规则:
+     OpenAPI YAML/JSON:
+       - 以 paths.{path}.{method} 为接口粒度替换或新增
+       - 同步 components.schemas 中本接口引用到的 schema
+       - 不删除未被本次接口引用的既有 schema,除非确认已废弃
+     Markdown:
+       - 优先使用接口标题或稳定标记定位:
+         "### {METHOD} {path}" 或 "<!-- API: {key} START -->"
+       - 找到相同接口章节时整体替换该章节
+       - 未找到时按业务模块追加新章节
+     其他格式:
+       - 先抽取接口 key,再按接口粒度更新;无法安全合并时生成冲突说明并暂停交付确认
+
+  6. 更新 API 文档索引:
+     更新 .ai-sdd/api_docs/INDEX.md:
+       - 接口 key
+       - 接口名称/说明
+       - 所在文档路径
+       - 来源需求 ID / PRD 版本
+       - 最后更新时间
+       - 状态: 新增 / 更新 / 废弃
+```
+
+**API 文档归档结果输出**：
+
+```
+📘 API 文档归档完成
+
+  目标目录: .ai-sdd/api_docs/
+  新增接口: {N} 个
+  更新接口: {M} 个
+  跳过接口: {K} 个（无变更或非本次需求范围）
+
+  更新明细:
+  • {METHOD} {path} — 更新 → .ai-sdd/api_docs/{file}
+  • {METHOD} {path} — 新增 → .ai-sdd/api_docs/{file}
+```
+
+#### 4.5 README 生成或更新（强制）
+
+交付时必须生成或更新项目根目录 `README.md`。如果 `README.md` 已存在,只更新同名章节或缺失章节,保留与本次交付无关的人工内容;如果不存在,创建新的 `README.md`。
+
+```yaml
+README 更新流程:
+
+  1. 收集项目事实:
+     - 读取 package.json / pyproject.toml / pom.xml / build.gradle / go.mod 等技术配置
+     - 读取 .aisdd/Constitution.md、PRD、技术设计、测试报告和 E2E 报告
+     - 从代码入口、启动脚本、Dockerfile、compose、部署脚本中提取启动与部署方式
+     - 不得编造未验证的 SDK、版本、测试结果或部署方式
+
+  2. 更新 README.md 必填章节:
+     - 项目介绍
+     - 项目能力描述
+     - 适用场景和业务
+     - 当前系统 SDK 或技术配置
+     - 测试状态
+     - 项目启动方式
+     - 项目部署方式
+
+  3. 测试状态写法:
+     必须列出实际执行过的测试命令和结果:
+       - 通过: 写明命令、时间、关键结果
+       - 未通过: 写明失败命令、失败原因摘要、阻塞项
+       - 未执行: 写明未执行原因,不得写成已通过
+
+  4. 技术配置写法:
+     必须覆盖当前系统实际使用的:
+       - 语言与版本
+       - 框架与核心 SDK
+       - 数据库 / 缓存 / MQ / 外部服务
+       - 包管理器与构建工具
+       - 必要环境变量名称（只写名称和用途,不写密钥值）
+
+  5. 启动与部署写法:
+     - 本地启动: 给出依赖安装、配置准备、启动命令
+     - 测试验证: 给出推荐测试命令
+     - 部署方式: 给出 Docker / CI / 云平台 / 服务器部署步骤中项目实际支持的方式
+```
+
+README 推荐结构:
+
+```markdown
+# {项目名称}
+
+## 项目介绍
+
+## 项目能力描述
+
+## 适用场景和业务
+
+## 当前系统 SDK 或技术配置
+
+## 测试状态
+
+## 项目启动方式
+
+## 项目部署方式
+```
+
+#### 4.6 ADR 归档（新增）
 
 ```yaml
 ADR 归档流程:
@@ -205,6 +372,8 @@ ADR 归档流程:
 |---------|------|------|
 | Git PR | GitHub/GitLab | PR 链接 |
 | 归档文档 | `.aisdd/knowledges/` | 归档的 PRD 和技术设计 |
+| API 文档 | `.ai-sdd/api_docs/` | 合并后的 API 文档；相同接口更新覆盖，不同接口新增 |
+| 项目说明 | `README.md` | 项目介绍、能力、适用场景、技术配置、测试状态、启动部署方式 |
 | 更新索引 | `.aisdd/knowledges/INDEX.md` | 更新后的知识库索引 |
 | ADR 归档 | `.aisdd/knowledges/manual/adr/ADR-{NNN}-*.md` | 已确认的架构决策记录（仅 accepted 状态） |
 

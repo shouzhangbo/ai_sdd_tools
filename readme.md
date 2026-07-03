@@ -685,8 +685,25 @@ git push origin quick-dev/$(date +%Y%m%d)-{描述}
    - E2E 测试运行结果
 4. **知识库归档**：
    - 将 PRD、技术设计、代码块复制至 `knowledges/`
+   - 将本次需求产出的 API 文档合并至 `.ai-sdd/api_docs/`
+   - 检查已有 API 文档中的相同接口；相同接口更新覆盖，不同接口新增
+   - 生成或更新项目根目录 `README.md`
    - 扫描新增代码，更新 `INDEX.yaml`
    - 清理临时工作区
+
+**API 文档归档规则**：
+- 目标目录固定为 `.ai-sdd/api_docs/`
+- HTTP API 以 `METHOD + path` 判断是否为相同接口
+- RPC/SDK API 以 `service/class + method/function + signature` 判断是否为相同接口
+- 已存在相同接口时只覆盖该接口定义，保留其他接口内容
+- 不存在相同接口时新增到对应 API 文档，并同步更新 API 文档索引
+
+**README.md 必填内容**：
+- 项目介绍
+- 项目能力描述
+- 适用场景和业务
+- 当前系统 SDK 或技术配置，以及测试是否通过
+- 项目启动方式和部署方式
 
 **Git 集成（核心）**：
 ```bash
