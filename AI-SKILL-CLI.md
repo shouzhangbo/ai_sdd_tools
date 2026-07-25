@@ -446,7 +446,7 @@ gh auth status
 
 ```
 ai_pipline_skill/              # 工具根目录
-├── install.js                 # 核心逻辑（Node.js，动态扫描 skills/ 目录）
+├── sdd-install.js             # 核心逻辑（Node.js，动态扫描 skills/ 目录）
 ├── ai-skill                   # Shell 入口脚本（全局命令）
 ├── skills/                    # Skill 源码目录（共 12 个）
 │   ├── delivery-archive/SKILL.md

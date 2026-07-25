@@ -6,4 +6,4 @@
 # ============================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")" && pwd)"
-exec node "$SCRIPT_DIR/install.js" "$@"
+exec node "$SCRIPT_DIR/sdd-install.js" "$@"

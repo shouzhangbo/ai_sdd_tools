@@ -46,7 +46,7 @@ ai-sdd ui-designer --prd <prd_lock_file> --incremental --pages "settings,profile
 
 ### 2. 添加到安装脚本
 
-在 `install.js` 中添加本 skill 的安装逻辑：
+在 `sdd-install.js` 中添加本 skill 的安装逻辑：
 
 ```javascript
 const skills = [
