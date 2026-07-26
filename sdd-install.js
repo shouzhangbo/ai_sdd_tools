@@ -33,6 +33,25 @@ const CLI_VERSION = '1.0.0';
 // 脚本所在目录（即 ai_pipline_skill 项目根目录）
 const ROOT_DIR = path.resolve(__dirname);
 const SKILLS_SOURCE_DIR = path.join(ROOT_DIR, 'skills');
+const SPECIFICATION_SOURCE_DIR = path.join(ROOT_DIR, 'specification');
+
+// 规范文件元数据：用于复制到 .aisdd/rules/ 后生成 INDEX.md 索引条目
+const SPECIFICATION_META = [
+  { file: 'prd_specification.md',       docId: 'rule-prd',      desc: 'PRD 结构、字段、版本与评审规范',               skills: ['prd-generate', 'prd-review'],                       loadWhen: '生成或评审需求文档时' },
+  { file: 'tech_specification.md',     docId: 'rule-tech',     desc: '技术设计文档结构与内容规范',                   skills: ['tech-generate', 'tech-review', 'task-planner'],     loadWhen: '编写或评审技术方案时' },
+  { file: 'java_basic_specification.md',     docId: 'rule-java-basic',       desc: 'Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发',         skills: ['task-executor', 'quick-dev', 'test-feedback'],                          loadWhen: '编写 Java 代码时（基础语法与编码规范）' },
+  { file: 'java_logging_specification.md',    docId: 'rule-java-logging',      desc: 'Java 日志打印规范：日志级别/核心模块/敏感操作/格式与脱敏',        skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-review'],         loadWhen: '编写 Java 代码涉及日志打印时' },
+  { file: 'java_spring_specification.md',     docId: 'rule-java-spring',      desc: 'Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置',    skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'],           loadWhen: '编写 Spring/Spring Boot 代码时' },
+  { file: 'java_middleware_specification.md', docId: 'rule-java-middleware',  desc: 'Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP',              skills: ['task-executor', 'quick-dev', 'tech-generate'],                          loadWhen: '编写 Java 代码涉及 Redis/MyBatis/Kafka/HTTP 调用时' },
+  { file: 'java_ai_constraints.md',           docId: 'rule-java-ai',          desc: 'AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁/通用性', skills: ['task-executor', 'quick-dev', 'task-planner', 'prd-generate'],           loadWhen: 'AI 生成 Java 代码时（最高优先级约束）' },
+  { file: 'python_specification.md',   docId: 'rule-python',   desc: 'Python 代码实现、.venv、日志、运行与测试规范', skills: ['task-executor', 'quick-dev', 'test-feedback'],      loadWhen: '项目语言为 Python 或修改 Python 代码时' },
+  { file: 'js_specification.md',       docId: 'rule-js',       desc: '前端 / JavaScript 开发规范',                   skills: ['task-executor', 'quick-dev'],                        loadWhen: '项目含前端代码或修改 JS 代码时' },
+  { file: 'mysql_specification.md',    docId: 'rule-mysql',    desc: 'MySQL / Redis 数据访问与存储规范',             skills: ['tech-generate', 'task-executor'],                    loadWhen: '涉及数据库设计或数据访问代码时' },
+  { file: 'logging_specification.md',  docId: 'rule-logging',  desc: '通用日志设计、日志级别与敏感信息约束',          skills: ['task-executor', 'test-feedback', 'tech-review'],    loadWhen: '涉及日志实现或问题排查时' },
+  { file: 'ui_specification.md',       docId: 'rule-ui',       desc: 'UI 文档生成与界面约束规范',                    skills: ['prd-generate', 'tech-generate'],                    loadWhen: '生成 UI 文档或设计界面时' },
+  { file: 'research_specification.md', docId: 'rule-research', desc: '调研类文档产出规范',                           skills: ['tech-research', 'prd-generate'],                     loadWhen: '执行技术调研或产出调研文档时' },
+];
+
 const TARGET_DIRS = {
   claude: '.claude/skills',
   cursor: '.cursor/skills',
@@ -735,6 +754,36 @@ function cmdList() {
 }
 
 /**
+ * 生成 .aisdd/INDEX.md 全局文档索引内容
+ */
+function generateIndexMd() {
+  const lines = [];
+  lines.push('# .aisdd 全局文档索引');
+  lines.push('');
+  lines.push('## 使用说明');
+  lines.push('- 本文件是后续 Skill 的首选加载入口');
+  lines.push('- 先查索引，再按需读取目标文档，避免一次性加载全部规则文档');
+  lines.push('- `.aisdd/knowledges/INDEX.md` 是知识库子索引，聚焦业务与技术知识，不替代本文件');
+  lines.push('');
+  lines.push('## 文档索引');
+  lines.push('| doc_id | path | category | description | recommended_skills | load_when |');
+  lines.push('|--------|------|----------|-------------|--------------------|-----------|');
+
+  for (const meta of SPECIFICATION_META) {
+    const skillList = meta.skills.map(s => '`' + s + '`').join(', ');
+    lines.push(`| ${meta.docId} | \`.aisdd/rules/${meta.file}\` | rule | ${meta.desc} | ${skillList} | ${meta.loadWhen} |`);
+  }
+
+  // 非规范类条目
+  lines.push(`| constitution | \`.aisdd/Constitution.md\` | governance | 项目最高约束文档 | \`all\` | 任何设计、开发、评审任务开始前 |`);
+  lines.push(`| project-config | \`.aisdd/config.json\` | config | 项目基础配置与 Pipeline 参数 | \`all\` | 需要读取项目配置时 |`);
+  lines.push(`| knowledge-index | \`.aisdd/knowledges/INDEX.md\` | knowledge-index | 知识库子索引，定位业务/技术知识文档 | \`knowledge-init\`, \`tech-research\`, \`cause-review\` | 需要追溯业务背景或技术知识时 |`);
+  lines.push('');
+
+  return lines.join('\n') + '\n';
+}
+
+/**
  * cmd: init — 初始化项目
  */
 function cmdInit(args) {
@@ -752,9 +801,15 @@ function cmdInit(args) {
   args.force = true; // init 默认强制覆盖
   cmdInstall(args);
 
-  // 2. 创建 .aisdd/ 目录及配置文件
+  // 2. 创建 .aisdd/ 目录结构
   const aisddDir = path.join(targetRoot, '.aisdd');
+  const rulesDir = path.join(aisddDir, 'rules');
+  const knowledgesDir = path.join(aisddDir, 'knowledges');
+  const workspacesDir = path.join(aisddDir, 'workspaces');
   const configPath = path.join(aisddDir, 'config.json');
+  const indexPath = path.join(aisddDir, 'INDEX.md');
+  const knowledgeIndexPath = path.join(knowledgesDir, 'INDEX.md');
+
   const allSkills = listSkills();
   const installedSkills = args.skills
     ? allSkills.filter(s => args.skills.includes(s.name))
@@ -773,27 +828,96 @@ function cmdInit(args) {
   };
 
   if (!args.dryRun) {
-    if (!fs.existsSync(aisddDir)) {
-      fs.mkdirSync(aisddDir, { recursive: true });
-      success(`目录已创建: .aisdd/`);
-    } else {
-      info('目录已存在: .aisdd/');
+    // 2.1 创建目录结构
+    for (const [dirPath, dirLabel] of [
+      [aisddDir, '.aisdd/'],
+      [rulesDir, '.aisdd/rules/'],
+      [knowledgesDir, '.aisdd/knowledges/'],
+      [workspacesDir, '.aisdd/workspaces/'],
+    ]) {
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+        success(`目录已创建: ${dirLabel}`);
+      } else {
+        info(`目录已存在: ${dirLabel}`);
+      }
     }
+
+    // 2.2 写入配置文件
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
     success(`配置文件已写入: .aisdd/config.json`);
+
+    // 3. 复制规范文档到 .aisdd/rules/
+    bold('\n📋 初始化规范文件...');
+    let copiedCount = 0;
+    if (fs.existsSync(SPECIFICATION_SOURCE_DIR)) {
+      for (const meta of SPECIFICATION_META) {
+        const srcFile = path.join(SPECIFICATION_SOURCE_DIR, meta.file);
+        const destFile = path.join(rulesDir, meta.file);
+        if (fs.existsSync(srcFile)) {
+          fs.copyFileSync(srcFile, destFile);
+          success(`  ${meta.file} → .aisdd/rules/`);
+          copiedCount++;
+        } else {
+          warn(`  源文件不存在，跳过: ${meta.file}`);
+        }
+      }
+      info(`📦 共计 ${copiedCount} 个规范文件已写入 .aisdd/rules/`);
+    } else {
+      warn(`规范源目录不存在: ${SPECIFICATION_SOURCE_DIR}，跳过规范复制`);
+    }
+
+    // 4. 生成 .aisdd/INDEX.md 全局索引
+    bold('\n🗂️  生成全局文档索引...');
+    const indexContent = generateIndexMd();
+    fs.writeFileSync(indexPath, indexContent, 'utf-8');
+    success(`全局索引已生成: .aisdd/INDEX.md`);
+
+    // 5. 生成 .aisdd/knowledges/INDEX.md 知识库子索引
+    const now = new Date().toISOString();
+    const knowledgeIndexContent = `# 知识库索引
+
+## 版本信息
+- **版本**: 1.0
+- **创建时间**: ${now}
+- **最后更新**: ${now}
+
+## 全局上下文
+- **语言**: null
+- **框架**: null
+- **领域术语**: []
+
+## 文档列表
+[]
+
+## 代码块列表
+[]
+`;
+    fs.writeFileSync(knowledgeIndexPath, knowledgeIndexContent, 'utf-8');
+    success(`知识库子索引已生成: .aisdd/knowledges/INDEX.md`);
   } else {
-    info(`[模拟] 将创建目录: ${aisddDir}`);
+    info(`[模拟] 将创建目录: ${aisddDir}（含 rules/、knowledges/、workspaces/）`);
     info(`[模拟] 将写入配置: ${configPath}`);
     info(`内容预览:\n${JSON.stringify(config, null, 2)}`);
+    info(`[模拟] 将复制 ${SPECIFICATION_META.length} 个规范文件到 .aisdd/rules/`);
+    info(`[模拟] 将生成 .aisdd/INDEX.md 全局索引`);
+    info(`[模拟] 将生成 .aisdd/knowledges/INDEX.md 知识库子索引`);
   }
 
   success('\n初始化完成！✨');
   info('提示: 使用 ai-sdd status 查看安装状态，ai-sdd update 更新 skills');
   log('');
+  log(`${COLORS.bold}📋 产物清单:${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/INDEX.md            ← 全局文档索引入口⭐${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/rules/*.md          ← ${SPECIFICATION_META.length} 个规范文件${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/config.json         ← 项目配置${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/knowledges/INDEX.md← 知识库子索引${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/workspaces/         ← 临时工作区${COLORS.reset}`);
+  log('');
   log(`${COLORS.bold}📋 后续步骤:${COLORS.reset}`);
   log(`  1. 在 AI 助手中执行 ${COLORS.cyan}constitution${COLORS.reset} skill，生成项目宪法`);
   log(`     ${COLORS.dim}→ 宪法将约束所有后续 AI 设计和开发工作${COLORS.reset}`);
-  log(`  2. 执行 ${COLORS.cyan}kb-manager${COLORS.reset} skill，构建项目知识库`);
+  log(`  2. 执行 ${COLORS.cyan}knowledge-init${COLORS.reset} skill，构建项目知识库`);
   log(`  3. 开始开发！执行 ${COLORS.cyan}prd-generate${COLORS.reset} 描述你的需求`);
   log('');
   log(`  ${COLORS.dim}宪法文件路径: .aisdd/Constitution.md${COLORS.reset}`);

@@ -421,19 +421,24 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
 
     # 1. 语言规范（所有实现类任务都需要）
     language_spec_map = {
-        "java": "specification/java_specification.md",
-        "python": "specification/python_specification.md",
-        "node": "specification/js_specification.md",
-        "javascript": "specification/js_specification.md"
+        "java": ["specification/java_basic_specification.md", "specification/java_ai_constraints.md"],
+        "python": ["specification/python_specification.md"],
+        "node": ["specification/js_specification.md"],
+        "javascript": ["specification/js_specification.md"]
     }
 
     if language in language_spec_map and task_type in ["implementation", "definition", "feature"]:
-        specs.append({
-            "name": f"{language.upper()} 开发规范",
-            "path": language_spec_map[language],
-            "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
-            "reason": f"{task_type} 类型任务需要遵循 {language} 编码规范"
-        })
+        for spec_path in language_spec_map[language]:
+            specs.append({
+                "name": f"{language.upper()} 开发规范",
+                "path": spec_path,
+                "reason": f"{task_type} 类型任务需要遵循 {language} 编码规范"
+            })
+
+    # Java 额外观范：日志与 Spring
+    if language == "java" and task_type in ["implementation", "definition", "feature"]:
+        specs.append({"name": "Java 日志打印规范", "path": "specification/java_logging_specification.md", "reason": "Java 实现类任务需要遵循日志打印规范"})
+        specs.append({"name": "Spring 开发规范", "path": "specification/java_spring_specification.md", "reason": "Java 实现类任务需要遵循 Spring 框架规范"})
 
     # 2. 数据库规范
     if task_type == "database" or "数据库" in task_description or "DDL" in task_description:
@@ -551,10 +556,9 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
     "language": "java",
     "required_specs": [
       {
-        "name": "Java 开发规范",
-        "path": "specification/java_specification.md",
-        "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
-        "reason": "Service 层需要遵循 Java 编码规范、异常处理和单测要求"
+"name": "Java 基础规范",
+"path": "specification/java_basic_specification.md",
+"reason": "Service 层需要遵循 Java 编码规范和异常处理"
       },
       {
         "name": "日志规范",
@@ -951,7 +955,7 @@ def quick_verify_completed_task(task_id, task_state):
       "description": "根据任务类型自动检测需要加载的规范",
       "rules": [
         "if type=database → include mysql_specification.md",
-        "if type=implementation AND language=java → include java_specification.md",
+        "if type=implementation AND language=java → include java_basic_specification.md + java_ai_constraints.md + java_logging_specification.md + java_spring_specification.md",
         "if task involves logging → include logging_specification.md",
         "if task involves api design → include tech_specification.md"
       ]
@@ -964,7 +968,7 @@ def quick_verify_completed_task(task_id, task_state):
 
 | 任务类型 | 语言/技术 | 必须加载的规范文档 | 可选规范 |
 |---------|----------|------------------|---------|
-| `implementation` | Java | `java_specification.md` | `logging_specification.md` |
+| `implementation` | Java | `java_basic_specification.md`, `java_ai_constraints.md` | `java_logging_specification.md`, `java_spring_specification.md` |
 | `implementation` | Python | `python_specification.md` | `logging_specification.md` |
 | `implementation` | Node.js | `js_specification.md` | `logging_specification.md` |
 | `database` | MySQL | `mysql_specification.md` | - |
@@ -975,7 +979,7 @@ def quick_verify_completed_task(task_id, task_state):
 
 **规范文档路径：**
 - 所有规范文档位于项目根目录的 `specification/` 下
-- 例如：`specification/java_specification.md`
+- 例如：`specification/java_basic_specification.md`
 
 **任务示例：**
 
@@ -989,10 +993,9 @@ def quick_verify_completed_task(task_id, task_state):
     "language": "java",
     "required_specs": [
       {
-        "name": "Java 开发规范",
-        "path": "specification/java_specification.md",
-        "sections": ["三、代码规范", "四、异常处理", "五、单元测试"],
-        "reason": "Repository 层需要遵循 Java 编码规范、异常处理和单测要求"
+"name": "Java 基础规范",
+"path": "specification/java_basic_specification.md",
+"reason": "Repository 层需要遵循 Java 编码规范和异常处理"
       },
       {
         "name": "MySQL 开发规范",

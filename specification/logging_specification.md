@@ -782,6 +782,7 @@ module.exports = logger;
 ---
 
 > 📎 **关联规范**：
-> - [Java 开发规范](./java_specification.md) — 异常处理章节
+> - [Java 基础规范](./java_basic_specification.md) — 异常处理章节
+> - [Java 日志打印规范](./java_logging_specification.md) — 日志级别与敏感操作
 > - [Python 开发规范](./python_specification.md) — 错误处理章节
 > - [JavaScript 开发规范](./js_specification.md) — 错误处理章节

@@ -41,7 +41,11 @@ tags: [initialization, setup, infrastructure, constitution]
 ├── rules/                      # 从 specification/ 复制过来的规范文档
 │   ├── prd_specification.md        # AI Agent PRD 文档生成规范
 │   ├── tech_specification.md       # 面向 AI Agent 的技术设计文档规范
-│   ├── java_specification.md       # Java + Spring + Spring Boot + MyBatis 综合开发规范
+│   ├── java_basic_specification.md    # Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发
+│   ├── java_logging_specification.md  # Java 日志打印规范：级别/核心模块/敏感操作/格式
+│   ├── java_spring_specification.md   # Spring/MVC/Boot 规范：DI/事务/控制器/拦截器/配置
+│   ├── java_middleware_specification.md # Spring 集成中间件：Redis/MyBatis/Kafka/HTTP
+│   ├── java_ai_constraints.md         # AI Agent 代码生成核心约束：TODO/不过度编程/清洁
 │   ├── python_specification.md     # Python + FastAPI + Flask 综合开发规范
 │   ├── js_specification.md         # 前端开发规范
 │   ├── mysql_specification.md      # MySQL / Redis 开发规范
@@ -75,7 +79,11 @@ tags: [initialization, setup, infrastructure, constitution]
 |--------|------|----------------|
 | `prd_specification.md` | 产品需求文档（PRD）生成与评审规范 | `prd-generate`, `prd-review` |
 | `tech_specification.md` | 技术方案设计与评审规范 | `tech-generate`, `tech-review`, `task-planner` |
-| `java_specification.md` | Java 项目编码、日志、注释、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` |
+| `java_basic_specification.md` | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发 | `task-executor`, `quick-dev`, `test-feedback` |
+| `java_logging_specification.md` | Java 日志打印规范：日志级别/核心模块/敏感操作/格式 | `task-executor`, `quick-dev`, `test-feedback`, `tech-review` |
+| `java_spring_specification.md` | Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| `java_middleware_specification.md` | Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP | `task-executor`, `quick-dev`, `tech-generate` |
+| `java_ai_constraints.md` | AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁 | `task-executor`, `quick-dev`, `task-planner`, `prd-generate` |
 | `python_specification.md` | Python 项目编码、日志、注释、`.venv`、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` |
 | `js_specification.md` | 前端 / JavaScript 开发规范 | `task-executor`, `quick-dev` |
 | `mysql_specification.md` | MySQL / Redis 数据访问与存储规范 | `tech-generate`, `task-executor` |
@@ -100,14 +108,18 @@ tags: [initialization, setup, infrastructure, constitution]
 📋 正在初始化规范文件...
    ✅ prd_specification.md → .aisdd/rules/
    ✅ tech_specification.md → .aisdd/rules/
-   ✅ java_specification.md → .aisdd/rules/
+   ✅ java_basic_specification.md → .aisdd/rules/
+   ✅ java_logging_specification.md → .aisdd/rules/
+   ✅ java_spring_specification.md → .aisdd/rules/
+   ✅ java_middleware_specification.md → .aisdd/rules/
+   ✅ java_ai_constraints.md → .aisdd/rules/
    ✅ python_specification.md → .aisdd/rules/
    ✅ js_specification.md → .aisdd/rules/
    ✅ mysql_specification.md → .aisdd/rules/
    ✅ logging_specification.md → .aisdd/rules/
    ✅ ui_specification.md → .aisdd/rules/
    ✅ research_specification.md → .aisdd/rules/
-📦 共计 9 个规范文件已写入 .aisdd/rules/
+📦 共计 13 个规范文件已写入 .aisdd/rules/
 🗂️ 已同步生成 .aisdd/INDEX.md 文档索引条目
 ```
 
@@ -138,7 +150,11 @@ tags: [initialization, setup, infrastructure, constitution]
 |--------|------|----------|-------------|--------------------|-----------|
 | rule-prd | `.aisdd/rules/prd_specification.md` | rule | PRD 结构、字段、版本与评审规范 | `prd-generate`, `prd-review` | 生成或评审需求文档时 |
 | rule-tech | `.aisdd/rules/tech_specification.md` | rule | 技术设计文档结构与内容规范 | `tech-generate`, `tech-review`, `task-planner` | 编写或评审技术方案时 |
-| rule-java | `.aisdd/rules/java_specification.md` | rule | Java 代码实现、注释、日志、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` | 项目语言为 Java 或修改 Java 代码时 |
+| rule-java-basic | `.aisdd/rules/java_basic_specification.md` | rule | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发 | `task-executor`, `quick-dev`, `test-feedback` | 编写 Java 代码时（基础语法与编码规范） |
+| rule-java-logging | `.aisdd/rules/java_logging_specification.md` | rule | Java 日志打印规范：日志级别/核心模块/敏感操作/格式与脱敏 | `task-executor`, `quick-dev`, `test-feedback`, `tech-review` | 编写 Java 代码涉及日志打印时 |
+| rule-java-spring | `.aisdd/rules/java_spring_specification.md` | rule | Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` | 编写 Spring/Spring Boot 代码时 |
+| rule-java-middleware | `.aisdd/rules/java_middleware_specification.md` | rule | Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP | `task-executor`, `quick-dev`, `tech-generate` | 编写 Java 代码涉及 Redis/MyBatis/Kafka/HTTP 调用时 |
+| rule-java-ai | `.aisdd/rules/java_ai_constraints.md` | rule | AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁/通用性 | `task-executor`, `quick-dev`, `task-planner`, `prd-generate` | AI 生成 Java 代码时（最高优先级约束） |
 | rule-python | `.aisdd/rules/python_specification.md` | rule | Python 代码实现、`.venv`、日志、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` | 项目语言为 Python 或修改 Python 代码时 |
 | rule-logging | `.aisdd/rules/logging_specification.md` | rule | 通用日志设计、日志级别与敏感信息约束 | `task-executor`, `test-feedback`, `tech-review` | 涉及日志实现或问题排查时 |
 | constitution | `.aisdd/Constitution.md` | governance | 项目最高约束文档 | `all` | 任何设计、开发、评审任务开始前 |
