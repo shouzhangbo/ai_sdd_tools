@@ -24,6 +24,7 @@
 | `tech.architecture.overview` | 架构概览 | `tech/architecture/` | 目录结构分析 | 旧项目 |
 | `tech.dependency.graph` | 依赖关系图 | `tech/` | import分析 | 旧项目 |
 | `tech.module.catalog` | 模块功能清单 | `tech/code_blocks/` | Service分析 | 旧项目 |
+| `tech.module.aggregate` | 模块聚合文档 🆕 | `tech/modules/` | 按模块聚合功能+API+类+流程 | 旧项目 |
 | `tech.api.contract` | API契约文档 | `tech/contracts/` | Controller分析 | 旧项目 |
 | `tech.code.patterns` | 代码模式与规范 | `tech/` | 全局代码分析 | 旧项目 |
 | `tech.test.coverage` | 测试覆盖报告 | `tech/tests/` | 测试文件分析 | 旧项目 |
@@ -37,6 +38,7 @@
 | `tech.diagram.sequence` | 核心流程时序图 | `tech/diagrams/` | 复杂方法调用链分析 | 旧项目 |
 | `tech.diagram.class` | 核心类图 | `tech/diagrams/` | Entity+Service分析 | 旧项目 |
 | `tech.diagram.reference` | 宏观引用关系图 | `tech/diagrams/` | import统计分析 | 旧项目 |
+| `tech.diagram.er` | 实体关系图（ER） 🆕 | `tech/diagrams/` | domain-model 派生 | 旧项目 |
 
 ### 📖 工程使用手册 (Engineering Manual) 🆕
 
@@ -71,7 +73,7 @@ module: {所属模块}                         # 模块归属
 confidence: high/medium/low                # 置信度(逆向工程时)
 extraction_source: [code_comments, api_routes, ...]  # 数据来源
 tags: [{标签}]                            # 便于检索
----
+manual_edited: true/false                  # 🆕 是否存在人工维护段(KB-HUMAN-*)，自动更新须保留
 ```
 
 ---
@@ -379,6 +381,63 @@ source_files: ["..."]
 
 ---
 
+### 8.5 模块聚合文档 (`tech.module.aggregate`) 🆕
+
+**用途**: 按模块聚合该模块的全部知识（功能 + API + 关键类 + 流程 + 关联），对齐 Qoder Repo Wiki 的"每模块一份文档"，作为 AI 检索该模块时的**首选入口**。
+
+**必须包含的内容**:
+- 模块职责一句话 + 依赖关系
+- 对外 API 列表（引用 `tech/contracts/`，不重复拷贝）
+- 核心类/组件清单
+- 关键业务流程（引用 `tech/diagrams/`）
+- 关联知识链接（业务域、测试、ADR）
+
+**模板**:
+
+````markdown
+---
+uuid: kb-tech-module-agg-{module}-{seq}
+type: tech.module.aggregate
+title: {模块名}模块
+module: {module-name}
+source_files: ["..."]
+generated_from: [tech.module.catalog.{module}, tech.api.contract, tech.diagram.class]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# {模块名} 模块
+
+## 职责与定位
+{一段话描述模块职责、在系统中的位置}
+
+## 依赖关系
+- 依赖: {模块A、外部服务}
+- 被依赖: {模块B}
+
+## 对外 API
+> 契约详见 [tech/contracts/xxx.md](../../tech/contracts/xxx.md)（SSOT，此处不重复）
+| 方法/端点 | 功能 | 契约位置 |
+|----------|------|---------|
+| POST /orders | 创建订单 | contracts/order-api.yaml |
+
+## 核心类/组件
+| 类/组件 | 职责 | 位置 |
+|---------|------|------|
+| OrderService | 订单业务编排 | ... |
+
+## 关键流程
+> 时序图见 [tech/diagrams/sequence-diagrams.md](../../tech/diagrams/sequence-diagrams.md)
+- 下单流程: 创建 → 支付 → 发货
+
+## 关联知识
+- 业务域: [领域模型](../../business/domain-model.md)
+- 测试覆盖: [tests](../../tech/tests/xxx.md)
+- 架构决策: [ADR-xxx](../../manual/adr/ADR-xxx.md)
+````
+
+---
+
 ### 9. API 契约文档 (`tech.api.contract`)
 
 **用途**: 所有 API 接口的详细契约
@@ -515,13 +574,17 @@ total_documents: {数字}
 | [技术指纹](#技术指纹) | 1 | date | 技术栈全景 |
 | [架构概览](#架构概览) | 1 | date | 架构设计与分层 |
 | [模块索引](#模块索引) | N | date | 核心模块功能清单 |
+| [模块聚合文档](#模块聚合文档) | N | date | 🆕 按模块聚合知识 |
 | [API契约](#api契约) | 1 | date | 接口定义汇总 |
 | [代码规范](#代码规范) | 1 | date | 模式与技术债务 |
 | [测试覆盖](#测试覆盖) | 1 | date | 测试分析报告 |
+| **🧩 模块维度** | | | |
+| [模块维度索引](#模块维度索引按模块检索入口) | 1 | date | 🆕 按模块定位知识切片 |
 | **🎨 可视化图谱** | | | |
 | [组件图](#组件图) | 1 | date | 系统组件与通信关系 |
 | [时序图](#时序图) | 1 | date | 核心流程时序 |
 | [类图](#类图) | 1 | date | 核心类继承与依赖 |
+| [ER 图](#er-图) | 1 | date | 🆕 实体关系图 |
 | [引用关系图](#引用关系图) | 1 | date | 宏观模块引用热度 |
 | **📖 工程使用手册** | | | |
 | [项目概述](#项目概述) | 1 | date | 项目一页纸摘要 |
@@ -562,6 +625,22 @@ total_documents: {数字}
 | {术语1} | {一句话定义} |
 | {术语2} | {一句话定义} |
 | {术语3} | {一句话定义} |
+
+---
+
+## 🧩 模块维度索引（按模块检索入口）⭐
+
+> **用途**: 回答"某个模块涉及哪些知识文档/条目"。AI 按模块加载时，先查此表定位切片，避免整库读取。
+
+| 模块 | 模块聚合文档 | 功能清单 | API 契约 | 时序图 | 领域模型 | 相关 ADR | 测试覆盖 |
+|------|-------------|---------|---------|--------|---------|---------|---------|
+| {模块A} | `tech/modules/a.md` | `code_blocks/a.md` | `contracts/a-api.md` | `diagrams/sequence.md` | `domain-model.md` | `ADR-001` | `tests/a.md` |
+| {模块B} | ... | ... | ... | ... | ... | ... | ... |
+
+**生成规则**：
+- 每个核心模块一行，聚合该模块涉及的所有知识文档路径
+- 无对应文档的列留空或写 `—`，不得虚构
+- 与"类型维度"表互为补充：类型维度回答"某类知识有哪些"，模块维度回答"某模块有哪些知识"
 
 ---
 
@@ -621,6 +700,13 @@ total_documents: {数字}
 | uuid | user-service | 6 | 2 | 85% | tech/code_blocks/user-service.md |
 | uuid | payment-service | 5 | 3 | 45% ⚠️ | tech/code_blocks/payment-service.md |
 
+### 模块聚合文档
+
+| UUID | 模块名 | 聚合内容数 | 路径 |
+|------|--------|-----------|------|
+| uuid | order-service | 功能+API+类+流程 | tech/modules/order-service.md |
+| uuid | user-service | 功能+API+类+流程 | tech/modules/user-service.md |
+
 ### API 契约
 
 | UUID | 标题 | API总数 | 认证比例 | 路径 |
@@ -660,6 +746,12 @@ total_documents: {数字}
 | UUID | 标题 | 覆盖类数 | 路径 |
 |------|------|---------|------|
 | uuid | 核心类图 | 12 | tech/diagrams/class-diagram.md |
+
+### ER 图
+
+| UUID | 标题 | 实体数 | 关系数 | 路径 |
+|------|------|--------|--------|------|
+| uuid | 实体关系图 | 6 | 8 | tech/diagrams/er-diagram.md |
 
 ### 引用关系图
 

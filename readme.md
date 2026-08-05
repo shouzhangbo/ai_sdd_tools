@@ -138,7 +138,7 @@ Refs: <需求ID>
 │   ├── test-standards.md
 │   └── review-scoring-cards.yaml
 ├── knowledges/               # 知识库（持久化索引与内容）⭐
-│   ├── INDEX.yaml
+│   ├── INDEX.md
 │   ├── business/
 │   │   ├── requirements/
 │   │   └── domain/
@@ -250,7 +250,7 @@ git:
 **输出**：
 - 完整的 `.aisdd/` 骨架
 - `.aisdd/Constitution.md`（项目宪法）
-- `.aisdd/knowledges/INDEX.yaml`（知识库索引）
+- `.aisdd/knowledges/INDEX.md`（知识库索引）
 
 ---
 
@@ -284,7 +284,7 @@ git:
 
 1. **业务知识抽取**：扫描文档目录中的 `.md` 文件，提取业务实体、流程描述
 2. **技术知识抽取**：解析代码库识别开发语言、框架、目录分层结构
-3. **索引文件构建**：生成 `INDEX.yaml`，包含 `global_context` 和所有文档指针
+3. **索引文件构建**：生成 `INDEX.md`，包含 `global_context` 和所有文档指针
 
 **增量更新**：
 - 对比 Git Diff，计算受影响的 `code_block`
@@ -292,7 +292,7 @@ git:
 - 调用 Doc Drift Checker 重写技术文档
 
 **输出**：
-- `.aisdd/knowledges/INDEX.yaml`
+- `.aisdd/knowledges/INDEX.md`
 - 填充好的 Business 与 Tech 文件夹
 
 ---
@@ -730,7 +730,7 @@ git push origin quick-dev/$(date +%Y%m%d)-{描述}
    - E2E 测试运行结果
 4. **知识库归档**：
    - 将 PRD、技术设计、代码块复制至 `knowledges/`
-   - 扫描新增代码，更新 `INDEX.yaml`
+   - 扫描新增代码，更新 `INDEX.md`
    - 清理临时工作区
 
 **Git 集成（核心）**：

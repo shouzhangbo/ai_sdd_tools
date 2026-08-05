@@ -46,29 +46,34 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 
 ```
 .aisdd/knowledges/
-├── INDEX.md                    # 全局索引(入口)
+├── INDEX.md                    # 全局索引(入口，含类型+模块双维度)
 ├── business/                   # 📚 业务知识库
-│   ├── glossary.md             #   业务术语表
+│   ├── glossary.md             #   业务术语表（大表，按域拆分可放 domains/）
 │   ├── capabilities.md         #   业务能力清单
 │   ├── domain-model.md         #   领域模型(ER图+状态机)
 │   ├── rules-config.md         #   业务规则配置
-│   └── requirements/           #   需求文档归档
+│   ├── requirements/           #   需求文档归档
+│   └── domains/                # 🆕 按业务域拆分（术语/规则过多时使用）
+│       └── order.md            #   订单域聚合知识
 ├── tech/                       # 🔧 技术知识库
 │   ├── fingerprint.md          #   技术指纹
-│   ├── architecture/           #   架构文档
+│   ├── architecture/           #   架构文档（SSOT：架构分层只在此定义）
 │   │   ├── overview.md         #     架构概览
 │   │   └── adr-*.md            #     架构决策记录(旧项目时在 manual/adr/)
 │   ├── diagrams/               #   🆕 可视化图谱
 │   │   ├── component-diagram.md  #   组件图
 │   │   ├── sequence-diagrams.md  #   核心流程时序图
 │   │   ├── class-diagram.md      #   核心类图
+│   │   ├── er-diagram.md         #   🆕 ER 图（领域模型配套）
 │   │   └── reference-graph.md   #   模块引用关系图
 │   ├── dependency-graph.md     #   依赖关系图
 │   ├── code_blocks/            #   模块功能清单
+│   ├── modules/                # 🆕 按模块聚合文档（推荐主检索入口）
+│   │   └── order.md            #   订单模块：功能+API+类+流程图聚合
 │   ├── contracts/              #   API契约文档
 │   ├── patterns.md             #   代码模式与规范
 │   └── tests/                  #   测试覆盖报告
-└── manual/                     # 🆕 📖 工程使用手册
+└── manual/                     # 🆕 📖 工程使用手册（人读，AI 检索默认跳过）
     ├── project-overview.md     #   项目概述(项目简介+技术栈+架构速览)
     ├── quickstart.md           #   快速开始(环境搭建+启动步骤+示例)
     ├── contribution-guide.md   #   贡献指南(分支规范+提交规范+PR流程)
@@ -107,6 +112,33 @@ flowchart TD
 | `.aisdd/knowledges/` 不存在 | 首次运行或被删除 | **全量初始化** - 创建目录并生成知识库 |
 | `INDEX.md` 不存在或格式错误 | 索引文件损坏或丢失 | **全量重建** - 清空并重新生成 |
 | 以上均正常 | 知识库已建立 | **增量更新** - 仅处理变更部分 |
+
+#### 0.1 扫描范围与成本控制（排除路径 + 文件上限）⭐
+
+> 对齐 Qoder Repo Wiki 的成本控制能力。大型项目必须限制扫描范围，避免全量扫描导致 token 与耗时失控。
+
+```yaml
+排除目录（默认，不可扫描）:
+  - node_modules/  dist/  build/  target/  .git/
+  - __pycache__/   .venv/  venv/   .idea/   .vscode/
+  - 生成代码目录（如 proto-gen/、openapi-gen/）
+  - 其他 .aisdd/.gitignore 中已忽略的目录
+
+扫描上限（默认建议）:
+  文件总数上限: 10000        # 超过则停止并提示聚焦核心目录
+  单目录最大文件数: 2000
+  扫描超时: 按项目规模设阈值
+
+聚焦策略（大型项目）:
+  优先扫描: src/、app/、internal/、domain/、controller/、service/
+  可选聚焦: 通过用户输入或 .aisdd/config.yaml 的 knowledge_include 指定
+  skip 列表: 可通过 .aisdd/config.yaml 的 knowledge_exclude 追加排除
+```
+
+**执行规则**：
+- 命中排除目录的文件一律跳过，不计数、不生成条目
+- 超过文件上限 → **停止全量扫描**，提示用户配置 `knowledge_include` 聚焦核心目录，或提高上限
+- 全量扫描必须输出"扫描范围摘要"（扫描目录数、文件数、排除数），供用户确认成本
 
 ---
 
@@ -1161,7 +1193,7 @@ graph TD
 
 ##### 5.1 生成完整 INDEX.md
 
-(详见下方「INDEX.md 规范」章节)
+> 📖 INDEX.md 的结构规范与完整模板见 [docs/templates.md](./docs/templates.md) 的「INDEX.md 规范」章节（含快速导航、全局上下文、分类条目表、**模块维度索引**）。
 
 ##### 5.2 写入所有知识文档
 
@@ -1776,6 +1808,68 @@ D src/main/java/com/example/service/PaymentService.java  ← 迁移到独立服�
 ```
 
 → 触发: **图谱全量重建** (组件图 + 时序图 + 类图 + 引用关系图) + 建议记录 ADR
+
+---
+
+## 知识库一致性保障 ⭐
+
+> 解决知识库"信息重复、过期无人管、手写被覆盖"三大问题。所有生成/更新必须遵守本节。
+
+### 1. 单一事实来源（SSOT）
+
+**每个信息只能有一个"权威定义处"，其他文档通过引用或标注 `generated_from` 关联，禁止重复维护。**
+
+| 信息 | 单一事实来源（SSOT） | 派生/引用处 |
+|------|---------------------|-------------|
+| 架构分层与依赖方向 | `tech/architecture/overview.md` | 组件图、manual/project-overview 引用它 |
+| 技术栈与依赖版本 | `tech/fingerprint.md` | manual/project-overview、quickstart 引用它 |
+| 实体与字段定义 | `business/domain-model.md` | ER 图、contracts 引用它 |
+| 接口契约 | `tech/contracts/*.yaml`（如有） | capabilities、modules 聚合引用它 |
+| 业务规则 | `business/rules-config.md` | domain-model 状态机引用它 |
+
+**规则**：
+- 派生文档写"见 `tech/architecture/overview.md`"，不复制内容
+- 更新时只改 SSOT，派生处通过增量更新同步，禁止多头维护
+- 违反 SSOT（重复定义且不一致）的条目标记 `status: stale` 并提示合并
+
+### 2. 机器 Staleness 检测（不依赖 LLM 自觉）⭐
+
+**增量更新时用 Git 时间戳与文件哈希做确定性过期判断，而非仅靠 LLM 感觉。**
+
+```bash
+# 对每个知识条目，比较"其关联源文件最近修改时间" 与 "条目 last_updated"
+SOURCE_MTIME=$(git log -1 --format=%ct -- <source_file>)   # 源文件最近提交时间戳
+ENTRY_UPDATED=$(<条目的 last_updated 时间戳>)
+
+if SOURCE_MTIME > ENTRY_UPDATED; then
+  # 源文件比条目新 → 条目过期
+  mark stale "<source_file> 已更新，知识条目过期，需重写"
+fi
+
+# 或使用文件哈希：源文件 hash 变化但条目 hash 未变 → 过期
+```
+
+**规则**：
+- 过期条目自动标记 `status: stale`，且必须在增量更新报告中列出
+- `stale` 条目在下次更新时**优先重写**，不得跳过
+- `deprecated`（源已删除）条目进入 `archive/` 或删除，并记录原因
+
+### 3. 人工编辑保护 ⭐
+
+**自动生成/更新时，必须保留人工编辑过的内容段，禁止整体覆盖。**
+
+**约定**：人工补充/修改的段落用标记包裹，自动更新时原样保留：
+
+```markdown
+<!-- KB-HUMAN-START: 人工维护段，自动更新不得覆盖 -->
+这里是人补充的业务背景、踩坑记录、历史决策，自动生成跳过此段。
+<!-- KB-HUMAN-END -->
+```
+
+**规则**：
+- frontmatter 增加 `manual_edited: true`（如存在人工维护段）
+- 自动更新流程：先识别并暂存 `KB-HUMAN-*` 段，再重写其余部分，最后回填人工段
+- 删除人工段需用户确认，禁止自动删除
 
 ---
 
