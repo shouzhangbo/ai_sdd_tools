@@ -21,21 +21,31 @@ ai-sdd init          # 一键初始化（推荐）
 ```
 your-project/
 ├── .claude/skills/        # Claude Code 自动识别
-│   ├── init/
+│   ├── init/              # ← 项目初始化（安装全部 Skill 的入口）
 │   ├── constitution/      # ← 项目宪法（全局最高约束）
 │   ├── knowledge-init/    # ← 知识库构建与维护
+│   ├── mrd-generate/      # ← MRD 需求澄清与生成（可选）
+│   ├── mrd-review/        # ← MRD 评审
 │   ├── prd-generate/      # ← PRD 生成（需求澄清与技术转化）
 │   ├── prd-review/        # ← PRD 技术评审
+│   ├── tech-research/     # ← 技术调研（选型事实依据）
 │   ├── tech-generate/     # ← 技术设计生成
 │   ├── tech-review/       # ← 技术设计评审
+│   ├── adr-generate/      # ← ADR 架构决策记录生成
 │   ├── task-planner/      # ← 任务拆分 DAG
 │   ├── task-executor/     # ← 任务并行执行（TDD 强制）
 │   ├── task-verify/       # ← 任务验收质量门禁
-│   ├── e2e-generate/     # ← E2E 测试用例生成
+│   ├── change-request/    # ← 需求/任务变更管理（版本化+修改点标记+级联询问）
+│   ├── e2e-generate/      # ← E2E 测试用例生成
 │   ├── e2e-executor/      # ← E2E 测试用例执行（含覆盖率）
 │   ├── quick-dev/         # ← 快速研发模式（跳过正式评审）
+│   ├── git-opt/           # ← Git 分支/提交/推送操作
 │   ├── git-diff-review/   # ← 分支 diff 代码评审
 │   ├── pr-review/         # ← GitHub PR 评审建议
+│   ├── github-pr-workflow/# ← GitHub PR 创建与审核流转
+│   ├── test-feedback/     # ← 测试结果反馈与修复
+│   ├── cause-review/      # ← 问题复盘与根因分析
+│   ├── ui-designer/       # ← UI 设计生成
 │   └── delivery-archive/  # ← 交付归档与知识库回写
 ├── .cursor/skills/        # Cursor IDE 自动识别（同上结构）
 ├── .catpaw/skills/        # CatPaw IDE 自动识别（同上结构）
@@ -186,6 +196,41 @@ git:
 ---
 
 ## 三、核心 Skill 定义
+
+> **Skill 集合总览（27 个）**：完整清单与版本见下表，各 Skill 的详细定义以其目录下的 `SKILL.md` 为准。
+
+### Skill 集合全景
+
+| Skill | 版本 | 阶段 | 说明 |
+|-------|------|------|------|
+| `init` | 1.0.0 | 基建 | 项目初始化，建立 `.aisdd` 环境 |
+| `constitution` | 1.0.0 | 基建 | 项目宪法生成与约束（全局最高约束） |
+| `knowledge-init` | 3.0.0 | 基建 | 知识库生成与维护（项目"大脑"） |
+| `mrd-generate` | 3.0.0 | 需求 | 需求澄清与 MRD 生成（可选前置） |
+| `mrd-review` | 4.0.0 | 评审 | MRD 评审 |
+| `prd-generate` | 1.1.0 | 需求 | PRD 生成（需求澄清与技术转化） |
+| `prd-review` | 1.0.0 | 评审 | PRD 技术评审 |
+| `tech-research` | 1.0.0 | 设计 | 技术调研（选型事实依据） |
+| `tech-generate` | 3.4.0 | 设计 | 技术设计文档生成 |
+| `tech-review` | 2.0.0 | 评审 | 技术设计评审 |
+| `adr-generate` | 1.0.0 | 设计 | ADR 架构决策记录生成 |
+| `task-planner` | 3.0.0 | 执行 | 任务拆分 DAG |
+| `task-executor` | 2.0.0 | 执行 | 任务并行执行（TDD 强制） |
+| `task-verify` | 1.0.0 | 执行 | 任务验收质量门禁（6 项检查） |
+| `change-request` | 1.0.0 | 变更 | 需求/任务变更管理（版本化 + 修改点标记 + 级联询问） |
+| `e2e-generate` | 2.0.0 | 测试 | E2E 测试用例生成 |
+| `e2e-executor` | 2.1.0 | 测试 | E2E 测试执行（含覆盖率） |
+| `quick-dev` | 1.0.0 | 快通 | 快速研发模式（跳过正式评审） |
+| `git-opt` | 1.0.0 | 辅助 | Git 分支/提交/推送操作 |
+| `git-diff-review` | 1.0.0 | 评审 | 分支 diff 代码评审 |
+| `pr-review` | 1.0.0 | 评审 | GitHub PR 评审建议 |
+| `github-pr-workflow` | 1.0.0 | 辅助 | GitHub PR 创建与审核流转 |
+| `test-feedback` | 1.0.0 | 辅助 | 测试结果反馈与修复 |
+| `cause-review` | 1.0.0 | 辅助 | 问题复盘与根因分析（5Why） |
+| `ui-designer` | 1.0.0 | 辅助 | UI 设计生成 |
+| `delivery-archive` | 1.0.0 | 交付 | 交付归档与知识库回写 |
+
+---
 
 ### Skill 0：项目初始化 (`init`)
 

@@ -1,5 +1,5 @@
 ---
-skillId: mrd-generator
+skillId: mrd-generate
 name: 需求澄清与 MRD 生成
 version: 3.0.0
 description: 将用户模糊的输入通过多轮结构化澄清转化为标准 MRD（Market Requirements Document，市场需求文档）。核心流程：需求澄清（多轮交互）→ 需求细化 → 上下游分析 → MRD 生成 → 用户确认。输出物为 mrd_draft.md 和 mrd_final.lock.md。MRD 聚焦"做什么"和"为什么做"，不涉及实现细节。

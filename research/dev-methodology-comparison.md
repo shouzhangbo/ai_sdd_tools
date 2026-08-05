@@ -104,7 +104,7 @@ flowchart TD
         SA1["Sub Agent 1\n任务 T01"]
         SA2["Sub Agent 2\n任务 T02"]
         SA3["Sub Agent N\n任务 T0N"]
-        REPORT["📊 tester_report.md\n单测结果汇总"]
+        REPORT["📊 test_report.md\n单测结果汇总"]
         SA1 & SA2 & SA3 --> REPORT
     end
 
@@ -203,7 +203,7 @@ flowchart TD
         SA["Sub Agent 1\nT01（隔离 Context）"]
         SB["Sub Agent 2\nT02（隔离 Context）"]
         SC["Sub Agent N\nT0N（隔离 Context）"]
-        SR["📊 结果汇总\ntester_report.md"]
+        SR["📊 结果汇总\ntest_report.md"]
         SA & SB & SC --> SR
     end
 ```

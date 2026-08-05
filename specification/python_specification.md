@@ -1640,7 +1640,230 @@ def api_get_user(user_id):
 ```
 
 
-## 九、快速检查清单
+## 九、AI 代码生成核心约束（Python）
+
+> **本章为 AI Agent 生成 Python 代码时的最高优先级约束，凌驾于本章之前的各技术章节之上。** 冲突时以本章为准。
+
+### 9.1 清晰架构
+
+**【强制】代码必须保持清晰的分层结构，禁止跨层调用与逻辑堆叠。**
+
+```
+Router/API（接口层） → Service（业务层） → Repository（数据访问层）
+                          ↓
+             外部服务/中间件（DB/Redis/Kafka/第三方 HTTP）
+```
+
+**反例：**
+```python
+# ❌ 错误：Router 直接操作数据库，业务逻辑散落在接口层
+@app.get("/order/{order_id}")
+def get_order(order_id: int, db: Session = Depends(get_db)):
+    row = db.execute(text("SELECT * FROM t_order WHERE id = :id"), {"id": order_id}).fetchone()  # ❌ 接口层写 SQL
+    if row is None:
+        return {"code": 4004, "msg": "订单不存在"}
+    total = sum(item["price"] * item["count"] for item in ...)  # ❌ 业务计算散落
+    return {"code": 0, "data": {"id": row.id, "total": total}}
+```
+
+**正例：**
+```python
+# ✅ 正确：接口层只做参数接收与响应封装，业务与数据访问收敛到 Service/Repository
+@app.get("/order/{order_id}")
+def get_order(order_id: int, service: OrderService = Depends()):
+    return Result.success(service.get_order(order_id))
+```
+
+**【强制】每个函数/类职责单一，禁止一个函数同时承担"校验 + 业务 + 转换 + 持久化"全部职责。**
+
+### 9.2 避免过度编程
+
+**【强制规则】编码前先建需求清单，编码时只写"需求明确要求"的内容。**
+
+> **后果**：违反本小节任何一条，视为**任务失败**，禁止提交；必须删除越界代码、重跑测试后再谈完成。
+
+1. **【编码前建两栏清单】** 开始编码前，将任务需求拆分为两栏并逐条列出：
+   - **需求明确要求（必须实现）**：如"按用户名查询用户""创建订单"
+   - **需求未提及（禁止实现）**：缓存、重试、通知、埋点、统计、定时任务、格式校验、日志中间件、权限等
+   只实现"明确要求"栏；"未提及"栏内容若确实必要，用 `# TODO[AI]:` 标注待确认，**不得直接实现**。
+2. **【最小实现优先】** 先写满足验收的**最小可行实现**；任何额外能力必须能在任务描述或技术设计文档中找到原文依据，找不到即为越界。
+3. **【新增依赖门槛】** 新增第三方依赖或中间件调用必须能在 PRD 或技术设计中找到依据；找不到 → 标 `# TODO[AI]:` 并停止，禁止自行引入。
+4. **【一函数一职责】** 每个函数只做需求要求的一件事，禁止"顺手/顺便/加上更完善"式扩展。
+5. **【代码量自检】** 函数超过 80 行，或单个函数出现 ≥2 个处理不同业务的 `if` 分支时，必须停下来自查是否混入了非需求逻辑。
+6. **【越界即停止】** 一旦产生"加上这个更健壮/更完善"的念头，立即停止实现，改标 `# TODO[AI]:`，不得写进正式代码。
+
+**反例：**
+```python
+# ❌ 错误：需求只要求"按用户名查询用户"，AI 自行补充了缓存、统计、日志中间件等
+def get_user_by_username(username: str):
+    if not re.match(r"^[a-zA-Z0-9_]{3,32}$", username):  # ❌ 需求未要求格式校验
+        raise ValueError(...)
+    cache_key = f"user:{username}"
+    user = cache.get(cache_key)  # ❌ 需求未要求缓存
+    if user is None:
+        user = repo.find_by_username(username)
+        cache.set(cache_key, user, ttl=300)
+        stats.increment("user_query_count")  # ❌ 需求未要求统计
+    return user
+```
+
+**正例：**
+```python
+# ✅ 正确：只实现需求要求的功能
+def get_user_by_username(username: str) -> User | None:
+    return user_repository.find_by_username(username)
+```
+
+### 9.3 避免过度抽象
+
+**【强制规则】能直接实现就不抽象；抽象必须满足"真实存在 ≥2 个实现/调用方"。**
+
+> **后果**：违反本小节任何一条，视为**任务失败**，禁止提交。
+
+1. **【单实现禁止抽象】** 一个抽象（接口、抽象基类、抽象方法、工厂）当前只有 **1 个实现**时，禁止创建抽象层，直接写实现。
+2. **【两处真实复用才提取】** 公共代码只有在**同一需求内 ≥2 处真实使用**时才允许提取；仅 1 处使用禁止提取公共函数/工具类。
+3. **【设计模式强门槛】** 设计模式（工厂/策略/模板方法/观察者/装饰器/Builder 等）只在需求或技术设计文档明确要求时使用；"提高扩展性/将来可能需要"**不构成**使用理由。
+4. **【禁止自造分层】** 只允许使用项目既定分层（如 Router/Service/Repository）；禁止在既定分层之外自创额外抽象层。
+5. **【简单模型先行】** 能用基础类型/DTO/数据类表达的，禁止引入值对象、领域模型、泛型工厂等复杂建模。
+6. **【不维护"以防万一"抽象】** 若演进后某抽象只剩 1 个实现，必须删除抽象直接实现，禁止"以防万一"保留。
+
+**反例：**
+```python
+# ❌ 错误：需求只是一个简单查询，却引入抽象基类 + 策略模式 + 工厂
+class BaseRepository(ABC):
+    @abstractmethod
+    def get(self, key): ...
+
+class UserRepository(BaseRepository):
+    def get(self, key):
+        return db.query(User).filter_by(id=key).first()
+
+def make_repository(kind: str) -> BaseRepository:  # 工厂
+    ...
+```
+
+**正例：**
+```python
+# ✅ 正确：直接实现，不做过度抽象
+def get_user(user_id: int) -> User | None:
+    return db.query(User).filter(User.id == user_id).first()
+```
+
+**提交前自查（必须逐项通过）：**
+
+- 需求原文出现过"缓存"吗？没有 → 删除所有缓存代码
+- 需求原文出现过"通知/重试/埋点/统计/定时任务"吗？没有 → 删除对应代码
+- 每个新增依赖都能指出它在需求或技术设计中的出处吗？指不出 → 删除
+- 我创建的每个接口/基类/抽象方法，当前有 ≥2 个真实实现吗？没有 → 删除抽象，直接实现
+- 我提取的每个公共函数，有 ≥2 处真实调用吗？没有 → 撤销提取
+- 我使用的每个设计模式，在需求/技术设计中有出处吗？没有 → 移除
+- 删除越界代码/抽象后，是否已重跑单测且全部通过？
+
+### 9.4 每个函数必须中文注释
+
+**【强制】每个函数/方法必须编写中文 Docstring 注释，说明函数职责、参数含义、返回值；核心业务逻辑、关键分支、边界条件必须补充中文行注释。**
+
+> 无注释的函数即使逻辑正确，也视为未完成，禁止提交。
+
+**反例：**
+```python
+# ❌ 错误：函数无 Docstring，核心逻辑无注释
+def settle(order):
+    total = sum(i.price * i.count for i in order.items)
+    inv.lock(order.items)
+    pay(order.user_id, total)
+```
+
+**正例：**
+```python
+# ✅ 正确：中文 Docstring + 核心逻辑中文注释
+def settle_order(order: Order) -> None:
+    """
+    结算订单：锁定库存并完成扣款。
+
+    Args:
+        order: 待结算订单，必须已通过金额与库存校验。
+
+    Raises:
+        PaymentError: 支付失败时抛出。
+    """
+    # 先锁库存再扣款，避免支付成功后出现超卖
+    total_amount = calculate_total(order)
+    inventory_service.lock(order.items)
+    payment_client.pay(order.user_id, total_amount)
+```
+
+### 9.5 敏感操作与核心逻辑日志
+
+**【强制】所有敏感操作（写数据库、写 Redis、发 Kafka/消息、调用外部服务、文件写入、删除/更新数据）执行前后必须打印日志，记录操作对象、关键参数、操作结果；核心业务逻辑关键节点必须打印日志。**
+
+**反例：**
+```python
+# ❌ 错误：写库、写缓存、发消息均无日志
+def mark_order_paid(order_id: int) -> None:
+    order_repository.update_status(order_id, "PAID")
+    redis_client.delete(f"order:{order_id}")
+    kafka_producer.send("order_paid_topic", order_id)
+```
+
+**正例：**
+```python
+# ✅ 正确：敏感操作前后均有日志
+def mark_order_paid(order_id: int, operator: str) -> None:
+    logger.info("标记订单已支付开始, order_id=%s, operator=%s", order_id, operator)
+    logger.info("更新订单状态, order_id=%s, before=%s, after=%s", order_id, "PENDING", "PAID")
+    order_repository.update_status(order_id, "PAID")
+    logger.info("清除订单缓存, order_id=%s", order_id)
+    redis_client.delete(f"order:{order_id}")
+    logger.info("发送订单已支付消息, order_id=%s, topic=%s", order_id, "order_paid_topic")
+    kafka_producer.send("order_paid_topic", order_id)
+    logger.info("标记订单已支付完成, order_id=%s", order_id)
+```
+
+**【强制】禁止在日志中打印敏感信息（密码、身份证、银行卡号、Token），需脱敏后输出。**
+
+**反例：**
+```python
+# ❌ 错误：日志打印敏感信息
+logger.info("用户登录成功, username=%s, password=%s", username, password)
+```
+
+**正例：**
+```python
+# ✅ 正确：脱敏后输出
+logger.info("用户登录成功, username=%s", username)
+```
+
+### 9.6 不确定需求处理
+
+**【强制】遇到不确定的需求或缺少必要信息时，必须以 TODO 注释标注并停止实现，禁止自行猜测、虚拟需求。TODO 注释格式：`# TODO[AI]: 待确认/待实现的描述`。**
+
+**反例：**
+```python
+# ❌ 错误：AI 自行猜测退款比例
+refund_amount = order.amount * 0.8  # 需求未明确退款比例
+```
+
+**正例：**
+```python
+# TODO[AI]: 退款金额计算规则未明确，需确认全额还是按比例退款
+# refund_amount = ???
+```
+
+### 9.7 快速检查清单
+
+- [ ] 架构分层是否清晰，是否存在跨层调用？
+- [ ] 是否只实现了需求要求的功能，未过度编程？（是否通过了"9.2/9.3 提交前自查"？）
+- [ ] 是否未做过度抽象（每个抽象都有 ≥2 个真实实现）？
+- [ ] 是否未使用需求/技术设计未要求的设计模式与自造分层？
+- [ ] 每个函数是否有中文 Docstring/注释？
+- [ ] 核心逻辑是否有中文行注释说明业务意图？
+- [ ] 敏感操作（写库/写缓存/发消息/外部调用）是否打印了日志？
+- [ ] 日志是否避免了打印密码、银行卡号等敏感信息？
+- [ ] 不确定需求是否标注了 `# TODO[AI]:`？
+
+
+## 十、快速检查清单
 
 ### Python 基础
 - [ ] 类名是否使用 `UpperCamelCase`？

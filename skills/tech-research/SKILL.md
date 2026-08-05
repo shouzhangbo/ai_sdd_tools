@@ -503,4 +503,4 @@ tech-generate
   - [knowledge-init](../knowledge-init/SKILL.md) - 提供现有技术栈上下文（用于融合度评估）
 - **后续 Skill**：
   - [tech-generate](../tech-generate/SKILL.md) - 消费调研结论生成技术设计
-  - [adr-generat2](../adr-generat2/SKILL.md) - 将选型决策归档为 ADR
+  - [adr-generate](../adr-generate/SKILL.md) - 将选型决策归档为 ADR

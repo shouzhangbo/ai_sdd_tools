@@ -248,16 +248,28 @@ Agent: 收到，在开始前快速确认几个点：
 
 #### 0.2 Git 前置检查与分支创建 ⭐
 
+> **本阶段为硬性门禁**：必须满足"存在 .git 目录 + 已配置远程仓库 origin"，否则**停止执行**。校验规则统一参考 [git-opt](../git-opt/SKILL.md) 的"Git 强制前置校验"。
+
 在开始快速研发之前，必须执行以下 Git 操作：
 
 ```bash
-# 1. 检查 Git 环境
+# ========== Git 强制前置校验（不通过立即停止） ==========
+# 校验 1: 必须是 Git 仓库
 if ! git rev-parse --git-dir > /dev/null 2>&1; then
-  echo "❌ 错误: 当前目录不是 Git 仓库"
+  echo "❌ 停止: 当前目录不是 Git 仓库（缺少 .git）"
+  echo "   解决: 在项目根目录执行 git init 并配置远程仓库后，重新执行本流程"
   exit 1
 fi
 
-# 2. 从 master 创建新分支
+# 校验 2: 必须有远程仓库地址（origin）
+if ! git remote -v | grep -qE '^origin[[:space:]]+.*\(push\)'; then
+  echo "❌ 停止: 未配置远程仓库地址"
+  echo "   解决: 执行 git remote add origin <仓库地址> 后，重新执行本流程"
+  exit 1
+fi
+echo "✅ Git 强制校验通过"
+
+# 从 master 创建新分支
 FEATURE_DESC=$(echo "$USER_REQUIREMENT" | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | cut -c1-30)
 BRANCH_NAME="feature/quick-dev-$(date +%Y%m%d)-$FEATURE_DESC"
 
@@ -397,12 +409,22 @@ parallel: true          # 同层任务并行执行
 test_report_path: .aisdd/workspaces/session_xxx/test_report.md
 ```
 
+> ⚠️ **编码前必须强制参考代码编程规范**（硬性要求，参考 [git-opt](../git-opt/SKILL.md) 前先执行 Git 强制校验）：
+> - 每个编码任务**必须从 `.aisdd/rules/` 全文加载对应语言的编程模板**（Java → `java_basic_specification.md` + `java_ai_constraints.md` + `java_logging_specification.md`；Python → `python_specification.md`；Node.js → `node_specification.md`；JS/前端 → `js_specification.md`）
+> - 逐条执行模板【强制】约束：**清晰架构、不过度编程、不过度抽象、每个函数中文注释、敏感操作（写库/Redis/Kafka/外部调用）日志**
+> - 编码完成后对照模板"提交前自查"逐条核验，不通过视为任务失败
+> - 禁止在未加载编程模板的情况下直接编码
+
 #### 3.2 TDD 三步流程 + 日志规范（每个编码任务强制执行）
 
 ```
+Step 0 — 加载并遵循语言编程模板（强制）
+  从 .aisdd/rules/ 全文加载对应语言编程模板，形成编码红线清单
+
 Step 1 — 代码生成
   依据任务的 precise_context 和 output_constraints 生成实现代码
   ⚠️ 核心模块和外部交互处必须添加日志输出
+  ⚠️ 必须遵循 Step 0 模板的全部强制约束
 
 Step 2 — 单测生成
   依据 test_generation.test_cases 生成单测文件（路径：test_generation.test_file）

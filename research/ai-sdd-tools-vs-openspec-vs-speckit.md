@@ -107,7 +107,7 @@ Constitution.md（最高约束）
 | **项目初始化** | `init` — 建立 `.aisdd/` 环境 + 自动触发 constitution | `openspec init` — 初始化 + 选择 Profile | `specify init` — 初始化项目骨架 |
 | **项目宪法** | `constitution` ⭐ — 生成六章宪法（技术/业务/外部/工程规范），约束所有下游 Skill | ❌ 无 | `speckit.constitution` — 建立项目宪法（开发原则） |
 | **知识库** | `knowledge-init` ⭐ — 代码库扫描/知识抽取/RAG 索引，支持增量更新 | ❌ 无 | ❌ 无 |
-| **需求澄清** | `mrd-generator` ⭐ — 多轮交互式澄清，生成结构化 MRD + Mermaid 可视化 | ❌ 无（直接 propose） | `speckit.specify` — 将描述转化为结构化规范 |
+| **需求澄清** | `mrd-generate` ⭐ — 多轮交互式澄清，生成结构化 MRD + Mermaid 可视化 | ❌ 无（直接 propose） | `speckit.specify` — 将描述转化为结构化规范 |
 | **需求/规范审查** | `mrd-review` ⭐ — React+CoT 四角色评审，≥8分生成 PRD | ❌ 无 | `speckit.clarify` — 消除 `[NEEDS CLARIFICATION]` |
 | **规范完整性检查** | 集成在 `mrd-review` 评审机制中 | ❌ 无 | `speckit.checklist` — 验证规范完整性 |
 | **技术研究调研** | `tech-research` — 独立技术调研 Skill（含对比分析、方案权衡） | ❌（包含在 `design.md`）| `speckit.plan` — 自动生成 `research.md` |
@@ -166,7 +166,7 @@ Constitution.md（最高约束）
     ↓
 ② knowledge-init（知识库构建）
     ↓
-③ mrd-generator（需求澄清 + MRD 生成）⚠️ 人工确认
+③ mrd-generate（需求澄清 + MRD 生成）⚠️ 人工确认
     ↓
 ④ mrd-review（React+CoT 评审 → 生成 PRD）🔴 ≥8分
     ↓
@@ -196,7 +196,7 @@ Constitution.md（最高约束）
 
 独立触发:
   cause-review → cause-fix → task-planner（Bug Fix）
-              └─ cause-feature → mrd-generator（新需求）
+              └─ cause-feature → mrd-generate（新需求）
 ```
 
 ### 4.2 OpenSpec 流程（3~8 步）
@@ -341,7 +341,7 @@ specify init → /speckit.constitution（仅首次）
 │   ├── init/SKILL.md
 │   ├── constitution/SKILL.md          ← 项目宪法
 │   ├── knowledge-init/SKILL.md        ← 知识库
-│   ├── mrd-generator/SKILL.md         ← 需求澄清
+│   ├── mrd-generate/SKILL.md         ← 需求澄清
 │   ├── mrd-review/SKILL.md            ← 需求评审→PRD
 │   ├── tech-generate/SKILL.md         ← 技术方案
 │   ├── tech-review/SKILL.md           ← 技术评审

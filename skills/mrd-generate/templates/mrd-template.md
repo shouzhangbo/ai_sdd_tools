@@ -1,5 +1,5 @@
 ---
-# MRD 文档元信息（由 mrd-generator 自动填充）
+# MRD 文档元信息（由 mrd-generate 自动填充）
 doc_type: MRD
 requirement_id: REQ-{{REQUIREMENT_ID}}
 title: "{{REQUIREMENT_TITLE}}"
@@ -9,7 +9,7 @@ created_at: "{{CREATED_AT}}"
 confirmed_at: ~
 author: "{{AUTHOR}}"
 related_skills:
-  - mrd-generator (生成)
+  - mrd-generate (生成)
   - mrd-review (评审 → 生成 PRD)
 ---
 
@@ -445,7 +445,7 @@ P2（Could Have）— 有了更好，没有不影响核心价值:
 
 ## 🤖 Agent 自检报告
 
-> 由 mrd-generator 在生成时自动填充，不得手动修改。
+> 由 mrd-generate 在生成时自动填充，不得手动修改。
 
 **需求ID**: REQ-{{REQUIREMENT_ID}}
 **版本**: V1.0.0
@@ -492,5 +492,5 @@ P2（Could Have）— 有了更好，没有不影响核心价值:
 
 ---
 
-*📝 本文档由 [mrd-generator Skill](../SKILL.md) 自动生成，模板版本 v1.0.0*
+*📝 本文档由 [mrd-generate Skill](../SKILL.md) 自动生成，模板版本 v1.0.0*
 *📌 下游：[mrd-review Skill](../../prd-review/SKILL.md) 将读取本文档并生成 PRD*

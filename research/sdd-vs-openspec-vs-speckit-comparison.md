@@ -70,7 +70,7 @@
 
 | 功能 | ai-sdd-tools | OpenSpec | Spec Kit |
 |------|:----------:|:--------:|:--------:|
-| 多轮交互式需求澄清 | ✅ `mrd-generator` | ⚠️ `explore` 命令（轻量） | ⚠️ `clarify` 命令（局部） |
+| 多轮交互式需求澄清 | ✅ `mrd-generate` | ⚠️ `explore` 命令（轻量） | ⚠️ `clarify` 命令（局部） |
 | MRD 需求文档 | ✅ 独立 MRD | ❌ | ❌ |
 | PRD 产品需求文档 | ✅ `mrd-review` 自动生成 | ⚠️ 含在 `specs.md` 中 | ✅ `spec.md`（用户故事格式） |
 | 技术调研文档 | ⚠️ 含在技术设计中 | ⚠️ 含在 `design.md` 中 | ✅ 独立 `research.md` |

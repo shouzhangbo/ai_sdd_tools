@@ -10,7 +10,7 @@ dependencies:
   - task-executor
   - e2e-generate
   - constitution
-  - adr-generat2
+  - adr-generate
 output:
   - Git PR 链接
   - 更新后的知识库
@@ -213,4 +213,4 @@ ADR 归档流程:
 - **前置 Skill**: 
   - [task-executor](../task-executor/SKILL.md) - 功能实现
   - [e2e-generate](../e2e-generate/SKILL.md) - E2E 测试生成
-  - [adr-generat2](../adr-generat2/SKILL.md) - 架构决策记录生成（tech-review 后自动触发）
+  - [adr-generate](../adr-generate/SKILL.md) - 架构决策记录生成（tech-review 后自动触发）

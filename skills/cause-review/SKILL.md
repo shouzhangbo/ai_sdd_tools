@@ -16,11 +16,11 @@ commands:
   cause-start:    启动复盘流程（接收错误信息作为输入）
   cause-classify: 对当前已完成 5Why 的问题进行分类（Bug / 未实现需求）
   cause-fix:      将问题转为 Bug Fix 子任务（输出给 task-planner）
-  cause-feature:  将问题转为新需求子任务（输出给 mrd-generator）
+  cause-feature:  将问题转为新需求子任务（输出给 mrd-generate）
   cause-archive:  确认复盘归档，将文档存入 .aisdd/case_review/
 dependencies:
   - knowledge-init
-  - mrd-generator
+  - mrd-generate
   - task-planner
 output:
   - .aisdd/workspaces/session_xxx/cause-review_draft.md（复盘草稿）
@@ -54,7 +54,7 @@ flowchart TD
     F --> G["⏸️ 等待用户指令"]
     G --> H{"用户选择"}
     H -- "cause-fix" --> I["生成 Bug Fix 子任务\n输出给 task-planner"]
-    H -- "cause-feature" --> J["生成新需求子任务\n输出给 mrd-generator"]
+    H -- "cause-feature" --> J["生成新需求子任务\n输出给 mrd-generate"]
     H -- "仅记录/暂不处理" --> K["标记为 DEFERRED"]
     I --> L["Phase 6: 生成复盘文档\n使用标准模板"]
     J --> L
@@ -413,7 +413,7 @@ flowchart TD
     E --> I["分类: 新需求"]
     F --> J["分类: 技术改进需求"]
     
-    H --> K["统一走 cause-feature\n输入给 mrd-generator"]
+    H --> K["统一走 cause-feature\n输入给 mrd-generate"]
     I --> K
     J --> K
     G --> L["走 cause-fix\n输入给 task-planner"]
@@ -500,7 +500,7 @@ priority: P0 / P1 / P2
 
 ## Phase 5.B: cause-feature — 新需求/改进需求子任务生成
 
-当用户执行 `cause-feature` 时，生成需求子任务文档并输出给 `mrd-generator`：
+当用户执行 `cause-feature` 时，生成需求子任务文档并输出给 `mrd-generate`：
 
 ```markdown
 ### 需求子任务（精简版，存入 .aisdd/review/tasks/FEATURE-{ID}.md）
@@ -520,7 +520,7 @@ priority: P0 / P1 / P2
 
 ## 初步需求描述
 
-{对新需求/改进需求的初步描述，供 mrd-generator 作为输入启动澄清流程}
+{对新需求/改进需求的初步描述，供 mrd-generate 作为输入启动澄清流程}
 
 ## 约束条件
 
@@ -535,7 +535,7 @@ priority: P0 / P1 / P2
 - 过期 ADR: ADR-{NNN}（如需要 supersede）
 ```
 
-> 生成后：自动传递给 `mrd-generator` Skill 作为输入，走标准的需求澄清流程。
+> 生成后：自动传递给 `mrd-generate` Skill 作为输入，走标准的需求澄清流程。
 
 ---
 
@@ -622,7 +622,7 @@ slug 生成规则:
 ║                                                              ║
 ║  📋 子任务:                                                   ║
 ║    • .aisdd/review/tasks/BUGFIX-001.md （已传递给 task-planner）║
-║    • .aisdd/review/tasks/FEATURE-001.md（已传递给 mrd-generator）║
+║    • .aisdd/review/tasks/FEATURE-001.md（已传递给 mrd-generate）║
 ║                                                              ║
 ║  📚 知识库缺失提示:                                            ║
 ║    ⚠️ 发现以下内容未在知识库中记录，建议补充:                     ║
@@ -631,7 +631,7 @@ slug 生成规则:
 ║                                                              ║
 ║  下一步:                                                      ║
 ║    → Bug Fix: 已可执行 task-planner（BUGFIX-001）              ║
-║    → 新需求: 已可执行 mrd-generator（FEATURE-001）              ║
+║    → 新需求: 已可执行 mrd-generate（FEATURE-001）              ║
 ║                                                              ║
 ╚══════════════════════════════════════════════════════════════╝
 ```
@@ -684,5 +684,5 @@ slug 生成规则:
   - [init](../init/SKILL.md) - 确保 `.aisdd/` 目录结构存在
 - **后续流转**:
   - [task-planner](../task-planner/SKILL.md) - 接收 Bug Fix 子任务，拆解为开发任务
-  - [mrd-generator](../prd-generate/SKILL.md) - 接收新需求子任务，启动需求澄清流程
+  - [mrd-generate](../mrd-generate/SKILL.md) - 接收新需求子任务，启动需求澄清流程
   - [delivery-archive](../delivery-archive/SKILL.md) - 在交付时引用复盘记录作为变更背景

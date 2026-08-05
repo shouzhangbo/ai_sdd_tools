@@ -165,16 +165,28 @@ C. 确认此为已知豁免项（需提供充分理由）
 
 #### 0.3 Git 前置检查与分支创建 ⭐
 
+> **本阶段为硬性门禁**：必须满足"存在 .git 目录 + 已配置远程仓库 origin"，否则**停止执行**。校验规则统一参考 [git-opt](../git-opt/SKILL.md) 的"Git 强制前置校验"。
+
 在开始任务拆分之前，必须执行以下 Git 操作：
 
 ```bash
-# 1. 检查 Git 环境
+# ========== Git 强制前置校验（不通过立即停止） ==========
+# 校验 1: 必须是 Git 仓库
 if ! git rev-parse --git-dir > /dev/null 2>&1; then
-  echo "❌ 错误: 当前目录不是 Git 仓库"
+  echo "❌ 停止: 当前目录不是 Git 仓库（缺少 .git）"
+  echo "   解决: 在项目根目录执行 git init 并配置远程仓库后，重新执行本流程"
   exit 1
 fi
 
-# 2. 检查当前分支状态
+# 校验 2: 必须有远程仓库地址（origin）
+if ! git remote -v | grep -qE '^origin[[:space:]]+.*\(push\)'; then
+  echo "❌ 停止: 未配置远程仓库地址"
+  echo "   解决: 执行 git remote add origin <仓库地址> 后，重新执行本流程"
+  exit 1
+fi
+echo "✅ Git 强制校验通过"
+
+# 检查当前分支状态
 CURRENT_BRANCH=$(git branch --show-current)
 if [ "$CURRENT_BRANCH" = "master" ] || [ "$CURRENT_BRANCH" = "main" ]; then
   echo "⚠️ 警告: 当前在 master/main 分支，需要创建开发分支"
@@ -193,7 +205,7 @@ else
   echo "✅ 当前已在开发分支: $CURRENT_BRANCH"
 fi
 
-# 3. 确保分支已推送到远程
+# 确保分支已推送到远程
 git push -u origin $(git branch --show-current) 2>/dev/null || true
 ```
 
@@ -423,7 +435,7 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
     language_spec_map = {
         "java": ["specification/java_basic_specification.md", "specification/java_ai_constraints.md"],
         "python": ["specification/python_specification.md"],
-        "node": ["specification/js_specification.md"],
+        "node": ["specification/node_specification.md"],
         "javascript": ["specification/js_specification.md"]
     }
 
@@ -435,10 +447,11 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
                 "reason": f"{task_type} 类型任务需要遵循 {language} 编码规范"
             })
 
-    # Java 额外观范：日志与 Spring
+    # Java 额外观范：日志、Spring 与中间件（Redis/Kafka/MyBatis）
     if language == "java" and task_type in ["implementation", "definition", "feature"]:
         specs.append({"name": "Java 日志打印规范", "path": "specification/java_logging_specification.md", "reason": "Java 实现类任务需要遵循日志打印规范"})
         specs.append({"name": "Spring 开发规范", "path": "specification/java_spring_specification.md", "reason": "Java 实现类任务需要遵循 Spring 框架规范"})
+        specs.append({"name": "Java 中间件集成规范", "path": "specification/java_middleware_specification.md", "reason": "Java 实现类任务涉及 Redis/Kafka/MyBatis 时遵循中间件集成规范"})
 
     # 2. 数据库规范
     if task_type == "database" or "数据库" in task_description or "DDL" in task_description:
@@ -447,6 +460,22 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
             "path": "specification/mysql_specification.md",
             "sections": ["二、表设计规范", "三、索引设计", "四、SQL 编写规范"],
             "reason": "数据库相关任务需要遵循表设计和索引规范"
+        })
+
+    # 2.1 Redis 规范（任务涉及缓存/Redis/分布式锁时）
+    if any(kw in task_description.lower() for kw in ["redis", "缓存", "cache", "分布式锁", "排行榜", "zset", "限流"]):
+        specs.append({
+            "name": "Redis 开发规范",
+            "path": "specification/redis_specification.md",
+            "reason": "任务涉及 Redis/缓存/分布式锁，需要遵循 Redis 开发、一致性、索引设计与落地表 SQL 规范"
+        })
+
+    # 2.2 MQ 规范（任务涉及消息队列/Kafka/RocketMQ/RabbitMQ 时）
+    if any(kw in task_description.lower() for kw in ["kafka", "rocketmq", "rabbitmq", "消息", "mq", "producer", "consumer", "topic", "死信", "幂等消费"]):
+        specs.append({
+            "name": "MQ 开发规范",
+            "path": "specification/mq_specification.md",
+            "reason": "任务涉及消息队列，需要遵循 MQ 开发、幂等重试死信、落地表 SQL 与索引设计规范"
         })
 
     # 3. 日志规范（涉及业务逻辑的都需要）

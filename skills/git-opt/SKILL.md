@@ -1,5 +1,5 @@
 ---
-skillId: git-operations
+skillId: git-opt
 name: Git操作
 version: 1.0.0
 description: 执行Git工作流操作,包括从master切出新分支、提交代码并推送到远程仓库。适用于需要创建新分支、提交代码、推送代码到远程的场景。
@@ -26,20 +26,33 @@ Git操作 Skill 负责执行标准化的Git工作流操作,确保代码管理过
 
 ## 核心原则
 
-### 1. Git 初始化检查 ⭐
+### 1. Git 强制前置校验（硬性门禁）⭐⭐
 
-执行任何 Git 操作前，必须先检查 Git 初始化状态：
+**任何生成需求文档、技术文档、任务、代码的 Skill 在开始前，都必须先执行本校验；校验不通过立即停止，禁止继续运行。**
 
 ```bash
-# 检查当前目录是否是 Git 仓库
+# ========== Git 强制前置校验（不可跳过、不可自动修复后继续） ==========
+# 校验 1: 必须是 Git 仓库（必须有 .git 目录）
 if ! git rev-parse --git-dir > /dev/null 2>&1; then
-  echo "⚠️ 当前目录未初始化 Git 仓库"
-  
-  # 初始化 Git 仓库
-  git init
-  echo "✅ 已初始化 Git 仓库"
+  echo "❌ 停止: 当前目录不是 Git 仓库（缺少 .git）"
+  echo "   解决: 在项目根目录执行 git init，并配置远程仓库后，重新执行本流程"
+  exit 1
 fi
+
+# 校验 2: 必须有远程仓库地址（origin）
+if ! git remote -v | grep -qE '^origin[[:space:]]+.*\(push\)'; then
+  echo "❌ 停止: 未配置远程仓库地址"
+  echo "   解决: 执行 git remote add origin <仓库地址>，推送后再重新执行本流程"
+  exit 1
+fi
+
+echo "✅ Git 强制校验通过: 存在 .git 目录 + 已配置远程仓库 origin"
 ```
+
+> **规则**：
+> - 校验 1 或校验 2 任一不通过 → **立即停止**，输出解决指引，不得继续后续任何阶段
+> - 禁止用 `git init` 后"直接继续"绕开校验（无远程仓库时无法保证可推送/可协作）
+> - 本校验为**统一入口**，`tech-generate`、`task-planner`、`task-executor`、`quick-dev`、`module-dev`、`e2e-generate` 等 Skill 均须调用本校验后放行
 
 ### 2. 远程仓库配置 ⭐
 

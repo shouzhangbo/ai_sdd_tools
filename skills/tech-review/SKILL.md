@@ -12,7 +12,7 @@ output:
   - .aisdd/workspaces/session_xxx/tech_design_final.lock.md
   - .aisdd/workspaces/session_xxx/review_reports/tech_review.json
   - .aisdd/workspaces/session_xxx/review_reports/tech_review_discussion.md (讨论记录)
-  - .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md（架构决策记录草案，由 adr-generat2 生成）
+  - .aisdd/workspaces/session_xxx/adr/ADR-{NNN}-*.md（架构决策记录草案，由 adr-generate 生成）
   - .aisdd/workspaces/session_xxx/adr/adr_index.json
 tags: [review, architecture, quality, reasonableness, scalability, cost, react, adr]
 ---
@@ -860,9 +860,9 @@ V{x.y.z} → V{x.(y+1).0}
 
 技术设计通过评审意味着架构决策已达成共识，此时是生成 ADR 的**最佳时机**。
 
-#### 9.1 触发 adr-generat2
+#### 9.1 触发 adr-generate
 
-在输出 `tech_design_final.lock.md` 后，立即调用 [adr-generat2](../adr-generat2/SKILL.md) Skill：
+在输出 `tech_design_final.lock.md` 后，立即调用 [adr-generate](../adr-generate/SKILL.md) Skill：
 
 ```yaml
 触发条件: tech_design_final.lock.md 成功生成（评审状态 approved）
@@ -874,7 +874,7 @@ V{x.y.z} → V{x.(y+1).0}
 
 #### 9.2 ADR 生成结果提示
 
-adr-generat2 完成后，向用户展示识别到的架构决策清单，并提示：
+adr-generate 完成后，向用户展示识别到的架构决策清单，并提示：
 
 ```
 📋 ADR 生成完成！技术设计评审已通过，同时识别到以下架构决策：

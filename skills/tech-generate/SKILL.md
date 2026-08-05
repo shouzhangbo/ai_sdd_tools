@@ -417,18 +417,28 @@ C. 确认此为特殊场景豁免（需提供充分理由并记录）
 
 ### 0. Git 前置检查与分支创建 ⭐
 
+> **本阶段为硬性门禁**：必须满足"存在 .git 目录 + 已配置远程仓库 origin"，否则**停止执行**，禁止进入技术设计。校验规则统一参考 [git-opt](../git-opt/SKILL.md) 的"Git 强制前置校验"。
+
 在开始技术设计之前，必须执行以下 Git 操作：
 
 #### 0.1 检查 Git 环境
 
 ```bash
-# 检查是否在 git 仓库中
-git rev-parse --git-dir > /dev/null 2>&1
-if [ $? -ne 0 ]; then
-  echo "❌ 错误: 当前目录不是 Git 仓库"
-  echo "请先初始化 Git 仓库或切换到正确的项目目录"
+# ========== Git 强制前置校验（不通过立即停止） ==========
+# 校验 1: 必须是 Git 仓库
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+  echo "❌ 停止: 当前目录不是 Git 仓库（缺少 .git）"
+  echo "   解决: 在项目根目录执行 git init 并配置远程仓库后，重新执行本流程"
   exit 1
 fi
+
+# 校验 2: 必须有远程仓库地址（origin）
+if ! git remote -v | grep -qE '^origin[[:space:]]+.*\(push\)'; then
+  echo "❌ 停止: 未配置远程仓库地址"
+  echo "   解决: 执行 git remote add origin <仓库地址> 后，重新执行本流程"
+  exit 1
+fi
+echo "✅ Git 强制校验通过"
 
 # 检查是否有未提交的变更
 if [ -n "$(git status --porcelain)" ]; then
@@ -2875,7 +2885,7 @@ echo "✅ 技术设计文档已提交到远程分支"
 - **后续 Skill**:
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
   - [task-planner](../task-planner/SKILL.md) - 基于设计拆分任务(可按入口拆分任务)
-  - [adr-generat2](../adr-generat2/SKILL.md) - 将调研结论归档为 ADR（建议）
+  - [adr-generate](../adr-generate/SKILL.md) - 将调研结论归档为 ADR（建议）
 
 ---
 

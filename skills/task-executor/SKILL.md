@@ -56,11 +56,24 @@ flowchart LR
 
 ### 2. TDD 驱动（编码任务强制）⭐
 
-所有 `type` 为 `coding` / `implementation` / `feature` / `definition` 的任务强制采用以下三步流程，**不可跳过、不可声称通过**:
+所有 `type` 为 `coding` / `implementation` / `feature` / `definition` 的任务强制采用以下流程，**不可跳过、不可声称通过**:
 
 ```
+Step 0 — 加载并遵循语言编程模板（强制）⭐
+  依据任务的 language 字段，从 .aisdd/rules/ 加载对应语言的编码规范模板
+  （Java → java_basic_specification.md + java_ai_constraints.md + java_logging_specification.md
+   Python → python_specification.md
+   Node.js → node_specification.md
+   JS/前端 → js_specification.md）
+  编程模板中的【强制】约束必须全部遵守，尤其是：
+    - 清晰架构分层，禁止跨层调用
+    - 避免过度编程、避免过度抽象
+    - 每个函数必须编写中文注释
+    - 敏感操作（写库/Redis/Kafka/外部调用）与核心逻辑必须打印日志
+
 Step 1 — 代码生成
   依据 task 中 precise_context 和 output_constraints 生成实现代码
+  必须遵循 Step 0 加载的语言编程模板中的全部【强制】约束
 
 Step 2 — 单测生成
   依据 task 中 test_generation.test_cases 生成单测文件
@@ -76,6 +89,7 @@ Step 3 — 执行单测 + 上报结果
 ```
 
 > ⚠️ **强制规则**：
+> - **编码必须参考语言编程模板**：缺少语言编程模板（`specifications` / `rules` 上下文）的任务，子 Agent 必须先通过 `.aisdd/INDEX.md` 加载对应语言的规范文档，再开始编码；禁止跳过规范直接编码
 > - 测试未通过 → 任务不得标记为 `success`，必须修复后重试
 > - 未实际执行测试命令的任务，视为执行失败
 > - 单测结果未写入 `test_report.md` 的任务，不得标记为 `success`
@@ -328,6 +342,45 @@ class OrderService {
 - 每个任务完成后立即写 checkpoint
 - 中断后可从最近 checkpoint 恢复
 
+### 5. 子任务独立分支 + 聚合合并（强制）⭐⭐
+
+**每个子任务必须在独立分支上工作，生成代码后提交并推送到远程；全部子任务完成后，再聚合合并回主开发分支。分支与合并规则统一参考 [git-opt](../git-opt/SKILL.md)。**
+
+```
+主开发分支 feature/xxx
+    │
+    ├─ git checkout -b feature/xxx-task-T01   ← 子任务 T01 独立分支
+    ├─ ...编码 + 单测...
+    ├─ git add . && git commit                ← 子任务提交
+    └─ git push -u origin feature/xxx-task-T01 ← 子任务推送到远程 ⭐
+    │
+    ├─ feature/xxx-task-T02（同上）
+    ├─ feature/xxx-task-T03（同上）
+    │
+    └─ 全部完成后 → 聚合合并回 feature/xxx
+        ├─ git checkout feature/xxx
+        ├─ 逐个 git merge --no-ff feature/xxx-task-Txx
+        ├─ 冲突 → 人工介入（AI 禁止自行裁决）⭐
+        └─ git push origin feature/xxx
+```
+
+**【强制】子任务提交规则**：
+1. 每个子任务在**独立分支** `{主分支}-task-{task_id}` 上工作（分支名小写）
+2. **代码生成并测试通过后，必须 `git commit` + `git push` 到远程该子任务分支**，不允许只提交到本地或留待最后统一提交
+3. 未推送的子任务分支不得标记为 `success`
+4. 子任务分支推送到远程后，才允许进入聚合合并阶段
+
+**【强制】聚合合并规则**：
+1. 全部子任务分支推送完成后，主调度器切回主开发分支
+2. 按依赖拓扑顺序逐个 `git merge --no-ff {子任务分支}`
+3. 每合并一个子任务分支后 `git push origin {主分支}`，确保远端始终可追踪
+
+**【强制】冲突人工介入规则**：
+- 合并遇到冲突 → **立即停止自动合并**（`git merge --abort`），**禁止 AI 自行选择保留哪一方或自动解决冲突**
+- 冲突必须由**人工介入**决策：展示冲突文件清单 + 双方变更内容 + 受影响任务，等待人工解决后手动 `git merge --continue`
+- 若 AI 无法判断合并结果是否符合业务预期（语义冲突，即使 git 未报文本冲突），同样**上报人工决策**，不得擅自合并
+- 冲突/待决策未解决前，该子任务不得标记为 `merged`，聚合不得完成
+
 ## 执行流程
 
 ### Phase -1: Constitution 合规检查（前置强制步骤）
@@ -398,6 +451,34 @@ C. 标记为已知豁免，需用户确认
 ---
 
 ### Phase 0: 启动与状态恢复 ⭐ v2.0 新增
+
+#### 0.0 Git 强制前置校验（硬性门禁）⭐⭐
+
+> **执行任何任务前必须通过 Git 强制校验**，校验规则统一参考 [git-opt](../git-opt/SKILL.md) 的"Git 强制前置校验"；不通过立即停止，禁止开始任何编码。
+
+```bash
+# 校验 1: 必须是 Git 仓库（存在 .git 目录）
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+  echo "❌ 停止: 当前目录不是 Git 仓库（缺少 .git）"
+  echo "   解决: 在项目根目录执行 git init 并配置远程仓库后，重新执行本流程"
+  exit 1
+fi
+
+# 校验 2: 必须有远程仓库地址（origin）
+if ! git remote -v | grep -qE '^origin[[:space:]]+.*\(push\)'; then
+  echo "❌ 停止: 未配置远程仓库地址"
+  echo "   解决: 执行 git remote add origin <仓库地址> 后，重新执行本流程"
+  exit 1
+fi
+
+# 校验 3: 当前分支非 master/main（任务执行必须在开发分支）
+CURRENT_BRANCH=$(git branch --show-current)
+if [ "$CURRENT_BRANCH" = "master" ] || [ "$CURRENT_BRANCH" = "main" ]; then
+  echo "❌ 停止: 不允许在 master/main 分支上执行任务，请先切换到开发分支"
+  exit 1
+fi
+echo "✅ Git 强制校验通过: .git + 远程 origin + 开发分支 $CURRENT_BRANCH"
+```
 
 #### 0.1 加载输入 ⭐ 版本检测
 
@@ -959,6 +1040,16 @@ git push origin {{task_branch}}
 
 #### 📜 开发规范文档 ⭐ 必须遵守
 
+> 🚨 **硬性约束（编码前必须通读并全部遵守，违反视为任务失败）**：
+> 1. **必须参考语言编程模板**：按本任务语言加载对应规范（Java → `java_basic_specification.md` / `java_ai_constraints.md` / `java_logging_specification.md`，Python → `python_specification.md`，Node.js → `node_specification.md`，JS/前端 → `js_specification.md`）
+> 2. **清晰架构**：分层清晰，禁止跨层调用，禁止逻辑堆叠
+> 3. **避免过度编程**：只实现需求要求的功能，禁止增加未要求的功能
+> 4. **避免过度抽象**：禁止引入不必要的接口/抽象层/设计模式
+> 5. **每个函数必须中文注释**：函数/方法必须写中文注释说明职责、参数与返回；核心逻辑补充中文行注释
+> 6. **敏感操作必须打印日志**：写数据库、写 Redis、发 Kafka/消息、调用外部服务、文件写入、删除/更新操作，执行前后必须记录日志（含操作对象与关键参数）
+> 7. **核心逻辑必须打印日志**：入口、关键状态变更、外部依赖调用结果、异常分支均需日志
+> 8. **禁止日志打印敏感信息**（密码/身份证/银行卡号/Token），需脱敏
+
 {{#each specifications}}
 --- {{this.name}} ---
 {{this.content}}
@@ -1468,6 +1559,11 @@ class CheckpointValidator:
 ### Phase 4: 冲突处理与合并
 
 `Integration Merger` 合并所有通过验证的代码变更:
+
+> ⚠️ **强制规则（冲突人工介入）**：
+> - 文本冲突（git 报冲突）→ `git merge --abort`，**禁止 AI 自动解决**，上报人工介入
+> - 语义冲突（git 可自动合并但合并结果可能不符合业务预期）→ 同样**上报人工决策**，AI 不得擅自合并
+> - 合并未完成/冲突未解决前，聚合阶段不得结束，任务不得标记为 merged
 
 ```python
 class IntegrationMerger:

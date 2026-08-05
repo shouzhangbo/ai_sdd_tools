@@ -42,7 +42,7 @@
 ### 使用的 Skill
 
 ```
-init → knowledge-init → mrd-generator → mrd-review
+init → knowledge-init → mrd-generate → mrd-review
      → tech-generate → tech-review → task-planner
      → task-executor → task-verify → e2e-generate
      → e2e-executor → git-diff-review → pr-review
@@ -63,7 +63,7 @@ flowchart TD
     end
 
     subgraph REQ["📋 需求阶段（人机协作）"]
-        R1["③ mrd-generator\n多轮交互澄清需求\n生成结构化 MRD\n+ Mermaid 业务流程图"]
+        R1["③ mrd-generate\n多轮交互澄清需求\n生成结构化 MRD\n+ Mermaid 业务流程图"]
         R2{"⚠️ 人工确认\nMRD 内容是否准确？"}
         R3["mrd-confirm\n锁定 mrd_final.lock.md\n分配需求 ID + 创建 Git 分支"]
         R4["④ mrd-review\nReact + CoT 四角色评审\nBA / 架构师 / QA / PM"]
@@ -138,7 +138,7 @@ flowchart TD
         RT1["cause-review\n输入：错误堆栈/日志/告警\n5Why 根因分析\n需求/设计回溯"]
         RT2{"分类"}
         RT3["cause-fix\n转为 Bug Fix 子任务\n→ task-planner"]
-        RT4["cause-feature\n转为新需求\n→ mrd-generator"]
+        RT4["cause-feature\n转为新需求\n→ mrd-generate"]
         RT5["cause-archive\n归档复盘文档\n.aisdd/review/RETRO-{日期}.md"]
 
         RT1 --> RT2
@@ -190,12 +190,12 @@ flowchart TD
 ### 使用的 Skill
 
 ```
-init → mrd-generator（可选，直接写 PRD）→ tech-generate
+init → mrd-generate（可选，直接写 PRD）→ tech-generate
      → tech-review → task-planner → task-executor
      → task-verify → delivery-archive
 ```
 
-> 💡 **可选项**：已有明确 PRD 的情况下，可以跳过 `mrd-generator` / `mrd-review`，直接从 `tech-generate` 开始。
+> 💡 **可选项**：已有明确 PRD 的情况下，可以跳过 `mrd-generate` / `mrd-review`，直接从 `tech-generate` 开始。
 
 ### 流程图
 
@@ -209,7 +209,7 @@ flowchart TD
 
     subgraph SPEC["📋 规范阶段"]
         S1{"需求是否已\n结构化？"}
-        S2["mrd-generator（可选）\n将想法快速转为结构化 PRD\n（精简模式，无需多轮澄清）"]
+        S2["mrd-generate（可选）\n将想法快速转为结构化 PRD\n（精简模式，无需多轮澄清）"]
         S3["直接编写或导入 prd.md\n（功能列表 + 验收标准）"]
         S4["tech-generate\nRAG 检索知识库\n生成技术方案\n（API 设计 / 数据结构）"]
         S5["tech-review\n技术评审\n🔴 评分 ≥ 8 锁定设计"]
@@ -264,7 +264,7 @@ flowchart TD
 |------|:--------:|:----------:|
 | init | ✅ 必须 | ✅ 必须 |
 | knowledge-init | ✅ 必须 | ⚠️ 推荐（旧项目必须） |
-| mrd-generator | ✅ 必须 | ⚠️ 可选 |
+| mrd-generate | ✅ 必须 | ⚠️ 可选 |
 | mrd-review（→PRD） | ✅ 必须 | ⚠️ 可选 |
 | tech-generate | ✅ 必须 | ✅ 必须 |
 | tech-review | ✅ 必须 | ✅ 必须 |
@@ -466,7 +466,7 @@ flowchart TD
 |-------|:------:|:------:|:------:|
 | `init` | ✅ 必须 | ✅ 必须 | ⚠️ 推荐 |
 | `knowledge-init` | ✅ 必须 | ⚠️ 推荐 | ❌ 可跳过 |
-| `mrd-generator` | ✅ 必须 | ⚠️ 可选 | ❌ 跳过 |
+| `mrd-generate` | ✅ 必须 | ⚠️ 可选 | ❌ 跳过 |
 | `mrd-review` | ✅ 必须 | ⚠️ 可选 | ❌ 跳过 |
 | `tech-generate` | ✅ 必须 | ✅ 必须 | ✅ 必须 |
 | `tech-review` | ✅ 必须 | ✅ 必须 | ❌ 跳过 |

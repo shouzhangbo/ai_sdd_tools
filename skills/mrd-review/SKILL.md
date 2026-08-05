@@ -3,7 +3,7 @@ skillId: mrd-review
 name: MRD 评审
 version: 4.0.0
 description: >
-  从 mrd-generator 生成的 mrd_final.lock.md 中读取和深度理解业务需求，
+  从 mrd-generate 生成的 mrd_final.lock.md 中读取和深度理解业务需求，
   通过 React（多角色评估）对 MRD 进行全面评审，识别问题、补充信息、消解歧义。
   输出评审报告和 PRD 补全清单，为 prd-generate 提供输入。
   核心流程：MRD 深度解读 → React 多角色评审 → 评审报告生成。
@@ -11,7 +11,7 @@ trigger:
   - mrd_final.lock.md 生成后自动触发
   - 用户手动执行 mrd-review
 dependencies:
-  - mrd-generator
+  - mrd-generate
 output:
   - .aisdd/workspaces/session_xxx/review_reports/mrd_review.json（评审报告，含补全清单）
   - .aisdd/workspaces/session_xxx/review_reports/mrd_review_discussion.md（讨论记录）
@@ -684,7 +684,7 @@ PM 必须站在**用户体验和产品价值**的角度，通过推理链验证�
 ## 相关 Skill
 
 - **前置 Skill**:
-  - [mrd-generator](../mrd-generate/SKILL.md) - 生成已确认的 MRD（必须先经过用户确认）
+  - [mrd-generate](../mrd-generate/SKILL.md) - 生成已确认的 MRD（必须先经过用户确认）
   - [knowledge-init](../knowledge-init/SKILL.md) - 提供项目上下文和业务术语
 - **后续 Skill**:
   - [prd-generate](../prd-generate/SKILL.md) - 基于评审报告生成 PRD

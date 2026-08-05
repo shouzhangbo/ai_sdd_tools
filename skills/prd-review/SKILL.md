@@ -814,7 +814,7 @@ subAgents:
   - [knowledge-init](../knowledge-init/SKILL.md) - 初始化项目知识库
 - **后续 Skill**:
   - [tech-generate](../tech-generate/SKILL.md) - 基于评审后的 PRD 生成技术设计
-  - [code-review](../code-review/SKILL.md) - 代码评审（开发阶段）
+  - [git-diff-review](../git-diff-review/SKILL.md) - 代码评审（开发阶段）
   - [delivery-archive](../delivery-archive/SKILL.md) - 交付时归档评审报告
 
 ---

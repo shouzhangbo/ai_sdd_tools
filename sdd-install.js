@@ -30,7 +30,7 @@ const CLI_VERSION = '1.0.0';
 // 配置
 // ============================================================
 
-// 脚本所在目录（即 ai_pipline_skill 项目根目录）
+// 脚本所在目录（即 ai_sdd_tools 项目根目录）
 const ROOT_DIR = path.resolve(__dirname);
 const SKILLS_SOURCE_DIR = path.join(ROOT_DIR, 'skills');
 const SPECIFICATION_SOURCE_DIR = path.join(ROOT_DIR, 'specification');
@@ -43,10 +43,13 @@ const SPECIFICATION_META = [
   { file: 'java_logging_specification.md',    docId: 'rule-java-logging',      desc: 'Java 日志打印规范：日志级别/核心模块/敏感操作/格式与脱敏',        skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-review'],         loadWhen: '编写 Java 代码涉及日志打印时' },
   { file: 'java_spring_specification.md',     docId: 'rule-java-spring',      desc: 'Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置',    skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'],           loadWhen: '编写 Spring/Spring Boot 代码时' },
   { file: 'java_middleware_specification.md', docId: 'rule-java-middleware',  desc: 'Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP',              skills: ['task-executor', 'quick-dev', 'tech-generate'],                          loadWhen: '编写 Java 代码涉及 Redis/MyBatis/Kafka/HTTP 调用时' },
-  { file: 'java_ai_constraints.md',           docId: 'rule-java-ai',          desc: 'AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁/通用性', skills: ['task-executor', 'quick-dev', 'task-planner', 'prd-generate'],           loadWhen: 'AI 生成 Java 代码时（最高优先级约束）' },
-  { file: 'python_specification.md',   docId: 'rule-python',   desc: 'Python 代码实现、.venv、日志、运行与测试规范', skills: ['task-executor', 'quick-dev', 'test-feedback'],      loadWhen: '项目语言为 Python 或修改 Python 代码时' },
+  { file: 'java_ai_constraints.md',           docId: 'rule-java-ai',          desc: 'AI Agent 代码生成核心约束：清晰架构/避免过度编程与抽象/每个函数中文注释/敏感操作与核心逻辑日志/TODO伪代码', skills: ['task-executor', 'quick-dev', 'task-planner', 'prd-generate'],           loadWhen: 'AI 生成 Java 代码时（最高优先级约束）' },
+  { file: 'python_specification.md',   docId: 'rule-python',   desc: 'Python 代码实现、.venv、日志、运行与测试规范，含 AI 代码生成核心约束（清晰架构/避免过度编程与抽象/中文注释/敏感操作日志）', skills: ['task-executor', 'quick-dev', 'test-feedback'],      loadWhen: '项目语言为 Python 或修改 Python 代码时' },
   { file: 'js_specification.md',       docId: 'rule-js',       desc: '前端 / JavaScript 开发规范',                   skills: ['task-executor', 'quick-dev'],                        loadWhen: '项目含前端代码或修改 JS 代码时' },
+  { file: 'node_specification.md',     docId: 'rule-node',     desc: 'Node.js 后端规范：清晰架构/避免过度编程与抽象/中文注释/敏感操作与核心逻辑日志/异步错误处理', skills: ['task-executor', 'quick-dev', 'test-feedback'],       loadWhen: '项目语言为 Node.js 或编写 Node.js 后端代码时' },
   { file: 'mysql_specification.md',    docId: 'rule-mysql',    desc: 'MySQL / Redis 数据访问与存储规范',             skills: ['tech-generate', 'task-executor'],                    loadWhen: '涉及数据库设计或数据访问代码时' },
+  { file: 'redis_specification.md',    docId: 'rule-redis',    desc: 'Redis 开发规范：开发规范/缓存与DB一致性/索引与数据结构设计/分布式锁/落地表SQL与索引', skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-generate'], loadWhen: '涉及 Redis 缓存/分布式锁/计数等代码时' },
+  { file: 'mq_specification.md',       docId: 'rule-mq',       desc: 'MQ 消息队列开发规范：Topic与消息设计/Producer与Consumer/幂等重试死信/落地表SQL与索引设计/事务消息', skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-generate'], loadWhen: '涉及 Kafka/RocketMQ/RabbitMQ 消息代码时' },
   { file: 'logging_specification.md',  docId: 'rule-logging',  desc: '通用日志设计、日志级别与敏感信息约束',          skills: ['task-executor', 'test-feedback', 'tech-review'],    loadWhen: '涉及日志实现或问题排查时' },
   { file: 'ui_specification.md',       docId: 'rule-ui',       desc: 'UI 文档生成与界面约束规范',                    skills: ['prd-generate', 'tech-generate'],                    loadWhen: '生成 UI 文档或设计界面时' },
   { file: 'research_specification.md', docId: 'rule-research', desc: '调研类文档产出规范',                           skills: ['tech-research', 'prd-generate'],                     loadWhen: '执行技术调研或产出调研文档时' },

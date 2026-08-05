@@ -2,13 +2,13 @@
 skillId: task-verify
 name: 任务验收
 version: 1.0.0
-description: task-executor 的后置验收 Skill。读取 task-planner 产出的 task_manifest.json 与 task_state.json，以及 task-executor 产出的 tester_report.md，自动生成逐任务验收清单，并按清单逐项检查：任务是否执行完成、单元测试是否已运行、测试结果是否全部通过，最终输出结构化的验收报告（task_verify_report.md），并在发现问题时给出明确的修复建议。
+description: task-executor 的后置验收 Skill。读取 task-planner 产出的 task_manifest.json 与 task_state.json，以及 task-executor 产出的 test_report.md，自动生成逐任务验收清单，并按清单逐项检查：任务是否执行完成、单元测试是否已运行、测试结果是否全部通过，最终输出结构化的验收报告（task_verify_report.md），并在发现问题时给出明确的修复建议。
 trigger:
-  - task-executor 执行完毕（tester_report.md 生成后）自动触发
+  - task-executor 执行完毕（test_report.md 生成后）自动触发
   - 用户手动执行 task-verify
 dependencies:
   - task-planner    # 提供 task_manifest.json / task_state.json
-  - task-executor   # 提供 tester_report.md 及源代码产物
+  - task-executor   # 提供 test_report.md 及源代码产物
 output:
   - .aisdd/workspaces/session_xxx/task_verify_report.md
   - .aisdd/workspaces/session_xxx/task_verify_state.json
@@ -30,7 +30,7 @@ tags: [verification, acceptance, tdd, unit-test, checklist, quality-gate]
 task-verify 不信任 task-executor 报告的状态，只信任**可观测的事实**：
 - 文件是否真实存在
 - 测试文件是否真实存在且非空
-- `tester_report.md` 中是否有对应任务的测试记录
+- `test_report.md` 中是否有对应任务的测试记录
 - 测试结果是否实际为 ✅ 通过
 
 ### 2. 完整性
@@ -56,12 +56,12 @@ task-verify 不信任 task-executor 报告的状态，只信任**可观测的事
 必须加载:
   - .aisdd/workspaces/session_xxx/task_manifest.json   # 任务定义（来自 task-planner）
   - .aisdd/workspaces/session_xxx/task_state.json      # 执行状态（来自 task-executor）
-  - .aisdd/workspaces/session_xxx/tester_report.md     # 单测报告（来自 task-executor）
+  - .aisdd/workspaces/session_xxx/test_report.md     # 单测报告（来自 task-executor）
 
 如果以下文件不存在，立即终止并报错:
   task_manifest.json → "❌ 未找到 task_manifest.json，请先执行 task-planner"
   task_state.json    → "❌ 未找到 task_state.json，请先执行 task-executor"
-  tester_report.md   → "⚠️ 未找到 tester_report.md，所有编码任务的单测状态将标记为 [未验证]"
+  test_report.md   → "⚠️ 未找到 test_report.md，所有编码任务的单测状态将标记为 [未验证]"
 ```
 
 #### 0.2 解析任务全集
@@ -93,12 +93,12 @@ def build_verify_baseline(manifest: dict) -> dict:
 
 #### 0.3 解析测试报告索引
 
-从 `tester_report.md` 中提取每个任务的测试记录，建立快速索引：
+从 `test_report.md` 中提取每个任务的测试记录，建立快速索引：
 
 ```python
-def parse_tester_report(report_path: str) -> dict:
+def parse_test_report(report_path: str) -> dict:
     """
-    解析 tester_report.md，返回 {task_id: TestRecord} 的索引
+    解析 test_report.md，返回 {task_id: TestRecord} 的索引
     TestRecord = {
       "has_record": bool,        # report 中是否有此任务记录
       "result": "passed"|"failed"|"unknown",
@@ -126,7 +126,7 @@ def parse_tester_report(report_path: str) -> dict:
 | **EX** 执行状态检查 | 所有任务 | `task_state.json` 中该任务状态是否为 `success` | `status == "success"` |
 | **FE** 产物文件存在检查 | 所有任务 | `checkpoint.check_items` 中 `file_exists` 项是否满足 | 所有指定文件存在且非空 |
 | **FN** 函数/接口存在检查 | 编码任务 | `checkpoint.check_items` 中 `function_exists` 项是否满足 | 所有指定函数/接口存在于对应文件中 |
-| **TR** 测试记录存在检查 | 编码任务 | `tester_report.md` 中是否有该任务的测试记录 | `has_record == true` |
+| **TR** 测试记录存在检查 | 编码任务 | `test_report.md` 中是否有该任务的测试记录 | `has_record == true` |
 | **TP** 测试通过检查 | 编码任务 | 测试记录中结果是否为通过 | `result == "passed"` 且 `failed_cases == 0` |
 | **CV** 覆盖率检查（可选） | 编码任务 | 覆盖率是否达到任务定义的 `coverage_target` | 实际覆盖率 ≥ `coverage_target`（若未定义则跳过）|
 | **LC** ⭐ 日志配置检查 | 编码任务 | 项目是否配置日志输出到 `logs/info.log` | 存在日志配置文件或代码中初始化日志 |
@@ -199,7 +199,7 @@ flowchart TD
     LL_CHECK -- 不完整 --> LL_FAIL["❌ LL 未通过\n记录 blocker: 缺少关键日志"]
     LL_CHECK -- 完整 --> CM_CHECK["CM 检查 ⭐: 代码注释是否充分\n公共函数/复杂逻辑有注释"]
     CM_CHECK -- 不充分 --> CM_WARN["⚠️ CM 警告\n记录 warning: 注释不足"]
-    CM_CHECK -- 充分 --> TR_CHECK["TR 检查: tester_report.md 中是否有记录"]
+    CM_CHECK -- 充分 --> TR_CHECK["TR 检查: test_report.md 中是否有记录"]
     TR_CHECK -- 无记录 --> TR_FAIL["❌ TR 未通过\n记录 blocker: 单测未运行或未记录"]
     TR_CHECK -- 有记录 --> TP_CHECK["TP 检查: 测试是否全部通过"]
     TP_CHECK -- 存在失败 --> TP_FAIL["❌ TP 未通过\n记录 blocker: 单测存在失败用例"]
@@ -341,7 +341,7 @@ VerifySummary = {
 
 **计划 ID**: {{plan_id}}
 **验收时间**: {{verified_at}}
-**关联执行报告**: tester_report.md
+**关联执行报告**: test_report.md
 
 ---
 
@@ -494,7 +494,7 @@ VerifySummary = {
         "LC": {"status": "pass", "detail": "日志配置正确，输出到 logs/info.log"},
         "LL": {"status": "pass", "detail": "核心函数和外部交互处有日志打印"},
         "CM": {"status": "pass", "detail": "公共函数有文档注释"},
-        "TR": {"status": "pass", "detail": "tester_report.md 中有 T07 记录"},
+        "TR": {"status": "pass", "detail": "test_report.md 中有 T07 记录"},
         "TP": {"status": "fail", "detail": "TestCreateRefund_Timeout 失败: Expected PROCESSING got TIMEOUT"},
         "CV": {"status": "skip", "detail": "未定义 coverage_target"}
       },
@@ -534,7 +534,7 @@ Agent 在生成验收报告前，必须执行以下自检：
 
 - ❌ **跳过任意任务的验收** — `task_manifest.json` 中的每个任务必须出现在验收清单中
 - ❌ **将 task_state.json 中的 success 状态直接视为验收通过** — 必须独立核查 checkpoint 和测试记录
-- ❌ **在 tester_report.md 缺失时仍将编码任务判为 PASS** — 缺少测试报告的编码任务必须标记 TR=fail
+- ❌ **在 test_report.md 缺失时仍将编码任务判为 PASS** — 缺少测试报告的编码任务必须标记 TR=fail
 - ❌ **生成没有 fix_action 的 FAIL 条目** — 每个失败必须给出可操作的修复建议
 - ❌ **忽略下游影响分析** — 失败任务若有下游依赖任务，必须在报告中明确列出
 - ❌ **在质量门禁 FAILED 时建议进入后续流程** — 必须先修复所有 FAIL 任务，通过验收后才可继续
@@ -557,7 +557,7 @@ Agent 在生成验收报告前，必须执行以下自检：
 
 - **前置 Skill**:
   - [task-planner](../task-planner/SKILL.md) — 提供 `task_manifest.json` 和 `task_state.json`
-  - [task-executor](../task-executor/SKILL.md) — 提供代码产物和 `tester_report.md`
+  - [task-executor](../task-executor/SKILL.md) — 提供代码产物和 `test_report.md`
 - **后续 Skill**（质量门禁通过后）:
   - [e2e-generate](../e2e-generate/SKILL.md) — 生成 E2E 测试用例
   - [delivery-archive](../delivery-archive/SKILL.md) — 交付与归档
