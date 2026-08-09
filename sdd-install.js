@@ -870,6 +870,30 @@ function cmdInit(args) {
       warn(`规范源目录不存在: ${SPECIFICATION_SOURCE_DIR}，跳过规范复制`);
     }
 
+    // 3.5 复制全部 skills 到 .qoder/skills/
+    bold('\n📦 复制 Skills 到 .qoder/skills/...');
+    const qoderSkillsDir = path.join(targetRoot, '.qoder', 'skills');
+    if (!fs.existsSync(path.join(targetRoot, '.qoder'))) {
+      fs.mkdirSync(path.join(targetRoot, '.qoder'), { recursive: true });
+    }
+    if (!fs.existsSync(qoderSkillsDir)) {
+      fs.mkdirSync(qoderSkillsDir, { recursive: true });
+    }
+    let skillCopiedCount = 0;
+    if (fs.existsSync(SKILLS_SOURCE_DIR)) {
+      const skillDirs = fs.readdirSync(SKILLS_SOURCE_DIR, { withFileTypes: true })
+        .filter(d => d.isDirectory());
+      for (const skillDir of skillDirs) {
+        const srcSkillPath = path.join(SKILLS_SOURCE_DIR, skillDir.name);
+        const destSkillPath = path.join(qoderSkillsDir, skillDir.name);
+        copyRecursive(srcSkillPath, destSkillPath, { force: true });
+        skillCopiedCount++;
+      }
+      success(`  ${skillCopiedCount} 个 skill 已复制到 .qoder/skills/`);
+    } else {
+      warn(`Skills 源目录不存在: ${SKILLS_SOURCE_DIR}，跳过`);
+    }
+
     // 4. 生成 .aisdd/INDEX.md 全局索引
     bold('\n🗂️  生成全局文档索引...');
     const indexContent = generateIndexMd();
@@ -903,6 +927,7 @@ function cmdInit(args) {
     info(`[模拟] 将写入配置: ${configPath}`);
     info(`内容预览:\n${JSON.stringify(config, null, 2)}`);
     info(`[模拟] 将复制 ${SPECIFICATION_META.length} 个规范文件到 .aisdd/rules/`);
+    info(`[模拟] 将复制全部 skills 到 .qoder/skills/`);
     info(`[模拟] 将生成 .aisdd/INDEX.md 全局索引`);
     info(`[模拟] 将生成 .aisdd/knowledges/INDEX.md 知识库子索引`);
   }
@@ -913,6 +938,7 @@ function cmdInit(args) {
   log(`${COLORS.bold}📋 产物清单:${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/INDEX.md            ← 全局文档索引入口⭐${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/rules/*.md          ← ${SPECIFICATION_META.length} 个规范文件${COLORS.reset}`);
+  log(`  ${COLORS.dim}.qoder/skills/             ← 全部 skills 副本${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/config.json         ← 项目配置${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/knowledges/INDEX.md← 知识库子索引${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/workspaces/         ← 临时工作区${COLORS.reset}`);
