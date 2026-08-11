@@ -1863,7 +1863,395 @@ refund_amount = order.amount * 0.8  # 需求未明确退款比例
 - [ ] 不确定需求是否标注了 `# TODO[AI]:`？
 
 
-## 十、快速检查清单
+## 十、SQL 操作专项规范
+
+本章聚焦 Python 项目中**直接编写 / 拼装 SQL** 或使用 ORM 生成 SQL 时的硬性约束，与第五章 SQLAlchemy 形成互补：第五章讲 ORM 用法，本章讲"如何写出安全、可控、可观测的 SQL"。通用 MySQL 设计规范参见 `mysql_specification.md`。
+
+### 10.1 参数化查询（防 SQL 注入）
+
+**【强制】所有 SQL 必须使用参数化占位符（`%s` / `:name`），禁止任何形式的字符串拼接、format、f-string 拼接 SQL。**
+
+**反例：**
+```python
+# ❌ 错误：f-string 拼接 SQL（极易 SQL 注入）
+def get_user(username: str):
+    sql = f"SELECT * FROM users WHERE username = '{username}'"
+    db.execute(text(sql))
+
+# ❌ 错误：字符串 format 拼接
+sql = "SELECT * FROM users WHERE id = {}".format(user_id)
+db.execute(text(sql))
+
+# ❌ 错误：直接拼接 LIKE 参数
+sql = "SELECT * FROM users WHERE name LIKE '%" + keyword + "%'"
+```
+
+**正例：**
+```python
+# ✅ 正确：使用命名参数
+def get_user(username: str):
+    sql = text("SELECT * FROM users WHERE username = :username")
+    return db.execute(sql, {"username": username}).fetchone()
+
+# ✅ 正确：使用位置参数
+sql = text("SELECT * FROM users WHERE id = :uid AND status = :status")
+db.execute(sql, {"uid": user_id, "status": "active"})
+
+# ✅ 正确：LIKE 也必须参数化（用户输入的两侧 % 仍可在代码中拼接）
+sql = text("SELECT * FROM users WHERE name LIKE :pattern")
+db.execute(sql, {"pattern": f"%{keyword}%"})  # keyword 自身仍以参数形式传入
+```
+
+### 10.2 表名 / 字段名动态化
+
+**【强制】表名、字段名、排序字段等"结构化标识符"如需动态化，必须通过白名单映射，禁止直接拼接到 SQL。**
+
+**反例：**
+```python
+# ❌ 错误：用户输入直接拼到 ORDER BY
+def list_users(order_by: str):
+    sql = f"SELECT * FROM users ORDER BY {order_by}"   # 注入风险极高
+    db.execute(text(sql))
+```
+
+**正例：**
+```python
+# ✅ 正确：白名单映射
+SORTABLE_COLUMNS = {
+    "created_at": "created_at",
+    "name": "name",
+    "id": "id",
+}
+
+def list_users(order_by: str = "created_at"):
+    column = SORTABLE_COLUMNS.get(order_by, "created_at")
+    sql = text(f"SELECT * FROM users ORDER BY {column} DESC")
+    db.execute(sql)
+```
+
+### 10.3 事务边界
+
+**【强制】事务边界必须在 Service 层显式声明，禁止"长事务"或"跨多个 HTTP 请求"的事务。**
+
+**反例：**
+```python
+# ❌ 错误：在 HTTP 请求层开启事务，且跨越多次 I/O
+@app.post("/orders")
+def create_order(req: OrderReq):
+    with db.begin():               # 事务跨 Service、跨 Redis 调用
+        order = order_service.create(...)
+        inventory_service.lock(...)  # 远程调用不应在事务内
+        payment_client.charge(...)
+    return ...
+```
+
+**正例：**
+```python
+# ✅ 正确：Service 内一个完整业务单元一个事务，远程调用在事务外
+class OrderService:
+    def create_order(self, req: OrderReq) -> Order:
+        with self._uow.begin():                       # 事务边界
+            order = self._order_repo.insert(req)
+            self._order_item_repo.bulk_insert(order.id, req.items)
+        # 事务提交后再做远程调用
+        self._payment_client.charge(order)
+        return order
+```
+
+### 10.4 N+1 查询与批量加载
+
+**【强制】禁止在循环中执行单条查询，必须使用 `selectinload` / `joinedload`（SQLAlchemy）或一次 `IN (...)` 查询。**
+
+**反例：**
+```python
+# ❌ 错误：典型的 N+1（100 条订单触发 101 次查询）
+orders = session.query(Order).limit(100).all()
+for o in orders:
+    o.user.name      # 每次访问触发 1 次 SQL
+```
+
+**正例：**
+```python
+# ✅ 正确：selectinload 一次加载所有关联对象
+orders = (
+    session.query(Order)
+    .options(selectinload(Order.user), selectinload(Order.items))
+    .limit(100)
+    .all()
+)
+for o in orders:
+    print(o.user.name, len(o.items))  # 不再触发 SQL
+```
+
+**【推荐】批量写操作使用 `executemany` / `bulk_insert_mappings` / `INSERT ... VALUES (...), (...)`，避免逐条 INSERT。**
+
+### 10.5 索引提示与查询分析
+
+**【推荐】复杂查询必须用 `EXPLAIN` 分析执行计划；慢查询（>200ms）必须建立合适索引。**
+
+**正例：**
+```python
+# 关键查询前先看执行计划
+def get_recent_orders(user_id: int, limit: int = 10):
+    sql = text("""
+        EXPLAIN SELECT * FROM orders
+        WHERE user_id = :uid AND status = :status
+        ORDER BY created_at DESC LIMIT :lim
+    """)
+    plan = db.execute(sql, {"uid": user_id, "status": "paid", "lim": limit}).fetchall()
+    logger.debug("执行计划: %s", plan)
+    ...
+```
+
+### 10.6 慢查询与危险操作日志
+
+**【强制】所有"写操作 SQL（INSERT/UPDATE/DELETE）"必须在日志中输出受影响行数与关键过滤条件，禁止只打印 SQL 不打印参数。**
+
+**反例：**
+```python
+# ❌ 错误：只打印 SQL，看不出影响哪条记录
+logger.info("执行 SQL: %s", sql)
+```
+
+**正例：**
+```python
+# ✅ 正确：打印 SQL + 关键参数 + 影响行数
+def execute_write(sql, params):
+    result = db.execute(sql, params)
+    logger.info(
+        "SQL 执行完成 sql=%s params=%s rowcount=%d",
+        str(sql)[:200], params, result.rowcount,
+    )
+    return result
+```
+
+### 10.7 事务隔离级别与死锁
+
+**【推荐】明确设置事务隔离级别（`READ COMMITTED` / `REPEATABLE READ`）；对账、清算等长事务必须拆分小批次，避免大锁等待。**
+
+**正例：**
+```python
+from sqlalchemy import create_engine
+
+engine = create_engine(
+    DATABASE_URL,
+    isolation_level="REPEATABLE READ",   # 显式声明，避免依赖数据库默认值
+    pool_size=20,
+    max_overflow=10,
+    pool_pre_ping=True,
+)
+```
+
+### 10.8 数据库迁移
+
+**【强制】所有 schema 变更必须通过迁移工具（Alembic / Django Migration）落地，禁止直接在生产手工 `ALTER`。**
+
+**正例：**
+```bash
+# 1. 生成迁移文件
+alembic revision --autogenerate -m "add orders table"
+
+# 2. 检查迁移脚本（必须人工 review）
+
+# 3. 应用迁移
+alembic upgrade head
+
+# 4. 生产环境应用前必须有回滚预案
+alembic downgrade -1
+```
+
+### 10.9 SQL 操作快速检查清单
+
+- [ ] 是否所有 SQL 都使用参数化占位符，无字符串拼接？
+- [ ] LIKE / IN / ORDER BY 等动态部分是否通过白名单？
+- [ ] 事务边界是否在 Service 层显式声明？
+- [ ] 是否避免了循环中单条查询（无 N+1）？
+- [ ] 是否对慢查询做过 EXPLAIN 分析？
+- [ ] 写操作是否打印了 SQL、参数与影响行数？
+- [ ] schema 变更是否通过 Alembic 迁移管理？
+
+
+## 十一、Redis 操作专项规范
+
+本章聚焦 Python 项目中 Redis 使用时的硬性约束。通用 Redis 设计规范参见 `redis_specification.md`；驱动细节参见 `python_redis_specification.md`。
+
+### 11.1 必须使用连接池
+
+**【强制】所有生产代码必须通过 `ConnectionPool` 复用连接，禁止每次请求新建 TCP 连接。**
+
+**反例：**
+```python
+# ❌ 错误：每次请求新建 TCP 连接
+def get_user(user_id):
+    r = redis.Redis(host="localhost", port=6379)   # 性能极差
+    return r.get(f"user:{user_id}")
+```
+
+**正例：**
+```python
+# ✅ 正确：模块级连接池
+import redis
+
+redis_pool = redis.ConnectionPool(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    db=0,
+    decode_responses=True,
+    max_connections=50,
+    socket_keepalive=True,
+)
+
+def get_redis() -> redis.Redis:
+    return redis.Redis(connection_pool=redis_pool)
+```
+
+### 11.2 Key 命名
+
+**【强制】Key 必须遵循 `业务前缀:实体:ID:字段`，全部小写，禁止空格 / 特殊字符；总长度建议 ≤ 64。**
+
+**反例：**
+```
+❌ userInfo:10001
+❌ USER:10001
+❌ user info:10001
+```
+
+**正例：**
+```
+✅ user:10001:profile
+✅ order:20260811:items
+✅ lock:order:10086
+✅ rate_limit:api:login:192.168.1.1
+```
+
+### 11.3 数据结构选型
+
+**【强制】根据业务场景选择最优数据结构，禁止一律用 String 存 JSON。**
+
+| 场景 | 推荐结构 |
+|------|----------|
+| 单值缓存 | String |
+| 对象多字段 | Hash |
+| 队列 / 最新 N 条 | List |
+| 唯一集合 / 标签 | Set |
+| 排行榜 | ZSet |
+| 分布式锁 | String + NX EX |
+| 消息流 | Stream |
+| 去重 / UV | HyperLogLog |
+
+### 11.4 缓存更新策略（Cache Aside）
+
+**【推荐】采用 Cache Aside：读时先查 Redis，miss 后查 MySQL 并回填；写时先更新 MySQL 再删除 Redis。**
+
+**正例：**
+```python
+async def get_user(user_id: int) -> dict | None:
+    """读：先 Redis，后 MySQL，回填。"""
+    key = f"user:{user_id}:profile"
+    cached = await redis_client.get(key)
+    if cached:
+        return json.loads(cached)
+    user = await user_repo.get_by_id(user_id)
+    if not user:
+        return None
+    await redis_client.setex(key, 300, json.dumps(user.to_dict()))
+    return user.to_dict()
+
+async def update_user(user_id: int, data: dict) -> None:
+    """写：先 MySQL，再失效 Redis。"""
+    await user_repo.update(user_id, data)
+    await redis_client.delete(f"user:{user_id}:profile")
+```
+
+### 11.5 防止缓存雪崩 / 击穿 / 穿透
+
+**【推荐】**
+- 雪崩：TTL 加 ±5 分钟随机抖动；
+- 击穿：热点 Key 使用 `SET NX EX` 互斥锁 / singleflight；
+- 穿透：空值也缓存（TTL 较短）。
+
+**正例：**
+```python
+import random
+
+ttl = 300 + random.randint(-30, 30)        # 防雪崩
+await redis_client.setex(key, ttl, value)
+```
+
+### 11.6 分布式锁
+
+**【强制】分布式锁必须 `SET key value NX EX seconds`；释放锁必须用 Lua 脚本校验持有者，禁止 `SETEX + DEL`。**
+
+**正例：**
+```python
+RELEASE_LOCK_LUA = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+else
+    return 0
+end
+"""
+
+async def release(lock_key: str, holder: str) -> bool:
+    return await redis_client.eval(RELEASE_LOCK_LUA, 1, lock_key, holder) == 1
+```
+
+### 11.7 Pipeline 与 Lua
+
+**【推荐】批量操作使用 Pipeline 减少网络往返；复合原子操作使用 Lua 脚本。**
+
+**正例（Pipeline）：**
+```python
+async def mget_profiles(uids: list[int]) -> list[str | None]:
+    pipe = redis_client.pipeline()
+    for uid in uids:
+        pipe.get(f"user:{uid}:profile")
+    return await pipe.execute()
+```
+
+### 11.8 禁止危险命令
+
+**【强制】生产环境禁止使用 `KEYS *`（阻塞主线程），必须使用 `SCAN` 迭代；批量删除使用 `UNLINK`。**
+
+**反例：**
+```python
+keys = redis_client.keys("user:*")   # ❌ 阻塞
+```
+
+**正例：**
+```python
+async for key in redis_client.scan_iter(match="user:*", count=500):
+    await redis_client.unlink(key)     # ✅ UNLINK 异步释放
+```
+
+### 11.9 事务（MULTI/EXEC）
+
+**【推荐】MULTI/EXEC 不保证原子性回滚（不会回滚已执行的命令），仅保证不被其他命令插入；需要原子回滚请用 Lua 脚本。**
+
+### 11.10 敏感操作日志
+
+**【强制】所有 Redis 写命令（SET / DEL / EXPIRE）必须在日志中输出 Key 名（可脱敏）与影响数；禁止在日志中打印完整的 Key Value（避免泄露用户数据）。**
+
+**正例：**
+```python
+async def safe_set(key: str, value: str, ttl: int):
+    await redis_client.setex(key, ttl, value)
+    logger.info("Redis SET key=%s ttl=%ds", key, ttl)
+```
+
+### 11.11 Redis 操作快速检查清单
+
+- [ ] 是否使用 `ConnectionPool` 复用连接？
+- [ ] Key 是否遵循 `业务:实体:ID:字段` 命名？
+- [ ] 是否根据场景选择最优数据结构（非一律 String JSON）？
+- [ ] 缓存读写是否遵循 Cache Aside？
+- [ ] 是否做了雪崩 / 击穿 / 穿透防护？
+- [ ] 分布式锁是否使用 `SET NX EX` + Lua 释放？
+- [ ] 是否避免了 `KEYS *`？
+- [ ] 是否对所有写操作打印了日志（Key 而非 Value）？
+
+
+## 十二、快速检查清单
 
 ### Python 基础
 - [ ] 类名是否使用 `UpperCamelCase`？
