@@ -2,3 +2,5 @@
 .git/
 .claude
 .codex
+__pycache__/
+*.pyc

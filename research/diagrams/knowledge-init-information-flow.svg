@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1230" viewBox="0 0 1520 1230" font-family="PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif">
+  <defs>
+    <marker id="ah-blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#60a5fa"/></marker>
+    <marker id="ah-gold" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fbbf24"/></marker>
+    <marker id="ah-green" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#34d399"/></marker>
+    <marker id="ah-purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker>
+    <marker id="ah-cyan" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#22d3ee"/></marker>
+    <marker id="ah-gray" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  </defs>
+
+  <rect width="1520" height="1230" fill="#0d111c"/>
+
+  <!-- ================= Title ================= -->
+  <text x="760" y="46" font-size="28" font-weight="700" fill="#fbbf24" text-anchor="middle">knowledge-init 信息流全景图 — 信息从哪来、如何加工、存到哪、传给谁、如何回流</text>
+  <text x="760" y="78" font-size="15" fill="#64748b" text-anchor="middle">knowledge-init 自身不对外提供 HTTP/RPC/MQ/定时器服务；它是以 4 类入口触发的 Prompt Skill：① init 完成后自动触发 ② Git 提交/PR 合并事件触发 ③ kb-* 命令手动触发 ④ 下游 skill 按需检索</text>
+
+  <!-- ================= Band 1: sources ================= -->
+  <text x="40" y="138" font-size="22" font-weight="700" fill="#60a5fa">① 数据来源（数据从哪来）</text>
+
+  <g>
+    <rect x="70" y="152" width="310" height="96" rx="12" fill="#1a2332" stroke="#60a5fa" stroke-width="2"/>
+    <text x="225" y="184" font-size="19" font-weight="600" fill="#60a5fa" text-anchor="middle">代码库静态扫描</text>
+    <text x="225" y="210" font-size="14" fill="#94a3b8" text-anchor="middle">注解 / 路由 / Entity / import / 测试</text>
+    <text x="225" y="232" font-size="14" fill="#94a3b8" text-anchor="middle">（受排除路径 + 10000 文件上限约束）</text>
+
+    <rect x="420" y="152" width="310" height="96" rx="12" fill="#1a2332" stroke="#60a5fa" stroke-width="2"/>
+    <text x="575" y="184" font-size="19" font-weight="600" fill="#60a5fa" text-anchor="middle">Git 变更与历史</text>
+    <text x="575" y="210" font-size="14" fill="#94a3b8" text-anchor="middle">diff 变更集 / 提交时间戳 / 文件哈希</text>
+    <text x="575" y="232" font-size="14" fill="#94a3b8" text-anchor="middle">（增量更新与 staleness 检测依据）</text>
+
+    <rect x="770" y="152" width="310" height="96" rx="12" fill="#1a2332" stroke="#60a5fa" stroke-width="2"/>
+    <text x="925" y="184" font-size="19" font-weight="600" fill="#60a5fa" text-anchor="middle">用户输入与验证</text>
+    <text x="925" y="210" font-size="14" fill="#94a3b8" text-anchor="middle">项目背景 / 术语确认 / 规则补充</text>
+    <text x="925" y="232" font-size="14" fill="#94a3b8" text-anchor="middle">（Phase 4 必须经用户确认）</text>
+
+    <rect x="1120" y="152" width="310" height="96" rx="12" fill="#1a2332" stroke="#60a5fa" stroke-width="2"/>
+    <text x="1275" y="184" font-size="19" font-weight="600" fill="#60a5fa" text-anchor="middle">既有文档与规范</text>
+    <text x="1275" y="210" font-size="14" fill="#94a3b8" text-anchor="middle">README / docs / CHANGELOG</text>
+    <text x="1275" y="232" font-size="14" fill="#94a3b8" text-anchor="middle">specification/ → .aisdd/rules/</text>
+  </g>
+
+  <!-- arrows band1 -> band2 -->
+  <line x1="225" y1="248" x2="225" y2="312" stroke="#60a5fa" stroke-width="3" marker-end="url(#ah-blue)"/>
+  <line x1="575" y1="248" x2="575" y2="312" stroke="#60a5fa" stroke-width="3" marker-end="url(#ah-blue)"/>
+  <line x1="925" y1="248" x2="925" y2="312" stroke="#60a5fa" stroke-width="3" marker-end="url(#ah-blue)"/>
+  <line x1="1275" y1="248" x2="1275" y2="312" stroke="#60a5fa" stroke-width="3" marker-end="url(#ah-blue)"/>
+  <text x="225" y="284" font-size="13" fill="#94a3b8" text-anchor="middle">代码扫描结果</text>
+  <text x="575" y="284" font-size="13" fill="#94a3b8" text-anchor="middle">diff 变更集</text>
+  <text x="925" y="284" font-size="13" fill="#94a3b8" text-anchor="middle">用户输入</text>
+  <text x="1275" y="284" font-size="13" fill="#94a3b8" text-anchor="middle">文档内容</text>
+
+  <!-- ================= Band 2: pipeline ================= -->
+  <text x="40" y="340" font-size="22" font-weight="700" fill="#fbbf24">② knowledge-init 处理管线（如何加工）</text>
+
+  <g>
+    <rect x="70" y="356" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="230" y="386" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">步骤 0 · 环境检测</text>
+    <text x="230" y="412" font-size="14" fill="#94a3b8" text-anchor="middle">.aisdd / INDEX 判定</text>
+    <text x="230" y="432" font-size="14" fill="#94a3b8" text-anchor="middle">→ 全量初始化 / 全量重建 / 增量</text>
+
+    <rect x="412" y="356" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="572" y="386" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 1 · 项目指纹采集</text>
+    <text x="572" y="412" font-size="14" fill="#94a3b8" text-anchor="middle">技术栈识别 / 目录结构分析</text>
+    <text x="572" y="432" font-size="14" fill="#94a3b8" text-anchor="middle">依赖关系图谱</text>
+
+    <rect x="754" y="356" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="914" y="386" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 2 · 业务知识逆向</text>
+    <text x="914" y="412" font-size="14" fill="#94a3b8" text-anchor="middle">术语 / API 能力 / 领域实体</text>
+    <text x="914" y="432" font-size="14" fill="#94a3b8" text-anchor="middle">业务规则配置（带置信度）</text>
+
+    <rect x="1096" y="356" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="1256" y="386" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 3 · 技术深度索引</text>
+    <text x="1256" y="412" font-size="14" fill="#94a3b8" text-anchor="middle">模块清单 / API 契约 / 代码模式</text>
+    <text x="1256" y="432" font-size="14" fill="#94a3b8" text-anchor="middle">测试覆盖 + 可视化图谱</text>
+
+    <rect x="70" y="460" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="230" y="490" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 3.6 · 可视化图谱</text>
+    <text x="230" y="516" font-size="14" fill="#94a3b8" text-anchor="middle">组件图 / 时序图 / 类图</text>
+    <text x="230" y="536" font-size="14" fill="#94a3b8" text-anchor="middle">ER 图 / 宏观引用关系图</text>
+
+    <rect x="412" y="460" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="572" y="490" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 4 · 用户验证补充</text>
+    <text x="572" y="516" font-size="14" fill="#94a3b8" text-anchor="middle">摘要报告 → 交互确认</text>
+    <text x="572" y="536" font-size="14" fill="#94a3b8" text-anchor="middle">合并用户补充（user_input 标记）</text>
+
+    <rect x="754" y="460" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="914" y="490" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 5 · 索引构建持久化</text>
+    <text x="914" y="516" font-size="14" fill="#94a3b8" text-anchor="middle">完整 INDEX.md 生成</text>
+    <text x="914" y="536" font-size="14" fill="#94a3b8" text-anchor="middle">写入文档 + 构建报告</text>
+
+    <rect x="1096" y="460" width="320" height="92" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="1256" y="490" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">Phase 6 · 工程使用手册</text>
+    <text x="1256" y="516" font-size="14" fill="#94a3b8" text-anchor="middle">项目概述 / 快速开始 / 贡献指南</text>
+    <text x="1256" y="536" font-size="14" fill="#94a3b8" text-anchor="middle">FAQ / 外部集成 / ADR</text>
+
+    <rect x="70" y="564" width="460" height="80" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="300" y="592" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">增量更新管线（事件驱动入口）</text>
+    <text x="300" y="618" font-size="14" fill="#94a3b8" text-anchor="middle">Git Diff 分析 → 影响评估 → 新增/修改/删除 → INDEX 同步</text>
+    <text x="300" y="637" font-size="13" fill="#94a3b8" text-anchor="middle">变更文件 → 知识条目映射表（entity→类图、controller→契约…）</text>
+
+    <rect x="550" y="564" width="460" height="80" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="780" y="592" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">一致性保障三机制</text>
+    <text x="780" y="618" font-size="14" fill="#94a3b8" text-anchor="middle">SSOT 单一事实来源 / 机器 staleness 检测</text>
+    <text x="780" y="637" font-size="14" fill="#94a3b8" text-anchor="middle">KB-HUMAN 人工编辑段保护</text>
+
+    <rect x="1030" y="564" width="420" height="80" rx="12" fill="#1a2332" stroke="#fbbf24" stroke-width="2"/>
+    <text x="1240" y="592" font-size="18" font-weight="600" fill="#fbbf24" text-anchor="middle">扫描范围与成本控制</text>
+    <text x="1240" y="618" font-size="14" fill="#94a3b8" text-anchor="middle">排除目录 / 10000 文件上限 / 聚焦策略</text>
+    <text x="1240" y="637" font-size="14" fill="#94a3b8" text-anchor="middle">（对齐 Qoder Repo Wiki 成本控制）</text>
+  </g>
+
+  <!-- arrows band2 -> band3 -->
+  <line x1="760" y1="644" x2="760" y2="694" stroke="#fbbf24" stroke-width="3" marker-end="url(#ah-gold)"/>
+  <text x="900" y="678" font-size="13" fill="#94a3b8" text-anchor="middle">结构化知识条目（frontmatter 元数据 + confidence + UUID）</text>
+
+  <!-- ================= Band 3: storage ================= -->
+  <text x="40" y="720" font-size="22" font-weight="700" fill="#34d399">③ 三模知识库存储（数据存到哪 · 持久化）</text>
+
+  <g>
+    <rect x="70" y="736" width="320" height="120" rx="12" fill="#1a2332" stroke="#34d399" stroke-width="2"/>
+    <text x="230" y="768" font-size="19" font-weight="600" fill="#34d399" text-anchor="middle">business/ 业务知识库</text>
+    <text x="230" y="796" font-size="14" fill="#94a3b8" text-anchor="middle">glossary / capabilities</text>
+    <text x="230" y="818" font-size="14" fill="#94a3b8" text-anchor="middle">domain-model / rules-config</text>
+    <text x="230" y="840" font-size="14" fill="#94a3b8" text-anchor="middle">requirements/ · domains/</text>
+
+    <rect x="412" y="736" width="320" height="120" rx="12" fill="#1a2332" stroke="#34d399" stroke-width="2"/>
+    <text x="572" y="768" font-size="19" font-weight="600" fill="#34d399" text-anchor="middle">tech/ 技术知识库</text>
+    <text x="572" y="796" font-size="14" fill="#94a3b8" text-anchor="middle">fingerprint / architecture</text>
+    <text x="572" y="818" font-size="14" fill="#94a3b8" text-anchor="middle">modules / contracts / patterns</text>
+    <text x="572" y="840" font-size="14" fill="#94a3b8" text-anchor="middle">diagrams/（5 图） · tests/</text>
+
+    <rect x="754" y="736" width="320" height="120" rx="12" fill="#1a2332" stroke="#34d399" stroke-width="2"/>
+    <text x="914" y="768" font-size="19" font-weight="600" fill="#34d399" text-anchor="middle">manual/ 工程使用手册</text>
+    <text x="914" y="796" font-size="14" fill="#94a3b8" text-anchor="middle">project-overview / quickstart</text>
+    <text x="914" y="818" font-size="14" fill="#94a3b8" text-anchor="middle">contribution-guide / faq</text>
+    <text x="914" y="840" font-size="14" fill="#94a3b8" text-anchor="middle">external-integrations · adr/</text>
+
+    <rect x="1096" y="736" width="320" height="120" rx="12" fill="#1a2332" stroke="#34d399" stroke-width="2"/>
+    <text x="1256" y="768" font-size="19" font-weight="600" fill="#34d399" text-anchor="middle">INDEX.md 双维索引</text>
+    <text x="1256" y="796" font-size="14" fill="#94a3b8" text-anchor="middle">类型维度：某类知识有哪些</text>
+    <text x="1256" y="818" font-size="14" fill="#94a3b8" text-anchor="middle">模块维度：某模块有哪些知识</text>
+    <text x="1256" y="840" font-size="14" fill="#94a3b8" text-anchor="middle">全局上下文 / 技术债务 / 变更日志</text>
+  </g>
+
+  <!-- arrows band3 -> band4 -->
+  <line x1="760" y1="856" x2="760" y2="902" stroke="#34d399" stroke-width="3" marker-end="url(#ah-green)"/>
+  <text x="900" y="886" font-size="13" fill="#94a3b8" text-anchor="middle">frontmatter 元数据（type/uuid/module）抽取进入索引</text>
+
+  <!-- ================= Band 4: retrieval & consumption ================= -->
+  <text x="40" y="928" font-size="22" font-weight="700" fill="#a78bfa">④ 检索与消费（数据传给谁 · 传递注入）</text>
+
+  <g>
+    <rect x="70" y="944" width="300" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="220" y="974" font-size="17" font-weight="600" fill="#a78bfa" text-anchor="middle">检索加载机制</text>
+    <text x="220" y="998" font-size="14" fill="#94a3b8" text-anchor="middle">先查 INDEX → 按模块维度定位切片</text>
+    <text x="220" y="1018" font-size="14" fill="#94a3b8" text-anchor="middle">knowledge_snippets（UUID 精准加载）</text>
+
+    <rect x="420" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="495" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">prd-generate</text>
+    <text x="495" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">术语/领域模型</text>
+
+    <rect x="584" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="659" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">tech-generate</text>
+    <text x="659" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">ADR 历史结论</text>
+
+    <rect x="748" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="823" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">task-planner</text>
+    <text x="823" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">INDEX→切片规划</text>
+
+    <rect x="912" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="987" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">task-executor</text>
+    <text x="987" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">上下文注入</text>
+
+    <rect x="1076" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="1151" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">module-dev</text>
+    <text x="1151" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">模块聚合文档</text>
+
+    <rect x="1240" y="944" width="150" height="92" rx="12" fill="#1a2332" stroke="#a78bfa" stroke-width="2"/>
+    <text x="1315" y="982" font-size="16" font-weight="600" fill="#a78bfa" text-anchor="middle">评审/其他</text>
+    <text x="1315" y="1006" font-size="13" fill="#94a3b8" text-anchor="middle">prd/tech-review</text>
+  </g>
+
+  <!-- arrows band4 -> band5 -->
+  <line x1="760" y1="1036" x2="760" y2="1068" stroke="#a78bfa" stroke-width="3" marker-end="url(#ah-purple)"/>
+  <text x="900" y="1058" font-size="13" fill="#94a3b8" text-anchor="middle">任务执行产物 / 经验 / 变更</text>
+
+  <!-- ================= Band 5: feedback ================= -->
+  <text x="40" y="1094" font-size="22" font-weight="700" fill="#22d3ee">⑤ 回流与共享（数据最终去向 · 循环闭环）</text>
+
+  <g>
+    <rect x="70" y="1108" width="420" height="84" rx="12" fill="#1a2332" stroke="#22d3ee" stroke-width="2"/>
+    <text x="280" y="1138" font-size="17" font-weight="600" fill="#22d3ee" text-anchor="middle">delivery-archive 交付归档回写</text>
+    <text x="280" y="1164" font-size="14" fill="#94a3b8" text-anchor="middle">PRD/技术设计/ADR → 知识库（完成闭环）</text>
+
+    <rect x="550" y="1108" width="420" height="84" rx="12" fill="#1a2332" stroke="#22d3ee" stroke-width="2"/>
+    <text x="760" y="1138" font-size="17" font-weight="600" fill="#22d3ee" text-anchor="middle">cause-review / test-feedback 经验沉淀</text>
+    <text x="760" y="1164" font-size="14" fill="#94a3b8" text-anchor="middle">复盘踩坑 → FAQ / 最佳实践（对话经验）</text>
+
+    <rect x="1030" y="1108" width="420" height="84" rx="12" fill="#1a2332" stroke="#22d3ee" stroke-width="2"/>
+    <text x="1240" y="1138" font-size="17" font-weight="600" fill="#22d3ee" text-anchor="middle">Git 版本化团队共享</text>
+    <text x="1240" y="1164" font-size="14" fill="#94a3b8" text-anchor="middle">.aisdd/knowledges/ 入库 → push → 团队 pull</text>
+  </g>
+
+  <!-- loop: feedback -> pipeline (right rail) -->
+  <path d="M 1450 1108 L 1490 1108 L 1490 604 L 1448 604" fill="none" stroke="#22d3ee" stroke-width="3" marker-end="url(#ah-cyan)"/>
+  <text x="1496" y="850" font-size="13" fill="#22d3ee" text-anchor="middle" transform="rotate(90 1496 850)">他人提交/自己交付 → Git 事件 → 自动增量更新（kb-update）</text>
+
+  <!-- loop: feedback -> storage (left rail) -->
+  <path d="M 280 1108 L 30 1108 L 30 796 L 68 796" fill="none" stroke="#22d3ee" stroke-width="3" marker-end="url(#ah-cyan)"/>
+  <text x="22" y="950" font-size="13" fill="#22d3ee" text-anchor="middle" transform="rotate(-90 22 950)">归档回写：PRD→requirements、设计→architecture、ADR→manual/adr</text>
+
+  <!-- footer -->
+  <rect x="70" y="1208" width="1380" height="18" rx="4" fill="#1a2332"/>
+  <text x="760" y="1209" font-size="13" fill="#94a3b8" text-anchor="middle">存储 or 传递？知识条目持久化存储于 .aisdd/knowledges/（文件系统）→ 经 INDEX.md + knowledge_snippets 传递注入下游 skill 上下文 → 经 Git 版本化共享给团队 → 经交付归档回写形成闭环</text>
+</svg>

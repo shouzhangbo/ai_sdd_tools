@@ -79,6 +79,7 @@ git commit -m "feat: add refund flow"
 > kb-view --diagrams
 
 📊 可视化图谱列表:
+   • tech/entrypoints.md              (🆕 7类入口: HTTP 28 / RPC 3 / MQ 6 / 定时 2)
    • tech/diagrams/component-diagram.md  (8个组件, 3个外部依赖)
    • tech/diagrams/sequence-diagrams.md  (5个核心流程时序图)
    • tech/diagrams/class-diagram.md      (12个核心类)
@@ -175,6 +176,54 @@ git commit -m "refactor: 拆分 order-service 为独立微服务"
    
 📝 已自动更新 INDEX.md
 ✅ 可视化图谱已全量重建 (4 个图表文件)
+```
+
+### 场景 9: 人工干预知识内容 (kb-edit) 🆕
+
+适用于：AI 生成的知识不准确/不完整、人工补充踩坑经验、指定重写某篇文档
+
+```bash
+# 1. 修改某篇文档的局部内容
+> kb-edit --modify --target=tech/modules/order-service.md "订单状态机新增『部分退款』状态"
+
+✅ 已修改 tech/modules/order-service.md:
+   - 变更内容已包裹 KB-HUMAN-START/END 标记
+   - frontmatter 已设置 manual_edited: true
+   - INDEX.md 变更日志已记录(操作者: user)
+
+# 2. 补充业务背景(自动生成时会被保留)
+> kb-edit --supplement --target=business/rules-config.md "补充：退款规则在大促期间临时放宽至 30 天"
+
+# 3. 指定重写(保留所有人工维护段)
+> kb-edit --rewrite --target=tech/architecture/overview.md "按微服务现状重写，保留 KB-HUMAN 段"
+
+✅ 重写完成，已保留 2 个 KB-HUMAN 人工维护段
+```
+
+### 场景 10: 配置 wiki_plan 控制生成范围 🆕
+
+适用于：大型项目只想先生成核心文档、控制生成粒度与成本
+
+```bash
+# 1. 创建预生成配置
+> 编辑 .aisdd/knowledges/wiki_plan.yaml
+
+documents:
+  - title: "系统架构总览"
+  - title: "退款模块"
+scope:
+  include: ["src/main/java/com/example/refund/**"]
+
+# 2. 执行 knowledge-init（自动读取 wiki_plan）
+> kb-update --full
+
+📋 检测到 wiki_plan.yaml，按白名单生成:
+   ✅ tech/architecture/overview.md  (系统架构总览)
+   ✅ tech/modules/refund.md         (退款模块聚合)
+   ✅ INDEX.md
+   ⏭️  跳过 24 个非白名单文档
+
+# 增量更新同样遵循白名单
 ```
 
 ---

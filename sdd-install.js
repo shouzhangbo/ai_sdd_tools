@@ -7,9 +7,13 @@
  *   ai-sdd install [路径] [选项]   安装 skills 到目标项目
  *   ai-sdd uninstall [路径] [选项] 卸载已安装的 skills
  *   ai-sdd list                     列出所有可用的 skill
- *   ai-sdd init [路径]             初始化项目（安装全部 + 创建配置）
+ *   ai-sdd init [路径] [选项]    初始化项目（安装全部 + 创建配置）
  *   ai-sdd status [路径]           查看项目安装状态
  *   ai-sdd update [路径] [选项]    更新已安装的 skills
+ *
+ * 位置参数可直接写 agent 名（claude|cursor|catpaw|codex，逗号分隔）：
+ *   ai-sdd init codex          仅生成 .codex/skills/（不创建 .aisdd 脚手架）
+ *   ai-sdd install codex       等价于 install --targets codex
  *
  * 全局选项:
  *   --targets <列表>  指定目标 (claude,cursor,catpaw,codex)，默认全部
@@ -24,7 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CLI_VERSION = '1.0.0';
+const CLI_VERSION = '1.1.0';
 
 // ============================================================
 // 配置
@@ -208,7 +212,10 @@ function parseArgs(argv) {
     verbose: false,
     help: false,
     version: false,
+    agentArg: false,   // 位置参数直接指定 agent 名（如 ai-sdd init codex）
   };
+
+  let targetsExplicit = false; // 是否通过 --targets 显式指定过目标
 
   let i = 2; // 跳过 node 和脚本路径
   while (i < argv.length) {
@@ -241,6 +248,7 @@ function parseArgs(argv) {
         args.command = 'update';
         break;
       case '--targets':
+        targetsExplicit = true;
         args.targets = argv[++i]?.split(',').map(t => t.trim()) || args.targets;
         break;
       case '--skills':
@@ -266,15 +274,32 @@ function parseArgs(argv) {
         args.help = true;
         break;
       default:
-        if (!arg.startsWith('--') && !arg.startsWith('-') && !args.command) {
-          // 第一个位置参数如果是已知子命令，已在上面处理
-          // 否则作为目标路径
-          if (!args.targetDir && !['install', 'uninstall', 'list', 'init', 'status', 'update',
-              'add', 'remove', 'rm', 'ls', 'setup', 'check', 'upgrade'].includes(arg)) {
+        if (!arg.startsWith('-')) {
+          // 位置参数优先识别 agent 名（支持逗号分隔），如: ai-sdd init codex
+          // 注意：若 --targets 已显式指定，则位置参数一律按项目路径处理
+          if (!targetsExplicit) {
+            const agentList = arg.split(',').map(t => t.trim()).filter(Boolean);
+            if (agentList.length > 0 && agentList.every(name => Object.prototype.hasOwnProperty.call(TARGET_DIRS, name))) {
+              if (!args.agentArg) {
+                args.targets = [];
+                args.agentArg = true;
+              }
+              for (const name of agentList) {
+                if (!args.targets.includes(name)) args.targets.push(name);
+              }
+              break;
+            }
+          }
+          if (!args.command) {
+            // 第一个位置参数如果是已知子命令，已在上面处理
+            // 否则作为目标路径
+            if (!args.targetDir && !['install', 'uninstall', 'list', 'init', 'status', 'update',
+                'add', 'remove', 'rm', 'ls', 'setup', 'check', 'upgrade'].includes(arg)) {
+              args.targetDir = arg;
+            }
+          } else {
             args.targetDir = arg;
           }
-        } else if (!arg.startsWith('--') && !arg.startsWith('-')) {
-          args.targetDir = arg;
         } else {
           warn(`未知参数: ${arg}`);
         }
@@ -301,11 +326,21 @@ ${COLORS.bold}ai-sdd init${COLORS.reset} — 初始化项目
 
 ${COLORS.cyan}用法:${COLORS.reset}
   ai-sdd init [项目路径] [选项]
+  ai-sdd init <agent> [项目路径] [选项]   # agent: claude|cursor|catpaw|codex，逗号分隔
 
 ${COLORS.cyan}说明:${COLORS.reset}
   在目标项目中初始化 AI Pipeline Skill 环境：
   1. 安装所有 skills 到 .claude/skills/, .cursor/skills/, .catpaw/skills/, .codex/skills/
   2. 创建 .aisdd 配置文件（记录版本和安装信息）
+
+${COLORS.cyan}按 Agent 初始化（位置参数）:${COLORS.reset}
+  ai-sdd init codex           # 仅生成 .codex/skills/ 目录，不创建 .aisdd 脚手架
+  ai-sdd init codex,cursor    # 仅生成 .codex/skills/ 与 .cursor/skills/
+  ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
+
+  ⚠️  按 Agent 初始化只安装 skill 集合，不创建 .aisdd/ 脚手架；
+  knowledge-init、constitution 等 Skill 依赖 .aisdd，
+  需要完整项目初始化时请执行 ai-sdd init（不带 agent 名）。
 
 ${COLORS.cyan}选项:${COLORS.reset}
   --targets <列表>    指定安装目标 (claude,cursor,catpaw,codex)，默认全部
@@ -319,7 +354,8 @@ ${COLORS.cyan}选项:${COLORS.reset}
 ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd init                           # 初始化当前目录项目
   ai-sdd init /path/to/project          # 初始化指定路径项目
-  ai-sdd init --targets claude          # 只初始化 Claude Code
+  ai-sdd init codex                     # 只初始化 Codex（仅 .codex/skills/）
+  ai-sdd init --targets claude          # 只初始化 Claude Code（含 .aisdd 脚手架）
   ai-sdd init --targets claude,cursor   # 初始化多个目标
   ai-sdd init --targets claude,codex    # 同时初始化 Claude 和 Codex（Codex 会从 Claude 复制 skills）
   ai-sdd init --skills task-planner,kb-manager  # 只安装指定 skill
@@ -335,6 +371,7 @@ ${COLORS.bold}ai-sdd install${COLORS.reset} — 安装 Skills
 
 ${COLORS.cyan}用法:${COLORS.reset}
   ai-sdd install [项目路径] [选项]
+  ai-sdd install <agent> [项目路径] [选项]  # agent: claude|cursor|catpaw|codex
 
 ${COLORS.cyan}说明:${COLORS.reset}
   将 AI Pipeline Skills 安装到目标项目的开发 agent 目录下。
@@ -350,6 +387,7 @@ ${COLORS.cyan}选项:${COLORS.reset}
 ${COLORS.cyan}示例:${COLORS.reset}
   ai-sdd install                        # 安装到当前目录
   ai-sdd install /my/project            # 安装到指定项目
+  ai-sdd install codex                  # 只安装 Codex（等价于 --targets codex）
   ai-sdd install --targets claude       # 只安装 Claude Code
   ai-sdd install --targets claude,codex # 安装到 Claude 和 Codex（Codex 会从 Claude 复制）
   ai-sdd install --skills task-planner,kb-manager
@@ -478,6 +516,7 @@ ${COLORS.cyan}快速上手:${COLORS.reset}
   ${COLORS.dim}# 在你的项目目录下执行：${COLORS.reset}
   cd your-project
   ai-sdd init              ${COLORS.dim}# 一键初始化（推荐）${COLORS.reset}
+  ai-sdd init codex        ${COLORS.dim}# 只初始化 Codex（仅 .codex/skills/）${COLORS.reset}
   ai-sdd status            ${COLORS.dim}# 查看安装状态${COLORS.reset}
   ai-sdd list              ${COLORS.dim}# 查看可用 skill${COLORS.reset}
   ai-sdd update            ${COLORS.dim}# 更新到最新版${COLORS.reset}
@@ -533,7 +572,7 @@ function cmdInstall(args) {
   let totalSkipped = 0;
 
   const validTargets = args.targets.filter(targetName => {
-    if (targetName in TARGET_DIRS) return true;
+    if (Object.prototype.hasOwnProperty.call(TARGET_DIRS, targetName)) return true;
     warn(`未知目标: ${targetName}`);
     return false;
   });
@@ -649,7 +688,7 @@ function cmdUninstall(args) {
   if (!skillsToRemove) {
     skillsToRemove = [];
     for (const targetName of args.targets) {
-      if (!(targetName in TARGET_DIRS)) continue;
+      if (!Object.prototype.hasOwnProperty.call(TARGET_DIRS, targetName)) continue;
       const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
       if (!fs.existsSync(targetPath)) continue;
       const installed = fs.readdirSync(targetPath, { withFileTypes: true })
@@ -679,7 +718,7 @@ function cmdUninstall(args) {
   let totalNotFound = 0;
 
   for (const targetName of args.targets) {
-    if (!(targetName in TARGET_DIRS)) continue;
+    if (!Object.prototype.hasOwnProperty.call(TARGET_DIRS, targetName)) continue;
 
     const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
     const relTarget = TARGET_DIRS[targetName];
@@ -806,6 +845,21 @@ function cmdInit(args) {
 
   bold('\n🏗️  初始化 AI Pipeline Skill 环境\n');
   info(`目标项目: ${targetRoot}`);
+
+  // 🆕 位置参数直接指定 agent 名时（如 `ai-sdd init codex`）：
+  // 仅生成该 agent 的 skills 目录，不创建 .aisdd 脚手架
+  if (args.agentArg) {
+    bold('\n📦 按 Agent 初始化 Skill 集合\n');
+    args.force = true; // init 语义：强制覆盖
+    cmdInstall(args);
+
+    if (!fs.existsSync(path.join(targetRoot, '.aisdd'))) {
+      warn('\n⚠️  未创建 .aisdd/ 脚手架：knowledge-init、constitution 等 Skill 依赖它。');
+      info('如需完整项目初始化（.aisdd 脚手架 + 规范 + 索引），请执行: ai-sdd init');
+    }
+    success('\nSkill 集合初始化完成！✨');
+    return;
+  }
 
   // 1. 执行安装
   args.force = true; // init 默认强制覆盖
@@ -994,7 +1048,7 @@ function cmdStatus(args) {
   divider();
 
   for (const targetName of args.targets) {
-    if (!(targetName in TARGET_DIRS)) continue;
+    if (!Object.prototype.hasOwnProperty.call(TARGET_DIRS, targetName)) continue;
 
     const targetPath = path.join(targetRoot, TARGET_DIRS[targetName]);
     const relTarget = TARGET_DIRS[targetName];

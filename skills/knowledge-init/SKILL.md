@@ -1,8 +1,8 @@
 ---
 skillId: knowledge-init
 name: 知识库生成与维护
-version: 3.0.0
-description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.0 新增宏观架构图谱、可视化图表生成、工程使用手册(快速开始/贡献指南/FAQ/ADR/外部集成)等能力,同时为所有文档类型提供标准模板。
+version: 3.1.0
+description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.0 新增宏观架构图谱、可视化图表生成、工程使用手册等能力。v3.1 对齐 Qoder Repo Wiki 补齐：项目入口全景(HTTP/RPC/MQ/定时器/事件)、wiki_plan.yaml 预生成配置、kb-edit 人工干预命令、kb_card 摘要段、经验沉淀联动、检索加载策略。
 trigger:
   - 执行 init 后自动触发
   - 每次 Git 合并/提交 PR 后触发增量更新
@@ -20,6 +20,8 @@ output:
   - .aisdd/knowledges/manual/external-integrations.md
   - .aisdd/knowledges/manual/adr/*.md
   - .aisdd/knowledges/tech/diagrams/*.md
+  - .aisdd/knowledges/tech/entrypoints.md
+  - .aisdd/knowledges/wiki_plan.yaml
 tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wiki, engineering-manual]
 ---
 
@@ -42,11 +44,23 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 | 文档模板 | 部分有模板 | ✅ **所有**文档类型均有标准 Markdown 模板 |
 | 视角层次 | 细节视角为主 | **宏观视角 + 细节视角 + 工程手册**三层完整覆盖 |
 
+### v3.1 升级（对齐 Qoder Repo Wiki 能力补齐）🆕
+
+| 能力 | 说明 |
+|------|------|
+| 项目入口全景 | 新增 `tech/entrypoints.md`，补齐 HTTP 之外的 RPC/MQ/定时器/事件等入口盘点（Phase 3.7） |
+| wiki_plan 预生成配置 | 支持 `.aisdd/knowledges/wiki_plan.yaml` 页面白名单/范围/提示（步骤 0.2） |
+| kb-edit 人工干预 | 提供 modify/supplement/rewrite 三种人工干预命令（一致性保障 §4） |
+| kb_card 摘要段 | 模块聚合文档增加 AI 快速加载摘要，降低下游 token 消耗 |
+| 经验沉淀联动 | cause-review/test-feedback 知识沉淀段经 delivery-archive 自动汇入 FAQ |
+| 检索加载策略 | 定义下游 Skill 的三档知识加载策略，规范 INDEX→聚合→切片路径 |
+
 ### 三模知识库结构
 
 ```
 .aisdd/knowledges/
 ├── INDEX.md                    # 全局索引(入口，含类型+模块双维度)
+├── wiki_plan.yaml              # 🆕 预生成配置(页面白名单/扫描范围/生成提示)
 ├── business/                   # 📚 业务知识库
 │   ├── glossary.md             #   业务术语表（大表，按域拆分可放 domains/）
 │   ├── capabilities.md         #   业务能力清单
@@ -57,6 +71,7 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 │       └── order.md            #   订单域聚合知识
 ├── tech/                       # 🔧 技术知识库
 │   ├── fingerprint.md          #   技术指纹
+│   ├── entrypoints.md          #   🆕 项目入口全景(HTTP/RPC/MQ/定时器/事件)
 │   ├── architecture/           #   架构文档（SSOT：架构分层只在此定义）
 │   │   ├── overview.md         #     架构概览
 │   │   └── adr-*.md            #     架构决策记录(旧项目时在 manual/adr/)
@@ -139,6 +154,56 @@ flowchart TD
 - 命中排除目录的文件一律跳过，不计数、不生成条目
 - 超过文件上限 → **停止全量扫描**，提示用户配置 `knowledge_include` 聚焦核心目录，或提高上限
 - 全量扫描必须输出"扫描范围摘要"（扫描目录数、文件数、排除数），供用户确认成本
+
+#### 0.2 wiki_plan 预生成配置检查 🆕
+
+> 对齐 Qoder Repo Wiki 的 `wiki_plan.yaml` 能力：让用户在生成前声明"要哪些页面、扫哪些范围、有什么提示"。
+
+```yaml
+检查路径: .aisdd/knowledges/wiki_plan.yaml
+不存在 → 走默认全量生成（当前行为不变）
+存在 → 读取并遵循以下字段:
+  - notes: 注入 Phase 2/3 生成提示（如"文档面向新工程师"）
+  - documents: 页面白名单，严格按列表生成对应文档
+  - scope.include/exclude: 与 0.1 的 knowledge_include/exclude 合并取交集
+  - hints: 每页面的额外写作提示
+```
+
+**wiki_plan.yaml 模板**:
+
+```yaml
+# .aisdd/knowledges/wiki_plan.yaml（可选，缺失则全量生成）
+version: 1
+notes:
+  - text: "文档应聚焦业务流程而非代码细节，面向新入职工程师"
+    author: "{用户名}"
+documents:                    # 页面白名单（提供后严格按列表生成）
+  - title: "系统架构总览"
+    goal: "描述整体架构、核心模块及其交互"
+    hints: ""                 # 可选：额外写作提示
+  - title: "退款模块"
+    goal: "描述退款模块的功能、API 与状态流转"
+scope:                        # 扫描范围（与 0.1 合并）
+  include: ["src/**"]         # .gitignore 语法，为空表示全部
+  exclude: ["**/test/**"]
+```
+
+**documents 标题到知识库路径的映射规则**:
+
+| 标题匹配（模糊） | 默认生成路径 | 文档类型 |
+|-----------------|-------------|----------|
+| 架构 / overview / architecture | `tech/architecture/overview.md` | `tech.architecture.overview` |
+| 入口 / entrypoint | `tech/entrypoints.md` | `tech.entrypoint.catalog` |
+| 术语 / glossary | `business/glossary.md` | `business.glossary` |
+| 领域 / domain | `business/domain-model.md` | `business.domain.model` |
+| API / 契约 / contract | `tech/contracts/` | `tech.api.contract` |
+| 快速开始 / quickstart | `manual/quickstart.md` | `manual.quickstart` |
+| 其他（模块名等） | `tech/modules/{slug}.md` | `tech.module.aggregate` |
+
+**规则**：
+- `documents` 非空时，只生成白名单页面 + INDEX.md（仍必须保证 SSOT 完整性）
+- 增量更新同样遵循白名单：新增文件命中的模块不在白名单 → 不生成新条目，仅在变更日志记录
+- `notes` 作为生成提示注入每次 LLM 生成调用
 
 ---
 
@@ -259,7 +324,9 @@ flowchart TD
     D6 --> D6c[核心类图]
     D6 --> D6d[宏观引用关系图]
     
-    D1 & D2 & D3 & D4 & D5 & D6a & D6b & D6c & D6d --> E[Phase 4: 用户验证与补充]
+    D7[🆕 入口全景盘点: HTTP/RPC/MQ/定时器/事件]
+    
+    D1 & D2 & D3 & D4 & D5 & D6a & D6b & D6c & D6d & D7 --> E[Phase 4: 用户验证与补充]
     E --> E1[展示生成的知识库摘要]
     E --> E2[请求用户确认/修正]
     E --> E3[合并用户补充信息]
@@ -1133,6 +1200,83 @@ graph TD
 
 ---
 
+##### 3.7 目标项目入口全景盘点 (`tech/entrypoints.md`) 🆕
+
+> 对齐 Qoder Repo Wiki 对"数据从哪进入系统"的全景覆盖。此前知识库仅覆盖 HTTP API 路由（Phase 2.2/3.3），**RPC、MQ、定时器、事件监听等入口被系统性遗漏**，本节补齐 7 类入口的全景盘点。
+
+**扫描策略**:
+
+| 入口类型 | 识别信号 | 示例 |
+|----------|----------|------|
+| 🌐 HTTP | `@RestController`/`@GetMapping`/`router.*`/`app.get` | Controller 路由 |
+| 🔌 RPC | `*.proto`/`@GrpcService`/`@DubboService`/`Thrift` 接口 | gRPC/Dubbo 服务 |
+| 📨 MQ 生产者 | `KafkaTemplate.send`/`RabbitTemplate`/`pulsarClient.produce` | 发送消息的位置 |
+| 📥 MQ 消费者 | `@KafkaListener`/`@RabbitListener`/`@RocketMQMessageListener` | 消费组与处理逻辑 |
+| ⏰ 定时任务 | `@Scheduled`/`cron`/`Celery beat`/`airflow DAG` | 定时批处理 |
+| 🎪 事件监听 | `@EventListener`/`EventBus`/`EventEmitter` | 应用内事件 |
+| 📂 其他 | 文件监听/Webhook 回调/CLI 命令/WebSocket | 冷门入口 |
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-tech-entrypoint-001
+type: tech.entrypoint.catalog
+title: 项目入口全景
+generated_from: [tech.api.contract, tech.module.catalog, tech.diagram.component]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 项目入口全景
+
+> 数据进入系统的全部入口一览。变更任何入口协议时，必须同步更新本文档。
+
+## 入口总览
+
+| 类型 | 数量 | 备注 |
+|------|------|------|
+| HTTP API | 28 | 见 tech/contracts/ |
+| RPC 服务 | 3 | gRPC: 2 / Dubbo: 1 |
+| MQ 生产者 | 2 | 订单创建事件、支付结果事件 |
+| MQ 消费者 | 4 | 库存扣减、发货、积分、对账 |
+| 定时任务 | 2 | 每日对账、超时订单关闭 |
+| 事件监听 | 5 | 应用内 Spring Event |
+| 其他 | 1 | Webhook 支付回调 |
+
+## 入口详情
+
+### 🌐 HTTP API
+> 详见 tech/contracts/（SSOT），此处仅列汇总：28 个接口，25 个需认证。
+
+### 🔌 RPC 服务
+| 服务 | 协议 | 暴露方法 | 消费方 |
+|------|------|----------|--------|
+| OrderGrpcService | gRPC | getOrder, listOrders | 支付服务 |
+| RefundRpcService | Dubbo | applyRefund | 售后网关 |
+
+### 📥 MQ 消费者
+| 消费者 | Topic/Queue | 消费组 | 处理逻辑 | 关键风险 |
+|--------|-------------|--------|----------|----------|
+| OrderCreatedConsumer | order-created | order-group | 扣减库存 | 幂等靠 orderId 唯一索引 |
+| PayResultConsumer | pay-result | order-group | 更新支付状态 | 需处理重复回调 |
+
+### ⏰ 定时任务
+| 任务 | 触发规则 | 职责 | 互斥/分布式锁 |
+|------|----------|------|--------------|
+| DailyReconcileJob | cron 0 2 * * * | 每日对账 | Redisson 锁 |
+| CloseTimeoutOrderJob | cron */5 * * * * | 关闭超时订单 | Redisson 锁 |
+
+### 🎪 事件监听 & 📂 其他
+{同理列出应用内事件监听、Webhook 回调、CLI 命令等}
+```
+
+**规则**：
+- 入口全景是"数据流入口"的 SSOT，`capabilities`、`contracts`、模块聚合文档均引用它
+- 入口协议的变更（新增/删除/参数变化）触发增量更新（见映射规则表）
+
+---
+
 #### Phase 4: 用户验证与补充
 
 **这是确保知识库质量的关键环节!**
@@ -1161,6 +1305,7 @@ graph TD
 ║    • 架构模式:       分层架构 (5层)                              ║
 ║    • 核心模块:       8 个 Service                               ║
 ║    • API 契约:       28 个接口文档                              ║
+║    • 入口全景:       HTTP 28 / RPC 3 / MQ 6 / 定时 2          ║
 ║    • 设计模式:       5 种                                       ║
 ║    • 技术债务:       4 项 (1高/2中/1低)                        ║
 ║    • 测试覆盖:       67% 行覆盖率 (目标 >80%)                   ║
@@ -1205,9 +1350,9 @@ graph TD
 ✅ 知识库全量构建完成!
 
 📁 输出目录: .aisdd/knowledges/
-📄 文档总数: 26 个
+📄 文档总数: 27 个
    • business/: 6 个文档
-   • tech/:    14 个文档 (含 4 个可视化图谱)
+   • tech/:    15 个文档 (含 4 个可视化图谱 + 入口全景)
    • manual/:   6 个文档 (🆕 工程使用手册)
 
 📊 INDEX.md 已生成,包含:
@@ -1217,6 +1362,7 @@ graph TD
    • 8 个核心模块索引
    • 4 项技术债务
    • 4 个可视化图谱 (🆕)
+   • 1 份入口全景 (🆕)
    • 6 份工程手册文档 (🆕)
 
 💡 后续操作:
@@ -1518,6 +1664,7 @@ mvn verify -P integration-test
 1. 从 `tech.code.patterns` 的技术债务中推断常见问题
 2. 从 `tech.test.coverage` 的缺失测试中推断易错场景
 3. 从架构特征推断最佳实践
+4. 🆕 持续沉淀：cause-review/test-feedback 输出的「知识沉淀段」由 delivery-archive 归档时自动汇入「🧠 经验沉淀」区（格式见 docs/templates.md §13）
 
 **输出示例**:
 
@@ -1751,7 +1898,10 @@ flowchart TD
 | 变更文件类型 | 影响的知识库条目 | 操作 | 优先级 |
 |-------------|-----------------|------|--------|
 | `*/entity/*.java` / `*/model/*.go` | 领域模型文档 + **类图** + **引用关系图** | 更新实体字段、类图 | 🔴 高 |
-| `*/controller/*.java` / `*/handler/*.go` | API 契约文档 + **时序图** | 更新/新增接口定义 | 🔴 高 |
+| `*/controller/*.java` / `*/handler/*.go` | API 契约文档 + **时序图** + **入口全景** | 更新/新增接口定义 | 🔴 高 |
+| `*.proto` / `*GrpcService.java` / `*Provider.java`(Dubbo) | **入口全景** + 时序图 | 更新 RPC 入口 | 🟡 中 |
+| `*Listener.java` / `*Consumer.java` / `*Handler.java`(MQ) | **入口全景** + 时序图 | 更新 MQ/事件入口 | 🟡 中 |
+| `*Job.java` / `*Task.java` / `@Scheduled` / cron 配置 | **入口全景** | 更新定时任务入口 | 🟡 中 |
 | `*/service/*.java` / `*/service/*.go` | 模块功能清单 + **时序图** + **组件图** | 更新方法签名和描述 | 🔴 高 |
 | `*/mapper/*.java` 或 `*.xml` | 领域模型文档 | 更新字段映射 | 🟡 中 |
 | `application*.yml` / `*.env` | 业务规则配置文档 + **快速开始手册** | 更新配置值 | 🟡 中 |
@@ -1825,6 +1975,7 @@ D src/main/java/com/example/service/PaymentService.java  ← 迁移到独立服�
 | 技术栈与依赖版本 | `tech/fingerprint.md` | manual/project-overview、quickstart 引用它 |
 | 实体与字段定义 | `business/domain-model.md` | ER 图、contracts 引用它 |
 | 接口契约 | `tech/contracts/*.yaml`（如有） | capabilities、modules 聚合引用它 |
+| 项目入口全景(HTTP/RPC/MQ/定时器/事件) | `tech/entrypoints.md` | capabilities、contracts、模块聚合引用它 |
 | 业务规则 | `business/rules-config.md` | domain-model 状态机引用它 |
 
 **规则**：
@@ -1871,6 +2022,45 @@ fi
 - 自动更新流程：先识别并暂存 `KB-HUMAN-*` 段，再重写其余部分，最后回填人工段
 - 删除人工段需用户确认，禁止自动删除
 
+### 4. 人工干预命令（kb-edit）🆕
+
+> 对齐 Qoder Repo Wiki 的 Generate/Modify/Supplement/Rewrite 人工干预能力。用户在 AI 生成基础上直接下达编辑指令。
+
+```yaml
+kb-edit 命令族:
+  kb-edit --modify --target=<知识库路径> "<修改说明>"
+  kb-edit --supplement --target=<知识库路径> "<补充内容>"
+  kb-edit --rewrite --target=<知识库路径> "<重写说明>"
+```
+
+**执行规则**：
+- 修改/补充内容自动包裹 `KB-HUMAN-START/END` 标记（见 §3），后续自动更新不得覆盖
+- frontmatter 设置 `manual_edited: true`
+- 更新 INDEX.md 变更日志，操作者记为 `user`
+- `--rewrite` 会重写全文但保留所有 `KB-HUMAN-*` 段
+- （未来）修改同步到 knowledge cards 向量索引，保证检索一致性
+
+---
+
+## 知识检索加载策略（下游消费约定）🆕
+
+> 统一规定下游 Skill（task-planner / task-executor / tech-generate 等）如何按需加载知识，避免"整库读入"造成 token 浪费与噪音。
+
+**三档加载策略**:
+
+| 档位 | 适用问题 | 加载路径 | 加载内容 |
+|------|----------|----------|----------|
+| L1 全局 | "项目做什么/技术栈是什么/架构如何" | `INDEX.md` 全局上下文 + `manual/project-overview.md` | 一页纸级 |
+| L2 模块 | "某模块职责/API/流程是什么" | `INDEX.md` 模块维度索引 → `tech/modules/*.md` 聚合文档 | 先读 `kb_card` 摘要段，不够再读正文 |
+| L3 细节 | "方法签名/实体字段/规则值" | `INDEX.md` 类型维度 → 对应条目 UUID → 精准切片 | 只加载目标条目，不得加载整文件 |
+
+**加载原则**：
+- **先索引后文档**：任何检索先从 `INDEX.md` 出发，禁止盲目枚举文件
+- **先聚合后细节**：模块问题优先读聚合文档（含 kb_card），细节缺失才下沉到 code_blocks/contracts
+- **先 kb_card 后正文**：模块聚合文档的 `kb_card` 段（200 字内）可满足大部分规划决策，正文按需加载
+- **manual/ 默认跳过**：人读手册仅在生成人读内容（文档/回复）时加载；AI 决策检索默认跳过
+- **引用不复制**：跨文档信息一律走 SSOT 引用，下游加载时遵循"读到引用 → 按需跳转"
+
 ---
 
 
@@ -1878,7 +2068,7 @@ fi
 
 > 📖 完整文档规范与模板见: [docs/templates.md](./docs/templates.md)
 >
-> 包含所有文档类型定义、通用元数据规范、各类型 Markdown 模板（业务术语表、领域模型、API契约等共11种）以及 INDEX.md 完整模板。
+> 包含所有文档类型定义、通用元数据规范、各类型 Markdown 模板（业务术语表、领域模型、API契约、入口全景、经验沉淀条目等共13种）以及 INDEX.md 完整模板。
 
 ---
 
@@ -1894,7 +2084,7 @@ fi
 
 > 🚀 典型使用场景与注意事项见: [docs/scenarios.md](./docs/scenarios.md)
 >
-> 包含旧项目首次接入、新项目初始化、日常增量更新、可视化图谱查看、ADR记录、工程手册刷新等8个场景示例，以及质量保证、性能优化、版本控制等注意事项。
+> 包含旧项目首次接入、新项目初始化、日常增量更新、可视化图谱查看、ADR记录、工程手册刷新、人工干预、wiki_plan 配置等10个场景示例，以及质量保证、性能优化、版本控制等注意事项。
 
 ---
 
@@ -1909,3 +2099,5 @@ fi
   - [task-planner](../task-planner/SKILL.md) - 使用知识库理解上下文进行任务拆解
   - [task-executor](../task-executor/SKILL.md) - 使用知识库指导代码实现
   - [delivery-archive](../delivery-archive/SKILL.md) - 交付时更新知识库
+  - [cause-review](../cause-review/SKILL.md) - 复盘输出知识沉淀段，归档时汇入 FAQ
+  - [test-feedback](../test-feedback/SKILL.md) - 测试问题反馈，沉淀测试经验

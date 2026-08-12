@@ -87,6 +87,12 @@ ai-sdd -h
 | `-v, --verbose` | — | 显示详细输出（每个文件的复制过程） |
 | `-V, --version` | — | 显示版本号 |
 | `-h, --help` | — | 显示帮助信息 |
+| `位置参数 agent 名` | — | 所有命令的位置参数可直接写 agent 名（逗号分隔），如 `ai-sdd init codex`。详见下方说明 |
+
+> 💡 **位置参数 agent 名说明**：
+> - `ai-sdd init <agent>`：**仅生成该 agent 的 skills 目录**（如 `init codex` 只生成 `.codex/skills/`），不创建 `.aisdd/` 脚手架，适合"已初始化项目追加 agent"或"只装某 agent"场景
+> - `ai-sdd install/update/status/uninstall <agent>`：等价于 `--targets <agent>`
+> - agent 名与项目目录同名冲突时，目录请写 `./codex` 形式
 
 ### 3.3 安装目标说明
 
@@ -165,6 +171,15 @@ ai-sdd init /path/to/project
 # 只初始化 Claude Code
 ai-sdd init --targets claude
 
+# 按 agent 名初始化 skill 集合（仅生成 .codex/skills/ 目录，不创建 .aisdd 脚手架）
+ai-sdd init codex
+
+# 同时初始化多个 agent
+ai-sdd init codex,cursor
+
+# 指定项目 + 指定 agent
+ai-sdd init codex /path/to/project
+
 # 只安装指定的 Skills
 ai-sdd init --skills task-planner,knowledge-init
 
@@ -178,6 +193,9 @@ ai-sdd init --dry-run -v
 3. 将 `specification/` 下的规范文档复制到 `.aisdd/rules/`
 4. 生成 `.aisdd/config.json` 配置文件和 `.aisdd/INDEX.md` 全局文档索引
 
+> ⚠️ **按 agent 名初始化（`init <agent>`）例外**：仅生成该 agent 的 skills 目录（强制覆盖），**不创建 `.aisdd/` 脚手架**。
+> knowledge-init、constitution 等 Skill 依赖 `.aisdd/`，新项目请先执行 `ai-sdd init` 完整初始化，再用 `ai-sdd init <agent>` 追加其他 agent。
+
 `.aisdd/config.json` 配置文件示例：
 
 ```json
@@ -188,7 +206,7 @@ ai-sdd init --dry-run -v
   "targets": ["claude", "cursor", "catpaw", "codex"],
   "skills": [
     { "name": "task-planner", "version": "3.0.0", "installedAt": "..." },
-    { "name": "knowledge-init", "version": "3.0.0", "installedAt": "..." }
+    { "name": "knowledge-init", "version": "3.1.0", "installedAt": "..." }
   ]
 }
 ```
@@ -209,6 +227,9 @@ ai-sdd install /path/to/project
 
 # 只安装到 Claude Code
 ai-sdd install --targets claude
+
+# 按 agent 名安装（等价于 --targets codex）
+ai-sdd install codex
 
 # 只安装指定的 Skills
 ai-sdd install --skills task-planner,knowledge-init,prd-generate
@@ -342,9 +363,9 @@ ai-sdd update --dry-run
 
 | Skill 名称 | 版本 | 阶段 | 说明 |
 |-----------|------|------|------|
-| `init` | 1.0.0 | 基建 | 项目初始化，建立 `.aisdd` 环境 |
+| `init` | 1.1.0 | 基建 | 项目初始化，建立 `.aisdd` 环境；支持 `init <agent>` 按 agent 名只安装 skill 集合 |
 | `constitution` | 1.0.0 | 基建 | 项目宪法生成与约束（全局最高约束） |
-| `knowledge-init` | 3.0.0 | 基建 | 知识库生成与维护，建立项目"大脑" |
+| `knowledge-init` | 3.1.0 | 基建 | 知识库生成与维护，建立项目"大脑" |
 | `mrd-generate` | 3.0.0 | 需求 | 需求澄清与 MRD 生成（可选前置） |
 | `mrd-review` | 4.0.0 | 评审 | MRD 评审 |
 | `prd-generate` | 1.1.0 | 需求 | PRD 生成，需求澄清与技术转化 |
@@ -401,6 +422,9 @@ ai-sdd init          # 一键搞定
 ```bash
 cd /your/project
 ai-sdd init --targets claude
+
+# 或使用位置参数（仅生成 .claude/skills/，不创建 .aisdd 脚手架）
+ai-sdd init claude
 ```
 
 ### 场景 3：只需要部分 Skill

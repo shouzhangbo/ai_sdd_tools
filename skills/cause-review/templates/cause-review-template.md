@@ -425,6 +425,22 @@ flowchart TD
 1. {{GOOD_PRACTICE_1}}
 2. {{GOOD_PRACTICE_2}}
 
+### 8.4 知识沉淀段（交付归档时自动汇入知识库）🆕
+
+> 本段由 delivery-archive 归档时自动汇入 `.aisdd/knowledges/manual/faq.md` 的「🧠 经验沉淀」区，勿删除。
+> 四要素格式对齐 knowledge-init docs/templates.md §13（kb.experience.entry）。
+
+### 🧠 {{一句话问题标题}}
+
+| 维度 | 内容 |
+|------|------|
+| 问题现象 | {{可复现的症状描述}} |
+| 根因分析 | {{5Why 结论}} |
+| 修复模式 | {{可复用的修复方法}} |
+| 适用边界 | {{什么场景适用 / 不适用}} |
+
+> 来源: RETRO-{{YYYYMMDD}}-{{SLUG}}
+
 ---
 
 ## 九、相关文档链接

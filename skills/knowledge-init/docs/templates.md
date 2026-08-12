@@ -25,6 +25,7 @@
 | `tech.dependency.graph` | 依赖关系图 | `tech/` | import分析 | 旧项目 |
 | `tech.module.catalog` | 模块功能清单 | `tech/code_blocks/` | Service分析 | 旧项目 |
 | `tech.module.aggregate` | 模块聚合文档 🆕 | `tech/modules/` | 按模块聚合功能+API+类+流程 | 旧项目 |
+| `tech.entrypoint.catalog` | 项目入口全景 🆕 | `tech/` | 注解+proto+监听器+定时任务扫描 | 旧项目 |
 | `tech.api.contract` | API契约文档 | `tech/contracts/` | Controller分析 | 旧项目 |
 | `tech.code.patterns` | 代码模式与规范 | `tech/` | 全局代码分析 | 旧项目 |
 | `tech.test.coverage` | 测试覆盖报告 | `tech/tests/` | 测试文件分析 | 旧项目 |
@@ -74,6 +75,7 @@ confidence: high/medium/low                # 置信度(逆向工程时)
 extraction_source: [code_comments, api_routes, ...]  # 数据来源
 tags: [{标签}]                            # 便于检索
 manual_edited: true/false                  # 🆕 是否存在人工维护段(KB-HUMAN-*)，自动更新须保留
+kb_card: "{200字内单行摘要}"                # 🆕 模块聚合文档必填：下游 AI 快速加载摘要
 ```
 
 ---
@@ -402,11 +404,23 @@ title: {模块名}模块
 module: {module-name}
 source_files: ["..."]
 generated_from: [tech.module.catalog.{module}, tech.api.contract, tech.diagram.class]
+kb_card: "{一句话职责} + {对外入口} + {关键依赖} + {主要风险}"
 last_updated: YYYY-MM-DD
 status: active
 ---
 
 # {模块名} 模块
+
+## 🧠 KB Card（AI 快速加载摘要）🆕
+
+> 下游 Skill（如 task-planner）先加载本段完成规划决策，不足再读正文。单段不超过 200 字。
+
+| 维度 | 摘要 |
+|------|------|
+| 职责 | {一句话职责} |
+| 对外入口 | {API/RPC/MQ 入口列表} |
+| 关键依赖 | {模块/外部服务} |
+| 主要风险 | {技术债/高风险点} |
 
 ## 职责与定位
 {一段话描述模块职责、在系统中的位置}
@@ -539,6 +553,86 @@ title: 测试覆盖分析报告
 
 ---
 
+### 12. 项目入口全景 (`tech.entrypoint.catalog`) 🆕
+
+**用途**: 数据进入系统的全部入口一览，补齐 HTTP 之外的 RPC/MQ/定时器/事件等入口。SKILL.md Phase 3.7 扫描生成。
+
+**必须包含的内容**:
+- 入口总览表（7 类入口的数量统计）
+- 各入口详情：协议/方法/消费方/触发规则/关键风险
+- HTTP 类只写汇总并引用 `tech/contracts/`（SSOT，不重复）
+
+**模板**:
+
+````markdown
+---
+uuid: kb-tech-entrypoint-{project}-{seq}
+type: tech.entrypoint.catalog
+title: 项目入口全景
+generated_from: [tech.api.contract, tech.module.catalog, tech.diagram.component]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 项目入口全景
+
+> 数据进入系统的全部入口一览。变更任何入口协议时，必须同步更新本文档。
+
+## 入口总览
+| 类型 | 数量 | 备注 |
+|------|------|------|
+| HTTP API | N | 详见 tech/contracts/ |
+| RPC 服务 | N | 协议/暴露方法 |
+| MQ 生产者 | N | 发送 Topic |
+| MQ 消费者 | N | 消费组与处理逻辑 |
+| 定时任务 | N | cron 表达式 |
+| 事件监听 | N | 应用内事件 |
+| 其他 | N | Webhook/CLI/WebSocket |
+
+## 入口详情
+### 🌐 HTTP API
+> 详见 tech/contracts/（SSOT），此处仅汇总。
+
+### 🔌 RPC 服务
+| 服务 | 协议 | 暴露方法 | 消费方 |
+
+### 📨 MQ 生产者 / 📥 MQ 消费者
+| 组件 | Topic/Queue | 消费组 | 处理逻辑 | 关键风险 |
+
+### ⏰ 定时任务
+| 任务 | 触发规则 | 职责 | 互斥/分布式锁 |
+
+### 🎪 事件监听 / 📂 其他
+| 组件 | 事件类型 | 处理逻辑 |
+````
+
+---
+
+### 13. 经验沉淀条目 (`kb.experience.entry`) 🆕
+
+**用途**: cause-review / test-feedback 输出的结构化经验，由 delivery-archive 归档时自动汇入 `manual/faq.md` 的「🧠 经验沉淀」区。
+
+**标准格式（四要素）**:
+
+````markdown
+### 🧠 {一句话问题标题}
+| 维度 | 内容 |
+|------|------|
+| 问题现象 | {可复现的症状描述} |
+| 根因分析 | {5Why 结论 / 真正原因} |
+| 修复模式 | {可复用的修复方法} |
+| 适用边界 | {什么场景适用 / 不适用} |
+
+> 来源: [RETRO-{id}](../review/RETRO-{id}.md)
+````
+
+**规则**：
+- 汇入时追加到 `manual/faq.md` 末尾「🧠 经验沉淀」区，不覆盖已有内容
+- 每条带来源回溯链接，保证"经验→复盘"可追溯
+- 同类经验合并：已有同标题条目时，更新该条目并追加来源
+
+---
+
 ## INDEX.md 规范
 
 INDEX.md 是知识库的**核心索引文件**，是 AI Agent 快速了解项目全貌的入口。
@@ -547,7 +641,7 @@ INDEX.md 是知识库的**核心索引文件**，是 AI Agent 快速了解项目
 
 ````markdown
 ---
-index_version: 3.0
+index_version: 3.1
 project_name: "{项目名称}"
 generated_by: knowledge-init
 created_at: YYYY-MM-DDTHH:mm:ssZ
@@ -578,6 +672,7 @@ total_documents: {数字}
 | [API契约](#api契约) | 1 | date | 接口定义汇总 |
 | [代码规范](#代码规范) | 1 | date | 模式与技术债务 |
 | [测试覆盖](#测试覆盖) | 1 | date | 测试分析报告 |
+| [入口全景](#入口全景) | 1 | date | 🆕 HTTP/RPC/MQ/定时器入口 |
 | **🧩 模块维度** | | | |
 | [模块维度索引](#模块维度索引按模块检索入口) | 1 | date | 🆕 按模块定位知识切片 |
 | **🎨 可视化图谱** | | | |
@@ -725,6 +820,12 @@ total_documents: {数字}
 |------|------|----------|------------|----------|------|
 | uuid | 测试覆盖报告 | 67% | 54% | -13% | tech/tests/test-coverage.md |
 
+### 入口全景
+
+| UUID | 标题 | HTTP | RPC | MQ | 定时任务 | 路径 |
+|------|------|------|-----|-----|----------|------|
+| uuid | 项目入口全景 | 28 | 3 | 6 | 2 | tech/entrypoints.md |
+
 ---
 
 ## 🎨 可视化图谱
@@ -819,6 +920,7 @@ total_documents: {数字}
 |------|------|----------|--------|
 | 2026-04-19 | INIT | 全量构建(旧项目codebase模式) | knowledge-init |
 | ... | UPDATE | 增量更新: OrderService | knowledge-init |
+| ... | KB-EDIT | 人工修改: business/rules-config.md | user |
 
 ---
 

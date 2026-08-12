@@ -1,11 +1,12 @@
 ---
 skillId: init
 name: 项目初始化
-version: 1.0.0
-description: 在项目根目录建立 `.aisdd` 环境，初始化 SDD/TDD AI 编程规范所需的目录结构、全局索引文件与配置文件；执行时需要将 `specification/` 下的全部规范文档复制到 `.aisdd/rules/`，并生成供后续 Skill 按需加载的 `.aisdd/INDEX.md`。
+version: 1.1.0
+description: 在项目根目录建立 `.aisdd` 环境，初始化 SDD/TDD AI 编程规范所需的目录结构、全局索引文件与配置文件；执行时需要将 `specification/` 下的全部规范文档复制到 `.aisdd/rules/`，并生成供后续 Skill 按需加载的 `.aisdd/INDEX.md`。支持 `init <agent>` 按 agent 名仅安装 skill 集合（如 `init codex` 只生成 `.codex/skills/`），不创建 `.aisdd` 脚手架。
 trigger:
   - 首次在项目中启用 AI 编程助手
   - 用户手动执行 `init` 命令
+  - 用户手动执行 `init <agent>` 按 agent 名安装 skill 集合
 dependencies: []
 output:
   - 完整的 `.aisdd/` 目录骨架
@@ -23,6 +24,21 @@ tags: [initialization, setup, infrastructure, constitution]
 项目初始化 Skill 是整个 SDD/TDD AI 编程流程的起点。它负责在项目根目录下创建标准的 `.aisdd/` 目录结构，将 `specification/` 目录下的全部规范文档复制到 `.aisdd/rules/`，并生成 `.aisdd/INDEX.md` 作为全局文档索引入口，供后续 Skill 按需发现和加载所需文档。
 
 ## 执行步骤
+
+### 0. 按 Agent 初始化 Skill 集合（可选）
+
+`ai-sdd init` 支持位置参数直接写 agent 名（`claude|cursor|catpaw|codex`，逗号分隔），**仅生成该 agent 的 skills 目录，不创建 `.aisdd/` 脚手架**：
+
+```bash
+ai-sdd init codex           # 仅生成 .codex/skills/
+ai-sdd init codex,cursor    # 仅生成 .codex/skills/ 与 .cursor/skills/
+ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
+```
+
+- **适用场景**：项目已完成完整初始化，只需为新增 agent 补充 skill 集合；或只想安装某个 agent 的 skills。
+- **与 `--targets` 的区别**：`init --targets codex` 仍会创建 `.aisdd/` 脚手架；`init codex` 只安装 skill 集合。
+- **依赖提示**：执行此模式后若项目缺少 `.aisdd/`，knowledge-init、constitution 等 Skill 不可用；需要完整初始化时再执行 `ai-sdd init`。
+- 执行此模式后，跳过下方步骤 1-8。
 
 ### 1. 环境检测
 
@@ -259,6 +275,7 @@ tags: [initialization, setup, infrastructure, constitution]
 4. **规范来源**：规范文件来自项目根目录 `specification/`，复制后统一沉淀在 `.aisdd/rules/`。
 5. **描述必填**：`.aisdd/INDEX.md` 中每个文档条目都必须包含用途描述，确保后续 Skill 能正确路由。
 6. **Git 忽略**：建议在 `.gitignore` 中添加 `.aisdd/workspaces/` 以排除临时工作区。
+7. **按 Agent 初始化**：`init <agent>`（位置参数）只安装 skill 集合，不创建 `.aisdd/` 脚手架；完整初始化需执行 `ai-sdd init`（不带 agent 名）。
 
 ## 相关 Skill
 
