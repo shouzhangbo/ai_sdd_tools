@@ -1,7 +1,7 @@
 ---
 skillId: sdd-pipeline-workflow
 name: SDD 全流程编排工作流
-version: 1.0.0
+version: 1.1.0
 description: SDD（Specification-Driven Development）端到端流水线编排。串联已有 skill 集合（tech-generate → tech-review → 设计再规范 → task-planner → task-executor → 单测执行 → 集成测试执行 → e2e-executor），自动完成从"需求 → 技术设计 → 评审 → 规范化 → 任务拆分 → 编码与单测 → 集成测试 → 端到端测试 → 交付归档"的完整闭环。流水线结束后向用户输出全流程总结报告，并主动询问是否进入 delivery-archive 归档阶段。
 trigger:
   - 用户输入"按 SDD 流程开发 xxx"
@@ -110,7 +110,8 @@ PRD（已锁定并通过评审）
 | 项目宪法存在 | `.aisdd/Constitution.md` | 提示先执行 `constitution` skill |
 | 知识库已建立 | `.aisdd/knowledges/INDEX.md` 非空 | 提示先执行 `knowledge-init` |
 | PRD 已锁定 | `.aisdd/workspaces/<session>/prd_final.lock.md` 存在 | 提示先执行 `prd-generate` |
-| PRD 已评审 | `.aisdd/workspaces/<session>/prd_review.json` 存在且通过 | 提示先执行 `prd-review` |
+| PRD 已评审 | `.aisdd/workspaces/<session>/review_reports/prd_review.json` 存在且通过 | 提示先执行 `prd-review` |
+| PRD 已过流转门禁 | `review_reports/prd_gate_result.json` 存在且 `flow_decision == PASS`（`CONDITIONAL` 需用户显式确认，`BLOCK` 直接中止） | 提示先执行 `prd-review`（Phase 0.5 门禁），修订后重跑 |
 | Git 工作区干净 | `git status` 无未提交改动 | 提示用户提交或 stash |
 
 ## 流水线阶段详解
@@ -159,7 +160,7 @@ PRD（已锁定并通过评审）
 
 **对照规范文件**（根据项目语言与栈，从 `.aisdd/INDEX.md` 自动加载）：
 - 若语言为 Python：加载 `rule-python`、`rule-langgraph` / `rule-flask` / `rule-fastapi`、`rule-http-restful`、`rule-python-mysql`、`rule-python-redis`、`rule-python-mq`
-- 若语言为 Java：加载 `rule-java-basic`、`rule-java-spring`、`rule-java-middleware`、`rule-java-logging`、`rule-java-ai`
+- 若语言为 Java：加载 `rule-java-basic`、`rule-java-spring`、`rule-java-springboot`、`rule-java-middleware`、`rule-java-logging`、`rule-java-ai`；方案涉及线程池/队列/异步编排时加载 `rule-java-concurrency`；方案为响应式（WebFlux/Reactor/R2DBC）时加载 `rule-java-webflux`
 - 通用：加载 `rule-mysql`、`rule-redis`、`rule-mq`、`rule-logging`
 
 **检查维度**（每项输出 PASS / WARN / FAIL）：

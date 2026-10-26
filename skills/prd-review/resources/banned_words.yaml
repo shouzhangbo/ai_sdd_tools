@@ -1,0 +1,203 @@
+# PRD 门禁禁用词表（供 Phase 0.5 的 E/B/C 组门禁 grep 使用）
+# 约定：
+#   1. patterns 为 ripgrep 兼容的正则片段（无需再加边界；含 `/` 的模式在 yaml 中用引号包裹）。
+#   2. 命中不等于一定 FAIL：是否计入 FAIL 由 gates.yaml 中对应门禁的 pass_check 判定（段落类型、是否已改写、是否在白名单）。
+#   3. 新增/删除词只改本文件，不改 SKILL.md 与 gates.yaml；门禁通过 used_by_gates 引用本表。
+spec_version: "1.0"
+referenced_by: "skills/prd-review/resources/gates.yaml"
+
+vague_quantifiers:
+  desc: 模糊量词。命中于"需求主句"（功能描述/业务规则/验收标准/接口与字段说明）即 E-01 FAIL。
+  used_by_gates: [E-01]
+  exempt_contexts:
+    - 术语表词条的定义行
+    - 显式标注"举例，非穷举"的举例行
+    - 变更说明/背景叙述中不涉及验收的行
+  patterns:
+    - 快速
+    - 简单
+    - 友好
+    - 方便
+    - 易用
+    - 稳定
+    - 高效
+    - 合理
+    - 适当
+    - 适量
+    - 尽量
+    - 尽可能
+    - 必要时
+    - 按需
+    - 视情况
+    - 酌情
+    - 原则上
+    - 基本上
+    - 显著
+    - 明显
+    - 一定(程度|数量|规模)
+    - 若干
+    - 一些
+    - 少量
+    - 大量
+    - 较多
+    - 较少
+    - 较高
+    - 较低
+    - 高性能
+    - 高可用
+    - 高并发
+    - 优化(一下|处理)?
+    - 提升(一下)?
+    - 改善
+    - 健壮
+    - 强大
+    - 灵活
+    - 平滑
+    - 无感
+    - 秒级
+    - 分钟级
+    - 大概
+    - 大约
+    - 左右
+    - 上下
+    - 几乎
+    - 大概其
+    - 差不多
+    - 等等
+    - 之类
+    - 诸如此类
+    - 其他(情况)?
+    - etc\.?
+    - e\.g\.
+    - i\.e\.
+    - as (much|many|fast|possible)
+    - user[- ]friendly
+    - easy( to|-)(use|understand)?
+    - intuitive
+    - robust
+    - scalable
+    - seamless
+    - adequate
+    - appropriate
+    - reasonable
+    - optimal(ly)?
+    - efficiently
+    - effectively
+    - promptly
+    - timely
+    - sufficiently
+    - substantially
+    - significantly
+
+vague_modals:
+  desc: 模糊模态词。必须替换为四档：必须(强制)/禁止(强制反向)/建议(推荐)/允许(可选)。命中即 E-02 FAIL。
+  used_by_gates: [E-02]
+  patterns:
+    - 最好
+    - 应该(该)?
+    - 需要(尽量|尽可能)?
+    - 可以(考虑|选择)?
+    - 可考虑
+    - 建议尽量
+    - 尽量要
+    - 酌情
+    - 视情况
+    - 按需
+    - 必要时
+    - 原则上
+    - ideally
+    - preferably
+    - it is recommended that
+    - may want to
+    - should probably
+    - as appropriate
+    - if possible
+    - where applicable
+
+placeholder_markers:
+  desc: 未处理占位符/争议标记。命中即 B-06 候选；已转为 I-01 四要素格式的，B-06 PASS、由 I-01 继续判定。
+  used_by_gates: [B-06, I-01, I-02]
+  patterns:
+    - TODO
+    - TBD
+    - FIXME
+    - XXX
+    - 待确认
+    - 待补充
+    - 待定
+    - 待对齐
+    - 待评审
+    - 待决策
+    - 待与.{0,12}(确认|对齐)
+    - 待办
+    - 未定
+    - 暂定
+    - 占位
+    - placeholder
+    - '\[待确认\]'
+    - '@\w+'
+    - '\?{2,}'
+    - '。{3,}'
+    - '…{2,}'
+
+relative_time_words:
+  desc: 相对时间表达。命中处必须给锚点+换算规则，否则 C-02 FAIL。
+  used_by_gates: [C-02]
+  patterns:
+    - 今天
+    - 昨日
+    - 明天
+    - 后天
+    - 当天
+    - 当日
+    - 本(日|周|月|年|期|季度)
+    - 上(日|周|月|年|次)
+    - 昨(日|天)
+    - 最近
+    - 近期
+    - 最新
+    - 目前
+    - 当前
+    - 现阶段
+    - 即时
+    - 实时
+    - 稍后
+    - 尽快
+    - 随后
+    - 稍候
+    - 定期
+    - 不定期
+    - 周期性地
+    - 工作日
+    - 自然日
+    - 月底
+    - 月初
+    - 年底
+    - T\+\d
+    - D\+\d
+    - 未来\d+天
+    - (近|\d+)天内
+    - recently
+    - currently
+    - as of now
+    - in a timely manner
+
+existence_claim_words:
+  desc: 现状/既有能力断言词。命中句必须给仓库 文件:行号 证据，否则 G-02 FAIL。
+  used_by_gates: [G-02, G-09, F-05]
+  patterns:
+    - 现有
+    - 已有
+    - 当前
+    - 目前
+    - 已上线
+    - 已具备
+    - 已支持
+    - 已实现
+    - 现网
+    - 存量
+    - 历史上的
+    - 保持不变
+    - 沿用
+    - already (supports?| implemented| available)
+    - existing

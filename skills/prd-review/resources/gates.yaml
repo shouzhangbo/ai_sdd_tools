@@ -1,0 +1,921 @@
+# PRD 流转门禁目录（Phase 0.5 的唯一判定依据）
+# 本文件是机器可读目录：Agent 必须逐条评估 gates[] 中的每一个 id，不得抽样、不得跳过。
+# 配套文件：banned_words.yaml（E-01/E-02/E-04/B-06/C-02 的词表来源）
+spec_version: "1.0"
+gate_schema_version: "1.0"
+applies_to: "prd-review Phase 0.5"
+output_file: ".aisdd/workspaces/session_<id>/review_reports/prd_gate_result.json"
+
+severity_enum: [BLOCK, WARN, INFO]
+# BLOCK: 任一 FAIL 即 flow_decision=BLOCK，禁止流转 tech-generate
+# WARN : 累计 FAIL 数 > max_warn_fail 时，flow_decision 最高为 CONDITIONAL
+# INFO : 仅记录，不影响 flow_decision
+
+result_enum: [PASS, FAIL, NA]
+# NA 合法条件：本文件 defines.applies_when 求值为 false，且 reason 写明不适用依据；缺 reason 由 S-05 判产物无效
+
+severity_defaults:
+  BLOCK: "evidence 与 how_to_verify 均必填；evidence 必须指向 PRD 章节+行号，G-* 组额外必须指向仓库 文件:行号"
+  WARN: "evidence 必填；FAIL 时必须给出处理建议"
+  INFO: "evidence 可为空，但 reason 必填"
+
+max_warn_fail: 2
+core_gates_are_mandatory: true
+# core_gates = 全部 severity=BLOCK 的门禁（BLOCK 不允许 NA-by-skip；只有 applies_when 为假才可为 NA）
+# WARN/INFO 门禁同样必须逐条评估（结果可为 PASS/FAIL/NA），只是不阻塞流转
+core_gates:
+  - A-01
+  - A-02
+  - A-03
+  - A-05
+  - B-01
+  - B-02
+  - B-04
+  - B-05
+  - B-06
+  - C-01
+  - C-02
+  - C-04
+  - C-05
+  - C-06
+  - C-07
+  - C-09
+  - D-01
+  - D-03
+  - E-01
+  - E-02
+  - E-03
+  - E-06
+  - F-01
+  - F-02
+  - F-03
+  - F-04
+  - F-05
+  - G-01
+  - G-02
+  - G-03
+  - G-04
+  - G-05
+  - G-08
+  - G-09
+  - G-10
+  - H-01
+  - H-02
+  - H-03
+  - I-01
+  - I-02
+  - I-03
+  - J-00
+  - J-01
+  - J-02
+  - J-03
+  - J-04
+  - S-01
+  - S-02
+  - S-03
+  - S-04
+  - S-05
+  - S-06
+
+defines:
+  周期词: [每天, 每日, 每月, 每自然月, 每周, 每年, 季度, 本期, 当期, 结算周期, 账期, 有效期, 过期, 截止, 统计口径, T+1, T+N]
+  时间量单位: [秒, ms, 毫秒, 分钟, 小时, 天, 工作日, 自然日, 周, 月, TTL, RT, QPS]
+  模糊量词: 见 banned_words.yaml 的 vague_quantifiers
+  模糊模态: 见 banned_words.yaml 的 vague_modals
+  相对时间词: 见 banned_words.yaml 的 relative_time_words
+  占位符: 见 banned_words.yaml 的 placeholders
+  外部事实词: [法规, 条款, 政策, 合同, 监管, 第三方, 已上线, 已具备, 现有, 目前, 据统计, 行业惯例]
+  异常场景清单: [空态, 单条, 批量上限, 失败, 超时, 重试, 幂等, 并发, 回退]
+
+gates:
+
+  # ==================== A. 背景·目标·范围 ====================
+  - id: A-01
+    group: A. 背景·目标·范围
+    title: 背景/目标/范围三节存在且互相印证
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 在 PRD 中定位背景、目标、范围三节（标题同义词：背景/问题/现状；目标/目的/业务价值；范围/功能清单/In-scope）。
+      2. 抽取背景中的每个问题点 → 集合 Q；抽取目标条目 → 集合 G。
+      3. 逐条判定 G 中是否有回应 Q 中每个问题的条目。
+      4. 记录无法互相回应的条目及其行号。
+    fail_when: 三节任一缺失；存在 Q 中未被任何目标回应的问题；或存在与背景无关的目标
+    evidence_form: "三节的章节标题+行号；未回应条目的行号"
+    how_to_verify: "grep PRD 三节标题 → 人工比对 Q↔G 映射表（映射表须贴在状态行 reason 中）"
+
+  - id: A-02
+    group: A. 背景·目标·范围
+    title: 目标可衡量（指标名+基线值+目标值+时间窗）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 逐条读目标条目。
+      2. 每条检查是否同时具备：指标名、基线值、目标值、时间窗。
+      3. 缺任一要素即在 reason 中写明缺哪个。
+    fail_when: 存在缺任一要素的目标条目
+    evidence_form: "目标条目行号 + 缺失要素名"
+    how_to_verify: "目标条目逐条四要素核对表"
+
+  - id: A-03
+    group: A. 背景·目标·范围
+    title: 功能点↔目标双向可追溯（无孤儿功能）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取功能点清单（FUNC id 或功能小节标题）。
+      2. 构建映射表：功能点ID → 目标ID。
+      3. 反查：每个目标是否至少被一个功能点支撑。
+    fail_when: 存在未被任何目标引用的功能点（孤儿），或存在无任何功能点支撑的目标
+    evidence_form: "映射表 + 孤儿功能点 ID 与行号"
+    how_to_verify: "映射表行列完整性检查"
+
+  - id: A-04
+    group: A. 背景·目标·范围
+    title: In-scope / Out-of-scope 显式列出
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 定位范围节。
+      2. 检查是否存在"明确不做/Out of scope/非目标"小节，且条目数 ≥ 1。
+    fail_when: 不存在该小节，或该小节内容为空
+    evidence_form: "小节标题+行号"
+    how_to_verify: "grep 同义词：不做/不包含/Out of scope/非目标/暂缓"
+
+  - id: A-05
+    group: A. 背景·目标·范围
+    title: 必备章节齐全（结构完整性）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 取 PRD 声明的规范版本（默认 rule-prd，即 specification/prd_specification.md 第八章"文档最终输出结构索引"）。
+      2. 按该索引逐个检查章节标题存在且非空（仅标题无内容视为空）。
+    fail_when: 缺失章节数 > 0
+    evidence_form: "缺失章节名清单"
+    how_to_verify: "章节标题清单 vs 规范索引清单的差集"
+
+  # ==================== B. 前后一致·不自相矛盾 ====================
+  - id: B-01
+    group: B. 前后一致·不自相矛盾
+    title: 图表与文字表格定义一致（双向差集）
+    severity: BLOCK
+    applies_when: PRD 含流程图/时序图/状态图（mermaid 或图片）；无图则 NA 并说明
+    pass_check: |
+      1. 从每个 mermaid 图抽取节点集/状态集/转移集。
+      2. 从对应文字描述与表格抽取同名集合。
+      3. 计算双向差集（图有文无、文有图无）。
+      4. 图片无法解析时，记 NA 并说明需人工核对的具体图。
+    fail_when: 双向差集非空
+    evidence_form: "图行号 + 差集元素名"
+    how_to_verify: "集合差集结果复算"
+
+  - id: B-02
+    group: B. 前后一致·不自相矛盾
+    title: 同一概念全文只用一个词
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取 PRD 全部业务名词，按定义归入概念簇。
+      2. 检查簇内是否存在 ≥2 个不同写法（如 用户/客户/账号）。
+      3. 命中时记录：簇名、两个词各自的首次定义行号、全部混用位置。
+    fail_when: 同一概念在正文混用 ≥2 个词
+    evidence_form: "概念簇 + 混用词与行号"
+    how_to_verify: "按簇关键词 grep，核对是否出现簇内多词"
+
+  - id: B-03
+    group: B. 前后一致·不自相矛盾
+    title: 修订历史覆盖正文全部改动
+    severity: WARN
+    applies_when: PRD 为修订版（版本号 > 1.0.0 或存在前序版本文件）
+    pass_check: |
+      1. 与前序版本文件做逐节 diff。
+      2. 每条差异（新增/修改/删除）核对修订历史表是否有对应登记。
+      3. 核对正文引用的版本号是否存在悬空（引用了不存在的版本）。
+    fail_when: 存在未登记差异，或悬空版本引用
+    evidence_form: "差异位置 + 未登记项"
+    how_to_verify: "diff 结果与修订历史表条数比对"
+
+  - id: B-04
+    group: B. 前后一致·不自相矛盾
+    title: 与已锁定 MRD 不冲突
+    severity: BLOCK
+    applies_when: mrd_final.lock.md 存在
+    pass_check: |
+      1. 读取 mrd_final.lock.md，抽取其目标、范围、P0 场景。
+      2. 与 PRD 对应内容逐条比对。
+    fail_when: 存在冲突，或 MRD 目标被 PRD 静默改写（无变更说明）
+    evidence_form: "MRD 条目行号 + PRD 冲突位置行号"
+    how_to_verify: "MRD 条目 ↔ PRD 段落对照表"
+
+  - id: B-05
+    group: B. 前后一致·不自相矛盾
+    title: 同一指标/阈值/枚举多处数值一致
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取全部数值型约束与枚举集合（上限/阈值/次数/比例/枚举值列表）。
+      2. 按名称或语义归组。
+      3. 组内数值或枚举集合不等 → 记 FAIL，附各出现位置。
+    fail_when: 存在不等组
+    evidence_form: "组名 + 各出现位置行号与值"
+    how_to_verify: "按组关键词 grep，比对数值/集合是否全等"
+
+  - id: B-06
+    group: B. 前后一致·不自相矛盾
+    title: 无残留占位符（TBD/TODO/待确认等）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 用 banned_words.yaml 的 placeholders 扫描全文。
+      2. 每处命中：核对是否已转为 I-01 四要素格式（结论+负责人+日期+落点）。
+    fail_when: 存在未转化的命中
+    evidence_form: "命中行号 + 命中词"
+    how_to_verify: "grep 词表模式复跑"
+
+  # ==================== C. 时间·对象定义清晰 ====================
+  - id: C-01
+    group: C. 时间·对象定义清晰
+    title: 全局时间口径声明（时区/日历/存储与展示）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 在术语表或全局约定节定位时间口径声明。
+      2. 必须含四项：时区、日历类型（公历/农历）、是否处理夏令时、存储口径与展示口径。
+      3. 未声明的项逐个点名。
+    fail_when: 声明缺失，或四项中任一未说明
+    evidence_form: "声明所在行号；缺失项名"
+    how_to_verify: "grep 同义词：时区/UTC/GMT/CST/+08/东八区/夏令时/DST/自然日/存储时间/展示时间"
+
+  - id: C-02
+    group: C. 时间·对象定义清晰
+    title: 相对时间必须给锚点与换算规则
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 用 banned_words.yaml 的 relative_time_words 扫描。
+      2. 每处命中检查同段（命中行 ±5 行）是否给出：锚点（相对什么时间点）+ 换算规则（跨周末/跨月如何处理）。
+      3. 记录无锚点的命中行。
+    fail_when: 存在无锚点的相对时间表达
+    evidence_form: "命中行号 + 缺失的锚点/换算规则"
+    how_to_verify: "词表 grep + 同段落定位"
+
+  - id: C-03
+    group: C. 时间·对象定义清晰
+    title: 时间格式与时精度声明
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 检查是否声明格式模板（如 yyyy-MM-dd HH:mm:ss）、是否含时区、最小精度（秒/毫秒）。
+      2. 检查数据模型/接口字段表中的时间字段是否逐个标注类型（date/datetime/timestamp/long 时间戳）。
+    fail_when: 格式或精度未声明，或存在未标注类型的时间字段
+    evidence_form: "声明位置；未标注字段名与行号"
+    how_to_verify: "字段表逐行时间类型列非空检查"
+
+  - id: C-04
+    group: C. 时间·对象定义清晰
+    title: 周期边界规则明确（首尾/跨期/闰年/月末）
+    severity: BLOCK
+    applies_when: PRD 含周期类规则（命中 defines.周期词）
+    pass_check: |
+      1. 用 defines.周期词扫描出所有周期规则。
+      2. 每条规则检查是否声明：是否含首尾时刻、跨日/跨月/跨年切分、闰年 2/29 归属、月末 30/31 天处理。
+      3. 未声明的属性必须在全局约定或该规则处找到。
+    fail_when: 任一周期规则存在未声明属性
+    evidence_form: "规则行号 + 未声明属性名"
+    how_to_verify: "周期词 grep 后逐条核对四属性"
+
+  - id: C-05
+    group: C. 时间·对象定义清晰
+    title: 时间量四要素（数值+单位+适用条件+测量方法）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取所有带 defines.时间量单位 的数值（超时、TTL、SLA、RT、延迟、重试窗口、限流窗口）。
+      2. 每条检查四要素是否齐全：数值、单位、适用条件、测量方法。
+      3. 缺任一要素记 FAIL，写明缺哪个。
+    fail_when: 存在缺要素的时间量
+    evidence_form: "时间量原文 + 行号 + 缺失要素"
+    how_to_verify: "数值+单位正则扫描后逐条核对"
+
+  - id: C-06
+    group: C. 时间·对象定义清晰
+    title: 业务实体三要素（定义/唯一标识/归属 Owner）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 枚举 PRD 涉及的业务实体（订单/退款单/账户/内容/席位…）。
+      2. 每个实体核对三要素：唯一定义位置、唯一标识字段及 ID 生成规则、归属 Owner（谁创建、谁可改写）。
+      3. 三要素齐全判 PASS；任一缺失判 FAIL 并点名。
+    fail_when: 任一实体三要素缺失
+    evidence_form: "实体名 + 缺失要素 + 相关行号"
+    how_to_verify: "实体清单 × 三要素 核对表"
+
+  - id: C-07
+    group: C. 时间·对象定义清晰
+    title: 角色与动作主语无歧义
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取角色清单（含同名角色，如两个"管理员"）。
+      2. 抽取所有被动句与"由 X 触发/审核/确认"句式。
+      3. 每个动作主语核对是否可唯一解析为一个主体（角色+权限定义）。
+    fail_when: 存在不可唯一解析的动作主语，或同名角色指代多主体且无区分
+    evidence_form: "句式行号 + 歧义角色名"
+    how_to_verify: "按角色关键词 grep，检查是否出现未加区分的前缀/限定"
+
+  - id: C-08
+    group: C. 时间·对象定义清晰
+    title: 集合/数量对象的基数与边界
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 扫描 `列表/批量/全部/若干/多个/所有/一组`。
+      2. 每处核对是否声明：基数上限、空态行为、单条行为、批量与单条语义是否一致。
+    fail_when: 存在未声明边界的集合对象
+    evidence_form: "命中行号 + 缺失的边界项"
+    how_to_verify: "关键词 grep + 同段边界声明核对"
+
+  - id: C-09
+    group: C. 时间·对象定义清晰
+    title: 领域词汇定义含判定条件与反例
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 取术语表全部词条。
+      2. 每条核对：定义是否独立成句（不循环指代）、是否给出"满足什么条件算 X"、是否给出"什么不算 X"（排除项）。
+      3. 三条件全满足判 PASS。
+    fail_when: 存在缺判定条件或缺反例的术语定义
+    evidence_form: "词条名 + 缺失项（判定条件/反例）"
+    how_to_verify: "术语表逐行核对，缺反例的词条列入 FAIL 清单"
+
+  # ==================== D. 缩写与专有名词 ====================
+  - id: D-01
+    group: D. 缩写与专有名词
+    title: 缩写/专有名词全部登记在术语表且首次出现给全称
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取集合 A：正文中出现的缩写（≥2 位大写字母、驼峰式专名、带"-"/"_"的系统名）。
+      2. 抽取集合 B：术语表词条 key。
+      3. 计算 A - B，逐个记录首次出现行号。
+      4. 对 A ∩ B 的词条，核对首次出现处是否给出全称或指向术语表。
+      5. 白名单：defines 或术语表中显式声明的通用缩写不计入 A。
+    fail_when: A - B 非空，或存在首次出现未给全称/未指向术语表的条目
+    evidence_form: "未登记缩写 + 行号"
+    how_to_verify: "大写缩写正则抽取后与术语表 key 集合做差"
+
+  - id: D-02
+    group: D. 缩写与专有名词
+    title: 术语表反向覆盖（词条都被正文使用）
+    severity: INFO
+    applies_when: 始终
+    pass_check: |
+      1. 计算 B - A（术语表有、正文未使用）。
+      2. 命中词条逐个记录。
+      3. 允许保留：显式标注"来源 MRD/知识库"的词条。
+    fail_when: 存在既未使用又无来源标注的词条
+    evidence_form: "未使用词条清单"
+    how_to_verify: "术语表 key 逐个在正文 grep 命中次数"
+
+  - id: D-03
+    group: D. 缩写与专有名词
+    title: 一词一义（不重复定义、不同术语不指同一概念）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 统计每个 key 的定义条数。
+      2. 对任意两个词条定义做语义比对，判断是否指同一概念。
+    fail_when: 同一 key 有多个定义；或不同 key 指同一概念（与 B-02 互补）
+    evidence_form: "冲突 key 与各自定义行号"
+    how_to_verify: "术语表重复 key 检查 + 定义相似度人工复核清单"
+
+  - id: D-04
+    group: D. 缩写与专有名词
+    title: 外部专有名词标注来源与版本
+    severity: WARN
+    applies_when: PRD 引用第三方产品/API/法规条款/内部系统名
+    pass_check: |
+      1. 抽取外部专名清单。
+      2. 每个核对是否标注：出处（文档名/URL/条款号）+ 版本或生效日期。
+    fail_when: 存在无出处或无版本的外部专名
+    evidence_form: "专名 + 缺失的出处/版本"
+    how_to_verify: "外部专名清单逐条核对引用格式"
+
+  - id: D-05
+    group: D. 缩写与专有名词
+    title: 新命名不与仓库/知识库既有命名冲突
+    severity: WARN
+    applies_when: 存在可访问的项目仓库或知识库
+    pass_check: |
+      1. 抽取 PRD 新增的表名、字段名、Topic 名、枚举值、服务名。
+      2. 逐个在仓库与 .aisdd/knowledges/ 中 grep 同名。
+      3. 同名且语义不同 → FAIL；同名且为沿用 → PASS。
+    fail_when: 存在同名异义的命名冲突
+    evidence_form: "冲突名 + 仓库 文件:行号"
+    how_to_verify: "名称逐个 grep 仓库与知识库，比对语义"
+
+  # ==================== E. 语言无歧义 ====================
+  - id: E-01
+    group: E. 语言无歧义
+    title: 需求主句禁用模糊量词
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 用 banned_words.yaml 的 vague_quantifiers 扫描全文。
+      2. 仅对"需求主句"判 FAIL（功能描述/业务规则/验收标准/接口与字段说明段落）；术语表定义行、举例说明行、变更说明行不计入。
+      3. 命中处若已改写为"数值+单位+测量方法+环境"，改写文本位置作为 PASS 证据。
+    fail_when: 需求主句中存在命中
+    evidence_form: "命中词 + 行号 + 所在段落类型"
+    how_to_verify: "词表 grep（词表由本文件引用，扩充词表只改 banned_words.yaml）"
+
+  - id: E-02
+    group: E. 语言无歧义
+    title: 模态动词三档统一
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 用 banned_words.yaml 的 vague_modals 扫描（这些词必须替换为 必须/禁止/建议/允许 四档之一）。
+      2. 检查模态使用是否遵守映射：必须=强制、禁止=强制反向、建议=推荐、允许=可选。
+      3. 每个"允许"项核对是否给出默认行为（不选时的表现）。
+    fail_when: 存在模糊模态命中；或存在无默认行为的"允许"项
+    evidence_form: "命中词 + 行号 + 缺失默认行为的允许项"
+    how_to_verify: "词表 grep + 允许项默认行为核对"
+
+  - id: E-03
+    group: E. 语言无歧义
+    title: 逻辑连接无歧义
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 逐句扫描连接词：`和/或`、`A 或 B 或两者`、单独用作"或"的 `/`、一句中出现 ≥2 个 `或`。
+      2. 对每个 `或` 核对：各分支是否都有明确结果（互斥或有组合语义）。
+    fail_when: 存在歧义连接表达
+    evidence_form: "句式原文 + 行号 + 歧义类型"
+    how_to_verify: "grep `和/或`；按句切分统计 `或` 出现次数 >1 的句子"
+
+  - id: E-04
+    group: E. 语言无歧义
+    title: 例举与穷举显式区分
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 扫描 `如/例如/比如/诸如/等/…等`。
+      2. 每处命中核对：是否标注"举例，非穷举"，或改写为封闭枚举（以"仅限以下 N 项"结尾）。
+    fail_when: 存在未标注且未封闭的例举
+    evidence_form: "命中行号 + 未标注项"
+    how_to_verify: "词表 grep 后逐条核对标注"
+
+  - id: E-05
+    group: E. 语言无歧义
+    title: 否定式需求必须配正向可测断言
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 扫描需求主句中的否定表达（不限制/无需/不做校验/不受影响/没有上限）。
+      2. 每个否定项核对是否存在对应正向可测断言（可断言的期望状态或值）。
+    fail_when: 存在无正向断言的否定式需求
+    evidence_form: "否定句行号 + 缺失的正向断言"
+    how_to_verify: "否定词 grep + 同节正向断言查找"
+
+  - id: E-06
+    group: E. 语言无歧义
+    title: 条件句必须有默认分支
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取所有条件结构（如果/当/若/在…情况下）。
+      2. 每个结构核对：是否有 else 分支或显式"其他情况保持不变/不适用"。
+      3. 多条件时核对条件组合是否穷举或标注"未列组合按默认处理"。
+    fail_when: 存在缺省分支的条件句
+    evidence_form: "条件句行号 + 缺失分支说明"
+    how_to_verify: "条件词 grep 后逐条核对 else 表达"
+
+  - id: E-07
+    group: E. 语言无歧义
+    title: 指代可唯一解析
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 扫描 `该/其/此/它/上述/相关/对应/本`。
+      2. 对每处命中尝试回溯唯一先行词；若候选 ≥2 个即记 FAIL 并列出候选。
+    fail_when: 存在无法唯一解析的指代
+    evidence_form: "命中行号 + 候选指代对象"
+    how_to_verify: "指代词 grep + 前 1-2 句主语回查"
+
+  # ==================== F. 顺序与跨文档 ====================
+  - id: F-01
+    group: F. 顺序与跨文档
+    title: 版本差异全部显式登记（禁止静默删除/改写）
+    severity: BLOCK
+    applies_when: 存在前序版本文件或 PRD 声明版本号 > 1.0.0
+    pass_check: |
+      1. 与前序版本逐节 diff。
+      2. 每条差异核对是否有 `【新增】/【修改】/【删除】` 标注 + 修订历史行 + 变更理由。
+    fail_when: 存在未登记或未给理由的差异（静默删除尤其严重）
+    evidence_form: "差异位置 + 未登记类型"
+    how_to_verify: "diff 条数与修订历史表条数比对"
+
+  - id: F-02
+    group: F. 顺序与跨文档
+    title: 期次/里程碑依赖无环且日期自洽
+    severity: BLOCK
+    applies_when: PRD 含多期/多里程碑/依赖排期
+    pass_check: |
+      1. 抽取依赖三元组（前置, 后置, 日期）。
+      2. 拓扑排序检查是否存在环。
+      3. 检查后置开始时间 ≥ 前置完成时间。
+      4. 检查各期时间区间与文档声明的前置条件不矛盾（无过去日期被描述为未来计划，判定日期取本次评审时间）。
+    fail_when: 有环、日期矛盾或违反前置条件
+    evidence_form: "依赖三元组 + 矛盾点行号"
+    how_to_verify: "环检测清单 + 日期比较逐条列出"
+
+  - id: F-03
+    group: F. 顺序与跨文档
+    title: 跨文档时间口径一致
+    severity: BLOCK
+    applies_when: PRD 引用其他已锁定文档（MRD/前序 PRD/已定接口契约/数据字典）
+    pass_check: |
+      1. 读取被引用文档的时间口径声明（C-01/C-03 同类信息）。
+      2. 与 PRD 声明比对（时区、格式、精度）。
+    fail_when: 口径不一致（如 PRD 用 UTC、契约用本地时）
+    evidence_form: "两侧声明的行号与内容"
+    how_to_verify: "时间口径声明对照表"
+
+  - id: F-04
+    group: F. 顺序与跨文档
+    title: 流程顺序与状态机不冲突
+    severity: BLOCK
+    applies_when: PRD 同时含流程图与状态图
+    pass_check: |
+      1. 把流程图节点/边与状态图状态/转移做双向映射。
+      2. 核对：转移是否全覆盖、是否存在不可达状态、回退与并发路径是否有定义。
+    fail_when: 存在无法映射的节点或转移
+    evidence_form: "不可映射元素 + 各自定义位置行号"
+    how_to_verify: "双向差集（图→状态、状态→图）"
+
+  - id: F-05
+    group: F. 顺序与跨文档
+    title: 不违背事实与已定约束
+    severity: BLOCK
+    applies_when: PRD 含外部事实陈述、约束引用或对既有能力的断言
+    pass_check: |
+      1. 用 defines.外部事实词 扫描，抽取所有事实/约束/既有能力表述。
+      2. 每个事实核对四要素：来源（文件/URL/条款号）、获取方式、核对日期、可复核路径。
+      3. 对"声称已具备/已上线"的能力，若未验证则必须显式标注"未验证，由 X 在 Y 前确认"。
+      4. 检查与时间线相关的事实矛盾（法规生效日晚于功能上线日、依赖服务已下线等），列出比对项。
+    fail_when: 存在无来源事实、无标注的未验证能力断言，或事实矛盾
+    evidence_form: "事实表述行号 + 来源或缺失项"
+    how_to_verify: "事实清单逐条回溯来源路径"
+
+  # ==================== G. 结合项目仓库评估 ====================
+  - id: G-01
+    group: G. 结合项目仓库评估
+    title: 仓库/知识库可用性显式声明
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 检查仓库路径与 .aisdd/knowledges/INDEX.md 是否可访问。
+      2. 可访问 → 继续 G-02..G-10。
+      3. 不可访问 → G-02..G-09 一律判 NA，reason 统一写"仓库不可访问，本组未评估"，且必须在评审报告"未评估风险披露"节显式提示用户；此时 flow_decision 最高只能 CONDITIONAL。
+    fail_when: 存在可访问仓库但把 G 组当作默认通过（未逐条评估）
+    evidence_form: "仓库路径 + INDEX.md 是否存在"
+    how_to_verify: "ls 路径存在性检查"
+
+  - id: G-02
+    group: G. 结合项目仓库评估
+    title: 现状陈述与仓库实现相符
+    severity: BLOCK
+    applies_when: 存在可访问仓库，且 PRD 含现状陈述
+    pass_check: |
+      1. 抽取 PRD 中所有"现有/当前/已有/目前/已上线/已具备"关于功能、字段、状态、配置、接口的陈述。
+      2. 每条以陈述中的表名/枚举/配置项/接口路径为关键词在仓库检索并打开定位。
+      3. 每条记录：PRD 行号 → 仓库 `文件:行号` 证据 → 相符/不符。
+    fail_when: 存在与代码不符的现状陈述，或存在无任何仓库证据的"现有…"陈述
+    evidence_form: "PRD 行号 + 仓库 文件:行号"
+    how_to_verify: "逐条陈述的 grep + Read 定位可复现"
+
+  - id: G-03
+    group: G. 结合项目仓库评估
+    title: 数据模型兼容（重名/类型/语义/枚举）
+    severity: BLOCK
+    applies_when: 存在可访问仓库，且 PRD 新增或修改字段
+    pass_check: |
+      1. 定位既有模型定义（实体类 / DDL / Mapper / 数据字典）。
+      2. 比对 PRD 新增/修改字段：是否重名、类型是否冲突、既有字段语义是否被改变、枚举值是否未定义。
+      3. 冲突项若属需求变更，走 G-10 豁免，本条判 NA 并引用豁免条目。
+    fail_when: 存在冲突且无迁移方案或无豁免登记
+    evidence_form: "字段名 + 既有定义 文件:行号"
+    how_to_verify: "字段逐个在实体/DDL 中检索比对"
+
+  - id: G-04
+    group: G. 结合项目仓库评估
+    title: 状态机兼容（重复态/不可达/回退补偿）
+    severity: BLOCK
+    applies_when: 存在可访问仓库，且 PRD 新增状态或流转
+    pass_check: |
+      1. 定位既有状态枚举与流转表（枚举类 / 状态配置 / 知识库状态文档）。
+      2. 比对：新增态是否与既有态重复、是否不可达、转移条件是否与既有转移冲突、删除/变更态是否给回退或补偿路径。
+      3. 属需求变更的走 G-10 豁免，本条判 NA。
+    fail_when: 存在矛盾且无豁免登记
+    evidence_form: "冲突态/转移 + 既有定义 文件:行号"
+    how_to_verify: "状态集合与转移集合双向差集"
+
+  - id: G-05
+    group: G. 结合项目仓库评估
+    title: 接口契约不破坏既有语义
+    severity: BLOCK
+    applies_when: 存在可访问仓库，且 PRD 改动既有接口
+    pass_check: |
+      1. 定位既有契约（OpenAPI / 契约 yaml / DTO / proto）。
+      2. 核对：是否修改既有字段类型或语义、新增必填字段是否给老流量默认值或版本策略、破坏性变更是否标注版本与迁移方案。
+      3. 属需求变更的走 G-10 豁免，本条判 NA。
+    fail_when: 存在未标注版本策略或无默认值的破坏性变更
+    evidence_form: "接口名+字段 + 既有契约 文件:行号"
+    how_to_verify: "契约 diff（字段名/类型/required 三列比对）"
+
+  - id: G-06
+    group: G. 结合项目仓库评估
+    title: 重复实现检测（已有能力须复用或说明）
+    severity: WARN
+    applies_when: 存在可访问仓库
+    pass_check: |
+      1. 抽取 PRD 新增的通用能力（校验器/幂等/限流/重试/日志/脱敏/缓存封装/分布式锁）。
+      2. 在仓库与知识库中按能力关键词搜索既有实现或中间件依赖（含 pom/package.json 中的现成组件）。
+      3. 命中处核对 PRD 是否声明"复用 X"或"另建，理由 Y"。
+      4. 属需求方向调整的走 G-10 豁免。
+    fail_when: 命中既有实现但 PRD 既未声明复用也未给另建理由
+    evidence_form: "能力名 + 既有实现 文件:行号"
+    how_to_verify: "能力关键词 grep 清单 + PRD 声明位置"
+
+  - id: G-07
+    group: G. 结合项目仓库评估
+    title: 配置/环境项命名与缺省值不冲突
+    severity: WARN
+    applies_when: 存在可访问仓库，且 PRD 新增配置项
+    pass_check: |
+      1. 定位既有配置（application*.yml / .env 模板 / 配置中心文档）。
+      2. 核对新增配置：命名是否与既有冲突、缺省值是否明确、各环境差异是否说明。
+    fail_when: 存在命名冲突或无缺省值的新增配置
+    evidence_form: "配置名 + 既有配置 文件:行号"
+    how_to_verify: "配置键 grep"
+
+  - id: G-08
+    group: G. 结合项目仓库评估
+    title: 影响面清单存在且可验证
+    severity: BLOCK
+    applies_when: 存在可访问仓库
+    pass_check: |
+      1. 核对 PRD 是否含"影响范围/影响面"清单（模块/接口/数据表/测试）。
+      2. 清单每项在仓库或知识库中验证存在（路径可达或文件存在）。
+      3. 漏报核对（反向）：抽取 PRD 引用的数据模型名与接口路径所属模块，检查这些模块是否都出现在清单中。
+    fail_when: 清单缺失；存在无法验证的清单项；或存在未列入清单的被影响模块
+    evidence_form: "清单位置 + 各项验证路径"
+    how_to_verify: "清单项逐个 ls/grep；反向按 PRD 引用名定位模块再比对清单"
+
+  - id: G-09
+    group: G. 结合项目仓库评估
+    title: 引用的接口/服务/字段真实存在
+    severity: BLOCK
+    applies_when: 存在可访问仓库，且 PRD 引用既有接口/服务/字段
+    pass_check: |
+      1. 抽取 PRD 中所有对外部既有接口、服务、字段、Topic 的引用。
+      2. 逐个在仓库定位（路径+方法+字段名+版本一致）。
+    fail_when: 存在悬空引用（找不到定义）
+    evidence_form: "引用原文行号 + 定位到的 文件:行号"
+    how_to_verify: "引用名逐个 grep"
+
+  - id: G-10
+    group: G. 结合项目仓库评估
+    title: 冲突豁免登记（需求变更/方向修改通道）
+    severity: BLOCK
+    applies_when: G-03..G-07 或 G-09 存在任一冲突
+    pass_check: |
+      1. 收集 G 组全部冲突项。
+      2. 每项核对 PRD 是否附"需求变更说明"四要素：原因、决策人、日期、影响范围。
+      3. 无冲突时判 NA（reason 写"G 组无冲突"）。
+    fail_when: 存在冲突但无豁免说明，或豁免说明缺任一要素
+    evidence_form: "冲突项 + 变更说明所在行号"
+    how_to_verify: "冲突清单与变更说明条目一一对应"
+
+  # ==================== H. 可验收·可测试 ====================
+  - id: H-01
+    group: H. 可验收·可测试
+    title: 每个功能点都有四元组验收标准
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 抽取功能点清单。
+      2. 每个功能点核对至少 1 条验收标准，且含四元组：触发条件、可观测的主体与动作、可断言的预期结果、环境/数据前置。
+      3. 缺任一元素点名该元素。
+    fail_when: 存在无验收标准的功能点，或验收标准缺任一元素
+    evidence_form: "功能点 ID + 验收标准行号 + 缺失元素"
+    how_to_verify: "功能点 × 四元组 核对表"
+
+  - id: H-02
+    group: H. 可验收·可测试
+    title: 非功能需求量化（六要素）
+    severity: BLOCK
+    applies_when: PRD 含性能/安全/可用性/合规类 NFR
+    pass_check: |
+      1. 性能类每条核对六要素：数值、单位、百分位（P50/P95/P99）、负载条件、测量方法、环境。
+      2. 安全/合规类核对是否落到可审计条目（具体控制点 + 验证方式），不接受"符合安全要求"式表述。
+    fail_when: 存在缺要素的 NFR
+    evidence_form: "NFR 原文行号 + 缺失要素"
+    how_to_verify: "NFR 清单 × 六要素 核对表"
+
+  - id: H-03
+    group: H. 可验收·可测试
+    title: 边界与异常路径有定义
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 对每个功能点跑 defines.异常场景清单（空态/单条/批量上限/失败/超时/重试/幂等/并发/回退）。
+      2. 逐项核对是否有定义；确实不适用的项必须写明不适用理由。
+    fail_when: 存在未定义且未给理由的异常场景
+    evidence_form: "功能点 ID + 缺失场景名"
+    how_to_verify: "功能点 × 异常清单 矩阵，空格即 FAIL"
+
+  - id: H-04
+    group: H. 可验收·可测试
+    title: 需求可独立验证且不绑定实现
+    severity: WARN
+    applies_when: 始终
+    pass_check: |
+      1. 逐条需求尝试映射到至少一个可独立执行的测试用例（不依赖其他需求的组合验证）。
+      2. 检查需求主句是否混入实现绑定（指定具体框架/类名/私有方法/存储选型）。
+    fail_when: 存在必须与别条合并才能验证的需求，或需求主句混入实现细节
+    evidence_form: "需求 ID + 无法独立验证的原因/实现绑定词"
+    how_to_verify: "需求→用例映射表 + 实现词 grep"
+
+  # ==================== I. 争议裁决与留痕 ====================
+  - id: I-01
+    group: I. 争议裁决与留痕
+    title: 争议项四要素（结论+负责人+日期+落点）
+    severity: BLOCK
+    applies_when: 存在争议项/待确认项（B-06 命中并转来的项也在此评估）
+    pass_check: |
+      1. 抽取全部争议项（含 `[待确认]`、`@某人`、"待与 X 对齐"）。
+      2. 每项核对四要素：结论、负责人、日期、落点（写入哪一节）。
+    fail_when: 存在缺任一要素的争议项
+    evidence_form: "争议项行号 + 缺失要素"
+    how_to_verify: "争议项清单 × 四要素 核对表"
+
+  - id: I-02
+    group: I. 争议裁决与留痕
+    title: 未决项必须归类（已决策待办 / 已披露不修）
+    severity: BLOCK
+    applies_when: 存在未决项
+    pass_check: |
+      1. 对每个未决项核对归类标签：
+         - `已决策-待办`：必须有 owner + 日期；
+         - `已披露不修`：必须写明下游谁承担该风险及承担方式。
+      2. 无冲突/无未决项时判 NA（reason 写"无未决项"）。
+    fail_when: 存在既无 owner+日期、也无风险承担方的未决项
+    evidence_form: "未决项行号 + 归类标签或缺失"
+    how_to_verify: "未决项清单逐个核对标签"
+
+  - id: I-03
+    group: I. 争议裁决与留痕
+    title: 多角色分歧收敛为唯一结论
+    severity: BLOCK
+    applies_when: 存在 ≥2 个角色评审意见且出现分歧（Phase 3 后评估本条）
+    pass_check: |
+      1. 从 prd_review_discussion.md 抽取分歧项。
+      2. 每个分歧核对是否收敛为唯一结论并标注裁决人。
+      3. 单角色执行评审时判 NA（reason 写"本次为单角色评审，无分歧"）。
+    fail_when: 存在未收敛分歧，或收敛了但无裁决人
+    evidence_form: "分歧主题 + 决议所在行号 + 裁决人"
+    how_to_verify: "讨论记录分歧节与决议节条数比对"
+
+  # ==================== J. 流转门禁（沿用现有规则） ====================
+  - id: J-00
+    group: J. 流转门禁
+    title: 权重与 score_weights 一致性（先算后判）
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      1. 取 prd_review.json 的 scores.*.weight。
+      2. 与本文件 score_weights 比对。
+      3. 不等 → 记录为配置漂移 FAIL（评分不可信，总分需按本文件权重重算）。
+    fail_when: 权重与 score_weights 不一致
+    evidence_form: "两组权重值与来源行号"
+    how_to_verify: "权重逐项数值比对"
+
+  - id: J-01
+    group: J. 流转门禁
+    title: 加权总分达到通过阈值
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      总分 = Σ(维度分 × score_weights)，按本文件 score_weights 计算。
+      阈值：>= 8.0 判 PASS；7.5~8.0 判 FAIL 且 reason 标注"有条件通过，不算合格"；< 7.5 判 FAIL。
+    fail_when: 总分 < 8.0
+    evidence_form: "五维分数与总分计算过程"
+    how_to_verify: "按 score_weights 复算总分"
+
+  - id: J-02
+    group: J. 流转门禁
+    title: PRD 已锁定
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "检查 .aisdd/workspaces/<session>/prd_final.lock.md 存在，或 prd.md 内 status ∈ {LOCKED, CONFIRMED}；两者皆无判 FAIL"
+    fail_when: PRD 未锁定
+    evidence_form: "lock 文件路径或 status 行号"
+    how_to_verify: "ls + grep status"
+
+  - id: J-03
+    group: J. 流转门禁
+    title: 评审报告已落盘
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "检查 review_reports/prd_review.json 存在且 JSON 可解析、关键字段（total_score/status）非空"
+    fail_when: 文件缺失、解析失败或关键字段为空
+    evidence_form: "文件路径 + 字段值"
+    how_to_verify: "JSON 解析 + 字段存在性检查"
+
+  - id: J-04
+    group: J. 流转门禁
+    title: Git 工作区干净
+    severity: BLOCK
+    applies_when: 评审在 git 仓库中执行
+    pass_check: "git status --porcelain 为空判 PASS；非空判 FAIL 并提示用户提交或 stash；非 git 仓库判 NA"
+    fail_when: 存在未提交改动
+    evidence_form: "命令输出摘要"
+    how_to_verify: "git status --porcelain 复跑"
+
+  # ==================== S. 自检门禁（校验门禁本身） ====================
+  - id: S-01
+    group: S. 自检门禁
+    title: 核心门禁覆盖率 100%
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "核对 prd_gate_result.json 的 gates[] id 集合 ⊇ core_gates；缺失的逐个点名"
+    fail_when: 覆盖率 < 100%
+    evidence_form: "缺失 gate_id 清单"
+    how_to_verify: "gates[].id 与 core_gates 差集"
+
+  - id: S-02
+    group: S. 自检门禁
+    title: 全量门禁逐条留痕
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "核对 gates[] 覆盖本文件全部 gate id（含非 core）；且每条 BLOCK 结果的 evidence 与 how_to_verify 非空"
+    fail_when: 存在未评估门禁，或 BLOCK 结果缺 evidence/how_to_verify
+    evidence_form: "未评估 gate_id 清单 / 缺证据的 gate_id"
+    how_to_verify: "gates[].id 与本文件 id 全集差集；再检查 evidence 字段非空"
+
+  - id: S-03
+    group: S. 自检门禁
+    title: BLOCK FAIL 全部登记为阻塞性问题
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "block_fail[] 必须等于所有 result=FAIL 且 severity=BLOCK 的 id 集合（逐项核对，双向包含）"
+    fail_when: 存在 BLOCK FAIL 未登记，或登记了非 BLOCK FAIL 的项
+    evidence_form: "差集结果"
+    how_to_verify: "两个集合比对"
+
+  - id: S-04
+    group: S. 自检门禁
+    title: flow_decision 与判据一致
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: |
+      PASS ⟺ block_fail 为空 且 J-01 为 PASS 且 J-02 为 PASS 且 J-03 为 PASS 且 warn_fail 数 ≤ max_warn_fail 且 G 组已全部评估（G-01 为 PASS 且 G-02..G-10 无 NA-by-unavailable）。
+      仅 G 组因仓库不可访问而 NA 时 → CONDITIONAL。
+      warn_fail 数 > max_warn_fail 时 → 最高 CONDITIONAL。
+      其余 → BLOCK。
+    fail_when: flow_decision 与上述规则推出的值不等
+    evidence_form: "推演过程（各条件取值）"
+    how_to_verify: "按规则重算 flow_decision 并比对"
+
+  - id: S-05
+    group: S. 自检门禁
+    title: 状态行格式与必填项合法
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "每条 gates[] 记录必须含 id/result/severity/evidence/reason/how_to_verify；result 必须属于 result_enum；NA 必须有非空 reason；WARN FAIL 必须有处理建议"
+    fail_when: 存在缺字段或枚举外的值
+    evidence_form: "非法记录 id 清单 + 缺失字段"
+    how_to_verify: "字段存在性与枚举校验逐条遍历"
+
+  - id: S-06
+    group: S. 自检门禁
+    title: 产物文件自检通过
+    severity: BLOCK
+    applies_when: 始终
+    pass_check: "prd_gate_result.json 可解析、gate_schema_version 与本文件一致、counts 统计与 gates[] 实际统计相符、evaluated_at 非空"
+    fail_when: 任一不符
+    evidence_form: "不符项"
+    how_to_verify: "重新解析文件并复算 counts"
+
+score_weights:
+  architecture: 0.35
+  testability: 0.25
+  feasibility: 0.25
+  business_consistency: 0.10
+  non_functional: 0.05
+
+flow_rules:
+  pass: "block_fail 为空 且 J-01/J-02/J-03 全 PASS 且 warn_fail 数 <= max_warn_fail 且 G 组已全部评估 → flow_decision=PASS，可进入 tech-generate"
+  conditional: "以下任一成立 → CONDITIONAL（不得直接进入 tech-generate，需人工确认）：warn_fail 数 > max_warn_fail；总分 7.5~8.0；G 组因仓库不可访问整体 NA"
+  block: "block_fail 非空，或 J-01/J-02/J-03 任一 FAIL → BLOCK，必须修订 PRD 后重新评审"
