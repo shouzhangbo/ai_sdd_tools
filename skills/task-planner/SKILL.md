@@ -1,7 +1,7 @@
 ---
 skillId: task-planner
 name: 任务拆分与执行计划
-version: 3.0.0
+version: 3.1.0
 description: V3.0架构的核心。使用高级SOTA模型将锁定后的技术文档拆分为极细粒度、低依赖、可并行、可断点续跑的任务清单。每个任务精确关联自己需要的最小上下文(文档切片),避免不必要的上下文膨胀。支持测试驱动开发,代码生成时同步生成单测并执行验证。
 trigger:
   - tech_design_final.lock.md 生成并通过评审后自动触发
@@ -447,11 +447,17 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
                 "reason": f"{task_type} 类型任务需要遵循 {language} 编码规范"
             })
 
-    # Java 额外观范：日志、Spring 与中间件（Redis/Kafka/MyBatis）
+    # Java 额外规范：日志、Spring/Spring Boot、并发、WebFlux 与中间件（Redis/Kafka/MyBatis）
     if language == "java" and task_type in ["implementation", "definition", "feature"]:
         specs.append({"name": "Java 日志打印规范", "path": "specification/java_logging_specification.md", "reason": "Java 实现类任务需要遵循日志打印规范"})
         specs.append({"name": "Spring 开发规范", "path": "specification/java_spring_specification.md", "reason": "Java 实现类任务需要遵循 Spring 框架规范"})
+        specs.append({"name": "Spring Boot 工程规范", "path": "specification/java_springboot_specification.md", "reason": "Spring Boot 项目需要遵循配置绑定、数据层事务、Actuator、优雅停机与外部调用容错规范"})
         specs.append({"name": "Java 中间件集成规范", "path": "specification/java_middleware_specification.md", "reason": "Java 实现类任务涉及 Redis/Kafka/MyBatis 时遵循中间件集成规范"})
+        # 按任务特征追加：并发/异步 → 并发规范；响应式 → WebFlux 规范
+        if any(kw in task_description for kw in ["线程池", "并发", "异步", "队列", "BlockingQueue", "CompletableFuture", "虚拟线程", "并行"]):
+            specs.append({"name": "Java 并发与线程池规范", "path": "specification/java_concurrency_specification.md", "reason": "任务涉及线程池/队列/异步编排，必须遵循并发专项规范"})
+        if any(kw in task_description for kw in ["WebFlux", "Reactor", "响应式", "Mono", "Flux", "R2DBC", "背压"]):
+            specs.append({"name": "Spring WebFlux 响应式规范", "path": "specification/java_webflux_specification.md", "reason": "任务为响应式实现，必须遵循非阻塞与背压/错误处理规范"})
 
     # 2. 数据库规范
     if task_type == "database" or "数据库" in task_description or "DDL" in task_description:
@@ -984,7 +990,9 @@ def quick_verify_completed_task(task_id, task_state):
       "description": "根据任务类型自动检测需要加载的规范",
       "rules": [
         "if type=database → include mysql_specification.md",
-        "if type=implementation AND language=java → include java_basic_specification.md + java_ai_constraints.md + java_logging_specification.md + java_spring_specification.md",
+        "if type=implementation AND language=java → include java_basic_specification.md + java_ai_constraints.md + java_logging_specification.md + java_spring_specification.md + java_springboot_specification.md",
+        "if task involves 线程池/并发/异步/队列/CompletableFuture/虚拟线程 AND language=java → additionally include java_concurrency_specification.md",
+        "if task involves WebFlux/Reactor/Mono/Flux/R2DBC/背压 AND language=java → additionally include java_webflux_specification.md",
         "if task involves logging → include logging_specification.md",
         "if task involves api design → include tech_specification.md"
       ]
@@ -997,7 +1005,7 @@ def quick_verify_completed_task(task_id, task_state):
 
 | 任务类型 | 语言/技术 | 必须加载的规范文档 | 可选规范 |
 |---------|----------|------------------|---------|
-| `implementation` | Java | `java_basic_specification.md`, `java_ai_constraints.md` | `java_logging_specification.md`, `java_spring_specification.md` |
+| `implementation` | Java | `java_basic_specification.md`, `java_ai_constraints.md` | `java_logging_specification.md`, `java_spring_specification.md`, `java_springboot_specification.md`（Spring Boot 项目必选）, `java_concurrency_specification.md`（线程池/队列/异步任务必选）, `java_webflux_specification.md`（响应式任务必选）, `java_middleware_specification.md` |
 | `implementation` | Python | `python_specification.md` | `logging_specification.md` |
 | `implementation` | Node.js | `js_specification.md` | `logging_specification.md` |
 | `database` | MySQL | `mysql_specification.md` | - |

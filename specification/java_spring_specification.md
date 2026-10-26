@@ -1,14 +1,20 @@
 ---
-name: Spring / Spring MVC / Spring Boot 开发规范
-version: 1.0.0
-description: 覆盖 Spring 依赖注入、Bean 配置、事务管理、Spring MVC 控制器与拦截器、Spring Boot 项目结构与配置管理等规范，为 AI Agent 生成代码提供正反例对照。约束等级分为三级：【强制】（必须遵守）、【推荐】（尽量遵守）、【参考】（可选参考）。
+name: Spring / Spring MVC 开发规范
+version: 1.1.0
+description: 覆盖 Spring 依赖注入、Bean 配置、事务管理、Spring MVC 控制器、请求映射、参数接收、拦截器与过滤器的规范，为 AI Agent 生成代码提供正反例对照。Spring Boot 工程约束见 java_springboot_specification.md，WebFlux 响应式约束见 java_webflux_specification.md，线程池与并发约束见 java_concurrency_specification.md。约束等级分为三级：【强制】（必须遵守）、【推荐】（尽量遵守）、【参考】（可选参考）。
 ---
 
-# Spring / Spring MVC / Spring Boot 开发规范
+# Spring / Spring MVC 开发规范
 
 ## 前言
 
-本规范覆盖 Spring Framework 依赖注入与事务管理、Spring MVC 控制器与拦截器、Spring Boot 项目结构与配置管理，为 AI Agent 生成代码提供正反例对照。
+本规范覆盖 Spring Framework 依赖注入与事务管理、Spring MVC 控制器与拦截器，为 AI Agent 生成代码提供正反例对照。
+
+以下专项内容**不在本文件维护**，冲突处以专项规范为准：
+
+- Spring Boot 工程约束（配置绑定与密钥、Bean 与循环依赖、Web 层 Controller 精简与统一响应契约、数据层与 OSIV、Actuator 与探针、优雅停机、外部调用超时与熔断、测试分层、容器化）→ `java_springboot_specification.md`（doc_id: `rule-java-springboot`）
+- Spring WebFlux / Reactor 响应式约束（禁止阻塞事件循环、Scheduler、背压、错误处理、Reactor Context、R2DBC、StepVerifier）→ `java_webflux_specification.md`（doc_id: `rule-java-webflux`）
+- 线程池、队列、CompletableFuture、锁与并发容器、虚拟线程 → `java_concurrency_specification.md`（doc_id: `rule-java-concurrency`）
 
 约束等级分为三级：**【强制】**（必须遵守）、**【推荐】**（尽量遵守）、**【参考】**（可选参考）。
 
@@ -377,106 +383,21 @@ public class CorsFilter implements Filter {
 ```
 
 
-## 三、Spring Boot 规范
+## 三、Spring Boot 规范（已迁移至专项规范）
 
-### 3.1 项目结构规范
-
-**【推荐】采用分层架构组织代码，保持各层职责分离。**
-
-```
-src/main/java/com/example/app/
-├── Application.java
-├── config/                       // 配置类
-│   ├── WebMvcConfig.java
-│   ├── RedisConfig.java
-│   └── KafkaConfig.java
-├── controller/                   // REST 控制器
-│   ├── UserController.java
-│   └── OrderController.java
-├── service/                      // 业务逻辑服务
-│   ├── UserService.java
-│   └── impl/
-│       └── UserServiceImpl.java
-├── repository/                   // 数据访问层
-│   ├── UserRepository.java
-│   └── OrderRepository.java
-├── interceptor/                  // 拦截器
-│   ├── AuthInterceptor.java
-│   └── LogInterceptor.java
-├── model/                        // 数据模型
-│   ├── dto/
-│   ├── entity/
-│   └── vo/
-├── exception/                    // 自定义异常
-│   ├── BusinessException.java
-│   └── GlobalExceptionHandler.java
-└── util/                         // 工具类
-    ├── DateUtils.java
-    └── ValidationUtils.java
-```
-
-### 3.2 配置管理规范
-
-**【推荐】使用 `@ConfigurationProperties` 替代 `@Value` 进行配置绑定。**
-
-**正例：**
-```java
-// ✅ 正确：使用 @ConfigurationProperties
-@ConfigurationProperties(prefix = "file")
-@Component
-@Data
-public class FileProperties {
-    private String uploadPath;
-    private long maxSize;
-    private List<String> allowedTypes;
-}
-```
-
-### 3.3 Controller 层规范
-
-**【强制】Controller 层保持精简，只做请求参数校验和响应封装，业务逻辑下沉到 Service 层。**
-
-**正例：**
-```java
-// ✅ 正确：Controller 只做调度
-@RestController
-@RequestMapping("/api/v1/users")
-@RequiredArgsConstructor
-@Validated
-public class UserController {
-    private final UserService userService;
-    
-    @PostMapping
-    public Result<UserVO> createUser(@Valid @RequestBody UserCreateDTO userDTO) {
-        return Result.success(userService.createUser(userDTO));
-    }
-}
-```
-
-### 3.4 统一响应规范
-
-**【强制】统一 API 响应结构，使用标准 Result 类封装返回结果。**
-
-**正例：**
-```java
-// ✅ 正确：统一响应结构
-@Data
-@AllArgsConstructor
-public class Result<T> {
-    private Integer code;
-    private String message;
-    private T data;
-    
-    public static <T> Result<T> success(T data) {
-        return new Result<>(200, "success", data);
-    }
-    
-    public static <T> Result<T> error(Integer code, String message) {
-        return new Result<>(code, message, null);
-    }
-}
-```
-
+> Spring Boot 工程约束已迁移到 `java_springboot_specification.md`（doc_id: `rule-java-springboot`），本文件不再维护，避免重复与冲突。该专项规范覆盖：
+>
+> - 依赖与 starter 治理、BOM 与版本管理
+> - `@ConfigurationProperties` 配置绑定、profile 策略、密钥外部化
+> - 自动配置与自定义 starter（`AutoConfiguration.imports`）
+> - Bean 设计与循环依赖策略、`@Configuration` 代理模式
+> - Web 层：Boot 应用分层结构、Controller 精简、统一响应契约、全局异常与 `ProblemDetail`、禁止直接返回 JPA 实体
+> - 数据层：OSIV 关闭、Flyway/Liquibase 迁移、`ddl-auto` 取值、事务边界与 `rollbackFor`
+> - Actuator 加固、liveness/readiness 探针、优雅停机与 SIGTERM 预算
+> - 外部调用超时、重试退避与熔断
+> - 测试分层（slice test / Testcontainers / `@MockitoBean`）、安全配置与 CORS、容器化构建与启动性能
+>
+> 命名/集合/异常/注释等基础编码要求见 `java_basic_specification.md`；DI、事务、MVC 注解、参数绑定、拦截器与过滤器见本文件第一、二章。
 
 ## 快速检查清单
 
@@ -490,7 +411,6 @@ public class Result<T> {
 - [ ] 请求参数是否使用 `@Valid` 触发校验？
 - [ ] 拦截器是否通过 `WebMvcConfigurer` 注册？
 - [ ] 拦截器中是否避免了耗时操作？
-- [ ] 项目结构是否按 controller/service/repository/model 分层？
-- [ ] Controller 是否保持精简，业务逻辑是否在 Service 层？
-- [ ] API 响应是否使用统一 Result 类？
-- [ ] 配置绑定是否优先使用 `@ConfigurationProperties`？
+- [ ] Spring Boot 工程约束（配置绑定、数据层与事务边界、Actuator、优雅停机、外部调用容错、测试分层）是否已按 `java_springboot_specification.md` 逐条核验？
+- [ ] 若为响应式（WebFlux/Reactor）实现，是否已按 `java_webflux_specification.md` 逐条核验？
+- [ ] 若涉及线程池/队列/异步编排，是否已按 `java_concurrency_specification.md` 逐条核验？

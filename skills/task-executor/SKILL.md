@@ -1,7 +1,7 @@
 ---
 skillId: task-executor
 name: 任务执行
-version: 2.0.0
+version: 2.1.0
 description: 强制使用Sub Agent/独立Context并行调度执行任务清单。支持断点续跑、精准上下文加载、强制TDD单测、测试报告汇总。每个任务只加载自己需要的最小文档切片。
 trigger:
   - task_manifest.json 生成后自动触发
@@ -62,6 +62,11 @@ flowchart LR
 Step 0 — 加载并遵循语言编程模板（强制）⭐
   依据任务的 language 字段，从 .aisdd/rules/ 加载对应语言的编码规范模板
   （Java → java_basic_specification.md + java_ai_constraints.md + java_logging_specification.md
+        + 栈专项：Spring Boot 项目加 java_springboot_specification.md；
+          涉及线程池/队列/异步编排加 java_concurrency_specification.md；
+          涉及 WebFlux/Reactor/R2DBC 加 java_webflux_specification.md；
+          涉及 Spring 核心/MVC 加 java_spring_specification.md；
+          涉及 Redis/MyBatis/Kafka/HTTP 加 java_middleware_specification.md
    Python → python_specification.md
    Node.js → node_specification.md
    JS/前端 → js_specification.md）
@@ -1041,7 +1046,7 @@ git push origin {{task_branch}}
 #### 📜 开发规范文档 ⭐ 必须遵守
 
 > 🚨 **硬性约束（编码前必须通读并全部遵守，违反视为任务失败）**：
-> 1. **必须参考语言编程模板**：按本任务语言加载对应规范（Java → `java_basic_specification.md` / `java_ai_constraints.md` / `java_logging_specification.md`，Python → `python_specification.md`，Node.js → `node_specification.md`，JS/前端 → `js_specification.md`）
+> 1. **必须参考语言编程模板**：按本任务语言加载对应规范（Java → `java_basic_specification.md` / `java_ai_constraints.md` / `java_logging_specification.md`，并按技术栈追加 `java_springboot_specification.md`（Spring Boot 项目）、`java_concurrency_specification.md`（线程池/队列/异步任务）、`java_webflux_specification.md`（响应式任务）、`java_spring_specification.md`（Spring 核心/MVC）、`java_middleware_specification.md`（Redis/MyBatis/Kafka/HTTP）；Python → `python_specification.md`；Node.js → `node_specification.md`；JS/前端 → `js_specification.md`）
 > 2. **清晰架构**：分层清晰，禁止跨层调用，禁止逻辑堆叠
 > 3. **避免过度编程**：只实现需求要求的功能，禁止增加未要求的功能
 > 4. **避免过度抽象**：禁止引入不必要的接口/抽象层/设计模式

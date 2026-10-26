@@ -1,7 +1,7 @@
 ---
 skillId: quick-dev
 name: 工具类/快速研发
-version: 1.0.0
+version: 1.1.0
 description: 场景 C 快速研发 Skill。适用于工具脚本、CLI 工具、小功能模块、实验性功能。输入一句话需求，自动串联 tech-generate → task-planner → task-executor（TDD）→ task-verify，20~50 分钟内完成"技术文档 + 代码 + 单测 + 验收"的完整交付，无需 MRD/PRD/评审等正式流程。
 trigger:
   - 用户输入"帮我快速开发 xxx"
@@ -411,6 +411,7 @@ test_report_path: .aisdd/workspaces/session_xxx/test_report.md
 
 > ⚠️ **编码前必须强制参考代码编程规范**（硬性要求，参考 [git-opt](../git-opt/SKILL.md) 前先执行 Git 强制校验）：
 > - 每个编码任务**必须从 `.aisdd/rules/` 全文加载对应语言的编程模板**（Java → `java_basic_specification.md` + `java_ai_constraints.md` + `java_logging_specification.md`；Python → `python_specification.md`；Node.js → `node_specification.md`；JS/前端 → `js_specification.md`）
+> - Java 任务按技术栈**追加加载专项规范**：Spring Boot 项目 → `java_springboot_specification.md`；涉及线程池/队列/异步编排 → `java_concurrency_specification.md`；响应式（WebFlux/Reactor/R2DBC） → `java_webflux_specification.md`；Spring 核心/MVC → `java_spring_specification.md`；Redis/MyBatis/Kafka/HTTP → `java_middleware_specification.md`
 > - 逐条执行模板【强制】约束：**清晰架构、不过度编程、不过度抽象、每个函数中文注释、敏感操作（写库/Redis/Kafka/外部调用）日志**
 > - 编码完成后对照模板"提交前自查"逐条核验，不通过视为任务失败
 > - 禁止在未加载编程模板的情况下直接编码

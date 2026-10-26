@@ -1,7 +1,7 @@
 ---
 name: Java 基础开发规范
-version: 1.0.0
-description: 覆盖 Java 命名规范、集合处理、异常处理、基础类型与数据结构、变量定义、方法定义、类定义、注释规范与并发处理，为 AI Agent 生成 Java 代码提供正反例对照。约束等级分为三级：【强制】（必须遵守）、【推荐】（尽量遵守）、【参考】（可选参考）。
+version: 1.1.0
+description: 覆盖 Java 命名规范、集合处理、异常处理、基础类型与数据结构、变量定义、方法定义、类定义、注释规范与并发处理基线，为 AI Agent 生成 Java 代码提供正反例对照。线程池/队列/CompletableFuture/锁/虚拟线程等并发专项细则见 java_concurrency_specification.md。约束等级分为三级：【强制】（必须遵守）、【推荐】（尽量遵守）、【参考】（可选参考）。
 ---
 
 # Java 基础开发规范
@@ -846,7 +846,9 @@ paymentClient.pay(order);
 
 ## 九、并发处理规范
 
-**【强制】线程池禁止使用 `Executors` 创建，必须通过 `ThreadPoolExecutor` 手动创建。**
+> 本章仅保留与基础编码相关的两条约束。**线程池、队列选型、拒绝策略、优雅停机、CompletableFuture、锁与并发容器、ThreadLocal 与 MDC 传播、虚拟线程等并发专项规范，统一见 `java_concurrency_specification.md`（doc_id: `rule-java-concurrency`）**，本文件不再重复，冲突处以专项规范为准。
+
+**【强制】创建线程池禁止使用 `Executors` 工厂方法（无界队列或无线程数上限，可能 OOM），必须显式构造 `ThreadPoolExecutor` 并指定有界队列、线程命名与拒绝策略。**
 
 **反例：**
 ```java
@@ -857,7 +859,7 @@ ExecutorService cachedExecutor = Executors.newCachedThreadPool();
 
 **正例：**
 ```java
-// ✅ 正确：手动创建线程池
+// ✅ 正确：手动创建线程池（参数语义与容量推理见 java_concurrency_specification.md）
 ThreadPoolExecutor executor = new ThreadPoolExecutor(
     5,                              // 核心线程数
     10,                             // 最大线程数
@@ -887,7 +889,7 @@ private static final ThreadLocal<SimpleDateFormat> TL_SDF =
     ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd"));
 ```
 
-**【强制】多线程操作共享变量时必须保证线程安全，使用 `synchronized` / `Lock` / `Atomic` 类。**
+**【强制】多线程操作共享变量时必须保证线程安全，优先使用 `java.util.concurrent` 提供的原子类与并发容器；加锁粒度、锁顺序与 `ConcurrentHashMap` 复合操作约束见 `java_concurrency_specification.md`。**
 
 **正例：**
 ```java
@@ -895,14 +897,6 @@ private static final ThreadLocal<SimpleDateFormat> TL_SDF =
 private final AtomicInteger counter = new AtomicInteger(0);
 public int increment() {
     return counter.incrementAndGet();
-}
-
-// ✅ 正确：使用 synchronized
-private final Object lock = new Object();
-public void updateStatus(String status) {
-    synchronized (lock) {
-        // 临界区操作
-    }
 }
 ```
 

@@ -1,7 +1,7 @@
 ---
 skillId: module-dev
 name: 指定模块/接口开发
-version: 1.0.0
+version: 1.1.0
 description: 针对已有项目中"指定的某个 HTTP 接口、RPC 接口或单个业务模块"直接编程。输入为接口契约（api-contract.yaml 中的 endpoint / 用户描述的接口 / 模块范围），在既有代码库内按既定分层（Controller/Handler → Service → Repository）生成代码并强制 TDD。跳过 MRD/PRD/技术评审，但**编码前必须全文加载对应语言编程模板（java_ai_constraints / python_specification / node_specification）到生成上下文**，逐条执行其强制约束（清晰架构/不过度编程/不过度抽象/每个函数中文注释/敏感操作日志），编码完成后必须逐条通过模板"提交前自查"并输出合规声明。适用于接口契约已明确、不需要完整正式流程的场景。
 trigger:
   - 用户要求实现某个 HTTP 接口（如 "实现 POST /order/refund 接口"）
@@ -169,7 +169,7 @@ echo "✅ Git 强制校验通过"
 
 | 语言 | 必须全文加载的模板 | 模板内硬约束章节 |
 |------|-------------------|-----------------|
-| Java | `.aisdd/rules/java_basic_specification.md` + `.aisdd/rules/java_ai_constraints.md` + `.aisdd/rules/java_logging_specification.md` | 清晰架构 / 2.1 不过度编程 / 2.2 不过度抽象 / 2.3 提交前自查 / 六 中文注释 / 七 敏感日志 |
+| Java | `.aisdd/rules/java_basic_specification.md` + `.aisdd/rules/java_ai_constraints.md` + `.aisdd/rules/java_logging_specification.md`（按栈追加：`java_springboot_specification.md` / `java_concurrency_specification.md` / `java_webflux_specification.md` / `java_spring_specification.md` / `java_middleware_specification.md`） | 清晰架构 / 2.1 不过度编程 / 2.2 不过度抽象 / 2.3 提交前自查 / 六 中文注释 / 七 敏感日志 |
 | Python | `.aisdd/rules/python_specification.md` | 9.1 清晰架构 / 9.2 不过度编程 / 9.3 不过度抽象 / 9.4 中文注释 / 9.5 敏感日志 / 9.6 TODO |
 | Node.js | `.aisdd/rules/node_specification.md` | 二 清晰架构 / 三 不过度编程 / 四 不过度抽象 / 五 中文注释 / 六 敏感日志 / 八 TODO |
 
