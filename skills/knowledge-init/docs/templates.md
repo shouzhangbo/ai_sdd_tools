@@ -26,7 +26,8 @@
 | `tech.module.catalog` | 模块功能清单 | `tech/code_blocks/` | Service分析 | 旧项目 |
 | `tech.module.aggregate` | 模块聚合文档 🆕 | `tech/modules/` | 按模块聚合功能+API+类+流程 | 旧项目 |
 | `tech.entrypoint.catalog` | 项目入口全景 🆕 | `tech/` | 注解+proto+监听器+定时任务扫描 | 旧项目 |
-| `tech.api.contract` | API契约文档 | `tech/contracts/` | Controller分析 | 旧项目 |
+| `tech.api.contract` | API契约文档 ⭐必产物 | `tech/contracts/` | Controller 逐路由分析 | 旧项目 |
+| `tech.api.route.ledger` | 路由台账（分母）🆕 | `tech/contracts/` | Controller/Router 全量扫描 | 旧项目 |
 | `tech.code.patterns` | 代码模式与规范 | `tech/` | 全局代码分析 | 旧项目 |
 | `tech.test.coverage` | 测试覆盖报告 | `tech/tests/` | 测试文件分析 | 旧项目 |
 | `tech.stack.decision` | 技术选型决策 | `tech/architecture/` | 用户输入 | 新项目 |
@@ -50,7 +51,12 @@
 | `manual.contribution.guide` | 贡献指南 | `manual/` | Git配置+规范文件 | 旧项目 |
 | `manual.faq` | FAQ & 最佳实践 | `manual/` | 技术债务+用户输入 | 旧项目 |
 | `manual.external.integrations` | 外部集成视图 | `manual/` | HTTP客户端+配置文件 | 旧项目 |
+| `manual.repository.history` | 仓库演进历史 ⭐ 必产物 | `manual/` | `manifest.git` / `manifest.gitState` | 旧项目/增量更新（Git 不可用时降级为 `stale`，见 SKILL 步骤 0.3） |
+| `manual.deployment.topology` | 部署与运行拓扑 🔴 条件必产物 | `manual/` | Dockerfile/compose/K8s/Helm/CI/PaaS/IaC 证据文件 | 存在任一证据文件时必须生成，`source_files` 逐个穷举（分母与识别表见 SKILL §6.8） |
+| `manual.troubleshooting` | 故障排查手册 🔴 条件必产物 | `manual/` | 路由台账 + `service-map.json` flows + FAQ 经验沉淀 | 静态路由 > 0 / 有流程 / FAQ 有 `### 🧠` 任一时必须生成（见 SKILL §6.9） |
 | `manual.adr` | 架构决策记录 | `manual/adr/` | 代码推断+用户输入 | 新项目/旧项目 |
+
+> 上述两篇条件必产物的 Markdown 模板以 SKILL.md §6.8 / §6.9 为唯一来源，本文件不重复维护全文；`validate` 按同一套识别规则对账，缺页或 `source_files` 漏列证据文件即报 error。
 
 ---
 
@@ -64,7 +70,7 @@
 uuid: kb-{type}-{domain}-{name}-{seq}   # 全局唯一标识
 type: {类型标识}                           # 见上方类型总览表
 title: "{文档标题}"                       # 人可读标题
-source_files: ["相对路径/文件"]            # 关联源文件(可为空)
+source_files: ["相对路径/文件"]            # 关联源文件(可为空)；必须是精确相对路径，禁止通配符/目录，否则 diff 匹配不到。可引用既有文档与配置（README.md、docs/*.md、pom.xml、Dockerfile 均在扫描范围内）
 last_updated: YYYY-MM-DD                  # 最后更新日期
 status: active                            # active / stale / deprecated
 
@@ -76,6 +82,14 @@ extraction_source: [code_comments, api_routes, ...]  # 数据来源
 tags: [{标签}]                            # 便于检索
 manual_edited: true/false                  # 🆕 是否存在人工维护段(KB-HUMAN-*)，自动更新须保留
 kb_card: "{200字内单行摘要}"                # 🆕 模块聚合文档必填：下游 AI 快速加载摘要
+entry_count: {整数}                         # 🆕 tech.api.contract 必填：本页 `### {METHOD} {path}` 小节数，须等于台账行数
+contract_ledger: tech/contracts/route-ledger.md  # 🆕 契约页指向的分母台账
+denominator: static                       # 🆕 台账页必填：static=可与引擎静态路由对账 / manual=人工登记（框架未被识别或动态注册）
+git_state: ok                             # 🆕 manual.repository.history 必填：ok / no-commits / no-git，须与 manifest.gitState 一致；非 ok 时 status 只能 stale
+content_language: en                      # 🆕 语言页必填（由 language-init 注入）；主树页面**不得**出现此字段，接口/Git 对账只统计主树
+translation_status: pending               # 🆕 语言页必填：pending（尚未翻译，status 必须 stale）/ done（已翻译，主页 status 不得 stale）
+source_document: tech/modules/order.md    # 🆕 语言页必填：相对 .aisdd/knowledges/ 的主树路径，翻译期间不得改写
+parent: "{父页标题}"                        # 🆕 可选：wiki_plan.documents[].parent 落到子页；写父页标题而非路径，不得自指/成环，INDEX 按它缩进
 ```
 
 ---
@@ -452,13 +466,20 @@ status: active
 
 ---
 
-### 9. API 契约文档 (`tech.api.contract`)
+### 9. API 契约文档 (`tech.api.contract`) ⭐ 必产物
 
-**用途**: 所有 API 接口的详细契约
+**用途**: 所有 API 接口的详细契约。接口文档是下游 PRD/技术设计/任务拆解判断改动影响面的基础事实，**不可用"按域分组目录/盘点页"顶替**。
 
 **必须包含的内容**:
-- API 统计概览
-- 每个接口的: 认证方式、请求参数、响应格式、错误码
+- API 统计概览（数值必须与 §14 路由台账一致，由 `validate` 对账）
+- **台账里每一条路由都有对应小节**，逐接口写: 认证方式、请求参数、响应格式、错误码
+- 页尾 `<!-- KB-CONTRACT-CHECK -->` 自检状态行
+
+**机器可解析的硬性格式约定**（`validate` 依此计数，变形即报错）:
+- 接口小节标题固定 `### {METHOD} {完整路径} - {标题}`：三级标题、METHOD 大写、路径以 `/` 开头、路径为类级前缀拼接后的结果
+- `source_files` 必须是**精确相对路径的文件清单**并穷举本页覆盖的所有 Controller；禁止通配符与目录写法（会导致 `diff` 永不命中，接口页冻结在首次快照）
+- 每页 frontmatter **必填 `entry_count: {本页小节数}`**，引擎按正文实际 `### {METHOD} {path}` 小节数核对；条目 > 60 时按域拆分为多页
+- 存在 `待补:`/`不适用:` 的路由 → 该页 `status: stale`，不得写 `active`
 
 **模板**:
 
@@ -466,22 +487,84 @@ status: active
 ---
 uuid: kb-tech-api-contract-{project}-{seq}
 type: tech.api.contract
-title: API 契约文档
-source_files: ["..."]
+title: API 契约文档 — {域/整体}
+source_files: ["src/main/java/.../OrderController.java", "src/main/java/.../RefundController.java"]
+entry_count: 12
+contract_ledger: tech/contracts/route-ledger.md
+last_updated: YYYY-MM-DD
+status: active
 ---
 
 # API 契约
 
 ## API 总览
-| 统计项 | 数值 |
+
+| 统计项 | 数值 | 校验 |
+|--------|------|------|
+| 本页接口条目 | 12 | 与台账本域行数一致 |
+| 覆盖 Controller 文件 | 2 | 台账中本域文件数 |
+| 待补/不适用 | 0 | >0 则 status: stale |
 
 ## 详细接口定义
 
-### {METHOD} {path} - {标题}
+### {METHOD} {完整路径} - {标题}
 **认证**: ...
 **请求体**: ...
 **响应**: ...
 **错误码**: ...
+**源码**: `文件:行号`
+
+<!-- KB-CONTRACT-CHECK -->
+接口台账 {N} 条 / 契约条目 {M} 条 / 缺口 {N-M}
+台账路径集合 == 契约小节集合: yes | no(差集列表)
+覆盖 Controller 文件 {C}/{C_total}；source_files 精确路径: yes
+validate: exit={code} errors={count}
+````
+
+---
+
+### 9b. 路由台账 (`tech.api.route.ledger`) 🆕
+
+**用途**: 先固定接口分母，再逐条填契约。台账是"接口全集"的唯一权威清单，`validate` 用它比对契约条目数。
+
+**规则**:
+- 每条路由一行，**逐条枚举，禁止抽样、禁止合并成域分组表**
+- 完整路径 = 类级前缀 + 方法级路径拼接结果；仅登记注释掉/不可达的映射时归入"已排除"小节并注明原因
+- `契约条目` 列只允许：链接、`待补:<原因>`、`不适用:<原因>`
+
+````markdown
+---
+uuid: kb-tech-route-ledger-{project}-001
+type: tech.api.route.ledger
+title: HTTP 路由台账
+denominator: static        # static=引擎静态路由可对账；manual=框架未被识别或动态注册，须人工逐条登记
+source_files: ["src/main/java/.../OrderController.java", "...全部 Controller 逐个精确列出"]
+last_updated: YYYY-MM-DD
+status: stale   # 有任一 待补/不适用 行即须 stale；全部补齐后才改回 active
+---
+
+# HTTP 路由台账
+
+> 分母页：本文件行数即接口总数。任何接口增删必须先改这里。
+
+| METHOD | 完整路径 | Controller:方法 | 源码位置 | 契约条目 |
+|--------|---------|----------------|----------|----------|
+| POST | /api/orders | OrderController:create | src/main/java/.../OrderController.java:42 | [§](../contracts/order.md) |
+| GET | /api/orders/{id} | OrderController:detail | src/main/java/.../OrderController.java:58 | 待补:响应 VO 需联调确认 |
+
+## 统计
+
+| 项 | 数值 |
+|----|------|
+| 路由总数 | 192 |
+| 已出契约 | 190 |
+| 待补 / 不适用 | 2 / 0 |
+
+## 已排除（非接口映射）
+
+| 位置 | 原因 |
+|------|------|
+| src/.../X.java:10 | 注释掉的映射 |
 ````
 
 ---
@@ -669,7 +752,8 @@ total_documents: {数字}
 | [架构概览](#架构概览) | 1 | date | 架构设计与分层 |
 | [模块索引](#模块索引) | N | date | 核心模块功能清单 |
 | [模块聚合文档](#模块聚合文档) | N | date | 🆕 按模块聚合知识 |
-| [API契约](#api契约) | 1 | date | 接口定义汇总 |
+| [API契约](#api契约) | N | date | ⭐逐接口契约(必产物) |
+| [路由台账](#api契约) | 1 | date | 🆕 接口分母，逐条枚举 |
 | [代码规范](#代码规范) | 1 | date | 模式与技术债务 |
 | [测试覆盖](#测试覆盖) | 1 | date | 测试分析报告 |
 | [入口全景](#入口全景) | 1 | date | 🆕 HTTP/RPC/MQ/定时器入口 |
@@ -802,11 +886,14 @@ total_documents: {数字}
 | uuid | order-service | 功能+API+类+流程 | tech/modules/order-service.md |
 | uuid | user-service | 功能+API+类+流程 | tech/modules/user-service.md |
 
-### API 契约
+### API 契约 ⭐ 必产物
 
-| UUID | 标题 | API总数 | 认证比例 | 路径 |
-|------|------|---------|----------|------|
-| uuid | API 契约文档 | 28 | 89% | tech/contracts/api-contract.md |
+| UUID | 标题 | 接口条目 | 台账行数 | 缺口 | 路径 |
+|------|------|---------|---------|------|------|
+| uuid | HTTP 路由台账 | — | 192 | — | tech/contracts/route-ledger.md |
+| uuid | API 契约文档 — 订单域 | 12 | 12 | 0 | tech/contracts/order.md |
+
+> 完整性行：`台账 192 / 契约 190 / 缺口 2（均已在台账标注 待补）`。缺口非零时相关页 `status: stale`，INDEX 本节必须原样写出。
 
 ### 代码规范
 
@@ -894,6 +981,24 @@ total_documents: {数字}
 |------|------|-----------|------|
 | uuid | 外部系统集成视图 | 4 | manual/external-integrations.md |
 
+### 仓库演进历史
+
+| UUID | 标题 | git_state | 路径 |
+|------|------|-----------|------|
+| uuid | 仓库演进历史 | ok | manual/repository-history.md |
+
+### 部署与运行拓扑
+
+| UUID | 标题 | 证据文件数 | 路径 |
+|------|------|-----------|------|
+| uuid | 部署与运行拓扑 | 4 | manual/deployment.md |
+
+### 故障排查手册
+
+| UUID | 标题 | 排障项数 | 路径 |
+|------|------|---------|------|
+| uuid | 故障排查手册 | 3 | manual/troubleshooting.md |
+
 ### 架构决策记录
 
 | UUID | ADR ID | 标题 | 状态 | 置信度 | 路径 |
@@ -934,3 +1039,14 @@ total_documents: {数字}
 | 工程手册 | manual/ |
 | 可视化图谱 | tech/diagrams/ |
 ````
+
+### INDEX.md 的机器约定 🆕
+
+INDEX.md 的 frontmatter 与知识页**不同**（它是索引，不是知识条目）：
+
+| 约定 | 说明 |
+|------|------|
+| 必填字段 | `index_version`、`project_name`、`last_updated`（`validate` 按这一组校验，不要求 `uuid/type/source_files/status`） |
+| 识别方式 | 文件名为 `INDEX.md` 或带 `index_version` 字段 |
+| 层级渲染 | 带 `parent` 的知识页必须缩进排在其父页条目之后；父标题不存在、自指或成环时 `validate` 报 error |
+| 语言树 | `knowledges/{lang}/INDEX.md` 同步翻译标题与说明，链接保持本树内相对路径 |

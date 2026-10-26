@@ -1,7 +1,7 @@
 ---
 skillId: init
 name: 项目初始化
-version: 1.1.0
+version: 1.2.0
 description: 在项目根目录建立 `.aisdd` 环境，初始化 SDD/TDD AI 编程规范所需的目录结构、全局索引文件与配置文件；执行时需要将 `specification/` 下的全部规范文档复制到 `.aisdd/rules/`，并生成供后续 Skill 按需加载的 `.aisdd/INDEX.md`。支持 `init <agent>` 按 agent 名仅安装 skill 集合（如 `init codex` 只生成 `.codex/skills/`），不创建 `.aisdd` 脚手架。
 trigger:
   - 首次在项目中启用 AI 编程助手
@@ -54,17 +54,30 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
 ```
 .aisdd/
 ├── INDEX.md                    # 全局文档索引入口，后续 Skill 先读这里决定加载哪些文档
-├── rules/                      # 从 specification/ 复制过来的规范文档
+├── rules/                      # 从 specification/ 复制过来的规范文档（共 26 个）
 │   ├── prd_specification.md        # AI Agent PRD 文档生成规范
 │   ├── tech_specification.md       # 面向 AI Agent 的技术设计文档规范
-│   ├── java_basic_specification.md    # Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发
+│   ├── java_basic_specification.md    # Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释
 │   ├── java_logging_specification.md  # Java 日志打印规范：级别/核心模块/敏感操作/格式
-│   ├── java_spring_specification.md   # Spring/MVC/Boot 规范：DI/事务/控制器/拦截器/配置
+│   ├── java_spring_specification.md   # Spring/MVC 规范：DI/事务/控制器/拦截器/配置
+│   ├── java_springboot_specification.md # Spring Boot 工程规范：配置/Bean/数据层/Actuator/停机/容错/测试
+│   ├── java_webflux_specification.md    # WebFlux 响应式规范：禁阻塞/背压/错误/Context/R2DBC/测试
+│   ├── java_concurrency_specification.md # Java 并发规范：线程池/队列/拒绝策略/CompletableFuture/虚拟线程
 │   ├── java_middleware_specification.md # Spring 集成中间件：Redis/MyBatis/Kafka/HTTP
 │   ├── java_ai_constraints.md         # AI Agent 代码生成核心约束：TODO/不过度编程/清洁
-│   ├── python_specification.md     # Python + FastAPI + Flask 综合开发规范
+│   ├── python_specification.md     # Python 编码、日志、注释、.venv、运行与测试规范
+│   ├── langgraph_specification.md  # LangGraph Agent 规范：StateGraph/ToolNode/Checkpoint/人工反馈
+│   ├── flask_specification.md      # Flask 规范：应用工厂/Blueprint/配置分层/鉴权/部署
+│   ├── fastapi_specification.md    # FastAPI 异步规范：依赖注入/Pydantic v2/异步 SQLAlchemy
+│   ├── http_restful_specification.md # HTTP RESTful API 设计规范：方法语义/状态码/分页/幂等/CORS
+│   ├── python_mysql_specification.md   # Python MySQL：驱动/连接池/SQLAlchemy 2.0/事务/N+1/Alembic
+│   ├── python_redis_specification.md   # Python Redis：redis-py/Key 命名/Cache Aside/分布式锁/Lua
+│   ├── python_mq_specification.md      # Python MQ：confluent-kafka/Producer 幂等/Consumer offset/死信
 │   ├── js_specification.md         # 前端开发规范
+│   ├── node_specification.md       # Node.js 后端规范：清晰架构/异步错误处理/敏感日志
 │   ├── mysql_specification.md      # MySQL / Redis 开发规范
+│   ├── redis_specification.md      # Redis 规范：缓存一致性/Key 设计/分布式锁/落地表
+│   ├── mq_specification.md         # MQ 规范：Topic 设计/幂等重试死信/落地表 SQL/事务消息
 │   ├── logging_specification.md    # 代码日志规范
 │   ├── ui_specification.md         # AI Agent UI 文档生成规范
 │   └── research_specification.md   # 调研文档规范
@@ -95,17 +108,32 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
 |--------|------|----------------|
 | `prd_specification.md` | 产品需求文档（PRD）生成与评审规范 | `prd-generate`, `prd-review` |
 | `tech_specification.md` | 技术方案设计与评审规范 | `tech-generate`, `tech-review`, `task-planner` |
-| `java_basic_specification.md` | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发 | `task-executor`, `quick-dev`, `test-feedback` |
+| `java_basic_specification.md` | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释（并发细则见 `java_concurrency_specification.md`） | `task-executor`, `quick-dev`, `test-feedback` |
 | `java_logging_specification.md` | Java 日志打印规范：日志级别/核心模块/敏感操作/格式 | `task-executor`, `quick-dev`, `test-feedback`, `tech-review` |
-| `java_spring_specification.md` | Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| `java_spring_specification.md` | Spring/Spring MVC 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| `java_springboot_specification.md` | Spring Boot 工程规范：依赖治理/配置与密钥/Bean 与循环依赖/Web 层 Controller 精简与统一响应/数据层与事务/Actuator 与探针/优雅停机/超时与熔断/测试与安全/容器化 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| `java_webflux_specification.md` | Spring WebFlux 响应式规范：选型判定/禁止阻塞事件循环/Scheduler/背压/错误处理/Context/R2DBC/StepVerifier | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| `java_concurrency_specification.md` | Java 并发规范：线程池参数与提交顺序/有界队列与选型/拒绝策略/优雅停机/CompletableFuture/锁与并发容器/ThreadLocal 与 MDC/虚拟线程 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review`, `test-feedback` |
 | `java_middleware_specification.md` | Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP | `task-executor`, `quick-dev`, `tech-generate` |
 | `java_ai_constraints.md` | AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁 | `task-executor`, `quick-dev`, `task-planner`, `prd-generate` |
 | `python_specification.md` | Python 项目编码、日志、注释、`.venv`、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` |
+| `langgraph_specification.md` | LangGraph Agent 规范：StateGraph/State Schema/ToolNode/Checkpoint/人工反馈/Subgraph/观测性 | `tech-generate`, `task-executor`, `quick-dev` |
+| `flask_specification.md` | Flask 规范：应用工厂/Blueprint/扩展/配置分层/请求响应/错误处理/鉴权/部署 | `task-executor`, `quick-dev` |
+| `fastapi_specification.md` | FastAPI 异步规范：项目结构/依赖注入/Pydantic v2/异步 SQLAlchemy/中间件/OpenAPI/部署 | `task-executor`, `quick-dev` |
+| `http_restful_specification.md` | HTTP RESTful API 设计规范：资源命名/方法语义/状态码/统一响应/分页/幂等/限流/CORS | `tech-generate`, `task-executor`, `quick-dev` |
+| `python_mysql_specification.md` | Python MySQL 规范：驱动选型/连接池/参数化查询/SQLAlchemy 2.0/事务边界/N+1/Alembic | `task-executor`, `quick-dev`, `tech-generate` |
+| `python_redis_specification.md` | Python Redis 规范：redis-py/连接池/Key 命名/数据结构选型/Cache Aside/分布式锁/Pipeline/Lua | `task-executor`, `quick-dev`, `tech-generate` |
+| `python_mq_specification.md` | Python MQ 规范：confluent-kafka/aiokafka/Producer 幂等/Consumer 手动 offset/重试与死信/落地表 | `task-executor`, `quick-dev`, `tech-generate` |
 | `js_specification.md` | 前端 / JavaScript 开发规范 | `task-executor`, `quick-dev` |
+| `node_specification.md` | Node.js 后端规范：清晰架构/不过度编程与抽象/中文注释/敏感操作日志/异步错误处理 | `task-executor`, `quick-dev`, `test-feedback` |
 | `mysql_specification.md` | MySQL / Redis 数据访问与存储规范 | `tech-generate`, `task-executor` |
+| `redis_specification.md` | Redis 开发规范：缓存与 DB 一致性/Key 与数据结构设计/分布式锁/落地表 SQL 与索引 | `task-executor`, `quick-dev`, `test-feedback`, `tech-generate` |
+| `mq_specification.md` | MQ 消息队列规范：Topic 与消息设计/Producer 与 Consumer/幂等重试死信/落地表 SQL/事务消息 | `task-executor`, `quick-dev`, `test-feedback`, `tech-generate` |
 | `logging_specification.md` | Java / Python / JavaScript 通用日志规范 | `task-executor`, `test-feedback`, `tech-review` |
 | `ui_specification.md` | UI 文档生成与界面约束规范 | `prd-generate`, `tech-generate` |
 | `research_specification.md` | 调研类文档产出规范 | `tech-research`, `prd-generate` |
+
+> 本清单必须与 `specification/` 目录及 `sdd-install.js` 的 `SPECIFICATION_META` 保持一一对应（当前共 26 个规范文件）；新增规范文件时三处同步更新。
 
 #### 3.2 复制执行逻辑
 
@@ -127,15 +155,28 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
    ✅ java_basic_specification.md → .aisdd/rules/
    ✅ java_logging_specification.md → .aisdd/rules/
    ✅ java_spring_specification.md → .aisdd/rules/
+   ✅ java_springboot_specification.md → .aisdd/rules/
+   ✅ java_webflux_specification.md → .aisdd/rules/
+   ✅ java_concurrency_specification.md → .aisdd/rules/
    ✅ java_middleware_specification.md → .aisdd/rules/
    ✅ java_ai_constraints.md → .aisdd/rules/
    ✅ python_specification.md → .aisdd/rules/
+   ✅ langgraph_specification.md → .aisdd/rules/
+   ✅ flask_specification.md → .aisdd/rules/
+   ✅ fastapi_specification.md → .aisdd/rules/
+   ✅ http_restful_specification.md → .aisdd/rules/
+   ✅ python_mysql_specification.md → .aisdd/rules/
+   ✅ python_redis_specification.md → .aisdd/rules/
+   ✅ python_mq_specification.md → .aisdd/rules/
    ✅ js_specification.md → .aisdd/rules/
+   ✅ node_specification.md → .aisdd/rules/
    ✅ mysql_specification.md → .aisdd/rules/
+   ✅ redis_specification.md → .aisdd/rules/
+   ✅ mq_specification.md → .aisdd/rules/
    ✅ logging_specification.md → .aisdd/rules/
    ✅ ui_specification.md → .aisdd/rules/
    ✅ research_specification.md → .aisdd/rules/
-📦 共计 13 个规范文件已写入 .aisdd/rules/
+📦 共计 26 个规范文件已写入 .aisdd/rules/
 🗂️ 已同步生成 .aisdd/INDEX.md 文档索引条目
 ```
 
@@ -153,6 +194,8 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
 
 #### 4.2 `.aisdd/INDEX.md` 示例
 
+> 下表为**节选**示例：实际生成的索引必须覆盖 3.1 清单中的全部 26 个规范文件，每个文件一条记录，且 `description` / `load_when` 不可留空。
+
 ```markdown
 # .aisdd 全局文档索引
 
@@ -166,9 +209,12 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
 |--------|------|----------|-------------|--------------------|-----------|
 | rule-prd | `.aisdd/rules/prd_specification.md` | rule | PRD 结构、字段、版本与评审规范 | `prd-generate`, `prd-review` | 生成或评审需求文档时 |
 | rule-tech | `.aisdd/rules/tech_specification.md` | rule | 技术设计文档结构与内容规范 | `tech-generate`, `tech-review`, `task-planner` | 编写或评审技术方案时 |
-| rule-java-basic | `.aisdd/rules/java_basic_specification.md` | rule | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发 | `task-executor`, `quick-dev`, `test-feedback` | 编写 Java 代码时（基础语法与编码规范） |
+| rule-java-basic | `.aisdd/rules/java_basic_specification.md` | rule | Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释（并发细则见 rule-java-concurrency） | `task-executor`, `quick-dev`, `test-feedback` | 编写 Java 代码时（基础语法与编码规范） |
 | rule-java-logging | `.aisdd/rules/java_logging_specification.md` | rule | Java 日志打印规范：日志级别/核心模块/敏感操作/格式与脱敏 | `task-executor`, `quick-dev`, `test-feedback`, `tech-review` | 编写 Java 代码涉及日志打印时 |
-| rule-java-spring | `.aisdd/rules/java_spring_specification.md` | rule | Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` | 编写 Spring/Spring Boot 代码时 |
+| rule-java-spring | `.aisdd/rules/java_spring_specification.md` | rule | Spring/Spring MVC 规范：DI/事务/控制器/拦截器/配置 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` | 编写 Spring/Spring MVC 代码时 |
+| rule-java-springboot | `.aisdd/rules/java_springboot_specification.md` | rule | Spring Boot 工程规范：依赖治理/配置与密钥/Bean 与循环依赖/Web 层 Controller 精简与统一响应/数据层与事务/Actuator 与探针/优雅停机/超时与熔断重试/测试分层/安全/容器化 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` | 项目为 Spring Boot 或编写 Boot 配置与运行时治理代码时 |
+| rule-java-webflux | `.aisdd/rules/java_webflux_specification.md` | rule | Spring WebFlux 响应式规范：选型判定/禁止阻塞事件循环/Scheduler 与 boundedElastic/背压/错误处理/Reactor Context/R2DBC/StepVerifier | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` | 使用 Spring WebFlux / Reactor 编写响应式代码时 |
+| rule-java-concurrency | `.aisdd/rules/java_concurrency_specification.md` | rule | Java 并发与线程池规范：线程池七参数与提交顺序/有界队列与选型表/拒绝策略/优雅停机/CompletableFuture/锁与并发容器/ThreadLocal 与 MDC 传播/虚拟线程 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review`, `test-feedback` | 编写 Java 并发、线程池、队列或异步任务代码时 |
 | rule-java-middleware | `.aisdd/rules/java_middleware_specification.md` | rule | Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP | `task-executor`, `quick-dev`, `tech-generate` | 编写 Java 代码涉及 Redis/MyBatis/Kafka/HTTP 调用时 |
 | rule-java-ai | `.aisdd/rules/java_ai_constraints.md` | rule | AI Agent 代码生成核心约束：TODO伪代码/禁止过度编程/代码清洁/通用性 | `task-executor`, `quick-dev`, `task-planner`, `prd-generate` | AI 生成 Java 代码时（最高优先级约束） |
 | rule-python | `.aisdd/rules/python_specification.md` | rule | Python 代码实现、`.venv`、日志、运行与测试规范 | `task-executor`, `quick-dev`, `test-feedback` | 项目语言为 Python 或修改 Python 代码时 |
@@ -262,7 +308,7 @@ ai-sdd init codex ./myproj  # 在指定项目中仅生成 .codex/skills/
 |---------|------|------|
 | 目录结构 | `.aisdd/` | 完整的 SDD/TDD 工作目录 |
 | 全局索引 | `.aisdd/INDEX.md` | 后续 Skill 选择加载文档的统一入口 |
-| 规范模板 | `.aisdd/rules/*.md` | 从 `specification/` 复制的 9 个规范文件 |
+| 规范模板 | `.aisdd/rules/*.md` | 从 `specification/` 复制的 26 个规范文件 |
 | 配置文件 | `.aisdd/config.md` | 项目级配置（待填写） |
 | 知识库子索引 | `.aisdd/knowledges/INDEX.md` | 知识库内容索引 |
 | 项目宪法 | `.aisdd/Constitution.md` | 项目最高约束文档（由 constitution skill 生成） |

@@ -38,16 +38,21 @@ const CLI_VERSION = '1.1.0';
 const ROOT_DIR = path.resolve(__dirname);
 const SKILLS_SOURCE_DIR = path.join(ROOT_DIR, 'skills');
 const SPECIFICATION_SOURCE_DIR = path.join(ROOT_DIR, 'specification');
+const KNOWLEDGE_ENGINE_SOURCE = path.join(ROOT_DIR, 'tools', 'knowledge-engine.js');
+const KNOWLEDGE_ENGINE_VERSION = '0.4.0';
 
 // 规范文件元数据：用于复制到 .aisdd/rules/ 后生成 INDEX.md 索引条目
 const SPECIFICATION_META = [
   { file: 'prd_specification.md',       docId: 'rule-prd',      desc: 'PRD 结构、字段、版本与评审规范',               skills: ['prd-generate', 'prd-review'],                       loadWhen: '生成或评审需求文档时' },
   { file: 'tech_specification.md',     docId: 'rule-tech',     desc: '技术设计文档结构与内容规范',                   skills: ['tech-generate', 'tech-review', 'task-planner'],     loadWhen: '编写或评审技术方案时' },
-  { file: 'java_basic_specification.md',     docId: 'rule-java-basic',       desc: 'Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释/并发',         skills: ['task-executor', 'quick-dev', 'test-feedback'],                          loadWhen: '编写 Java 代码时（基础语法与编码规范）' },
+  { file: 'java_basic_specification.md',     docId: 'rule-java-basic',       desc: 'Java 基础规范：命名/集合/异常/类型/变量/方法/类/注释（并发细则见 rule-java-concurrency）',         skills: ['task-executor', 'quick-dev', 'test-feedback'],                          loadWhen: '编写 Java 代码时（基础语法与编码规范）' },
   { file: 'java_logging_specification.md',    docId: 'rule-java-logging',      desc: 'Java 日志打印规范：日志级别/核心模块/敏感操作/格式与脱敏',        skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-review'],         loadWhen: '编写 Java 代码涉及日志打印时' },
-  { file: 'java_spring_specification.md',     docId: 'rule-java-spring',      desc: 'Spring/Spring MVC/Spring Boot 规范：DI/事务/控制器/拦截器/配置',    skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'],           loadWhen: '编写 Spring/Spring Boot 代码时' },
+  { file: 'java_spring_specification.md',     docId: 'rule-java-spring',      desc: 'Spring/Spring MVC 规范：DI/事务/控制器/拦截器/配置',    skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'],           loadWhen: '编写 Spring/Spring MVC 代码时' },
   { file: 'java_middleware_specification.md', docId: 'rule-java-middleware',  desc: 'Spring 集成中间件规范：Redis/MyBatis/Kafka/HTTP',              skills: ['task-executor', 'quick-dev', 'tech-generate'],                          loadWhen: '编写 Java 代码涉及 Redis/MyBatis/Kafka/HTTP 调用时' },
-  { file: 'java_ai_constraints.md',           docId: 'rule-java-ai',          desc: 'AI Agent 代码生成核心约束：清晰架构/避免过度编程与抽象/每个函数中文注释/敏感操作与核心逻辑日志/TODO伪代码', skills: ['task-executor', 'quick-dev', 'task-planner', 'prd-generate'],           loadWhen: 'AI 生成 Java 代码时（最高优先级约束）' },
+  { file: 'java_concurrency_specification.md',   docId: 'rule-java-concurrency',  desc: 'Java 并发与线程池规范：线程池七参数与提交顺序/有界队列与选型/拒绝策略/优雅停机与 K8s 预算/CompletableFuture/锁与并发容器/ThreadLocal 与 MDC 传播/虚拟线程', skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review', 'test-feedback'], loadWhen: '编写 Java 并发、线程池、队列或异步任务代码时' },
+  { file: 'java_springboot_specification.md',    docId: 'rule-java-springboot',   desc: 'Spring Boot 工程规范：starter 与依赖治理/配置绑定与密钥外部化/自动配置/Bean 与循环依赖/Web 层 Controller 精简与统一响应/全局异常与 ProblemDetail/数据层与事务/Actuator 与探针/优雅停机/外部调用超时与熔断重试/测试分层/安全/容器化构建', skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'], loadWhen: '项目为 Spring Boot 或编写 Boot 应用配置、分层与运行时治理代码时' },
+  { file: 'java_webflux_specification.md',       docId: 'rule-java-webflux',      desc: 'Spring WebFlux 响应式规范：选型判定/禁止阻塞事件循环/Scheduler 与 boundedElastic/BlockHound/Mono-Flux 契约与背压/错误处理/Reactor Context/R2DBC/StepVerifier 测试/资源安全', skills: ['task-executor', 'quick-dev', 'tech-generate', 'tech-review'], loadWhen: '使用 Spring WebFlux / Reactor 编写响应式代码时' },
+  { file: 'java_ai_constraints.md',              docId: 'rule-java-ai',          desc: 'AI Agent 代码生成核心约束：清晰架构/避免过度编程与抽象/每个函数中文注释/敏感操作与核心逻辑日志/TODO伪代码', skills: ['task-executor', 'quick-dev', 'task-planner', 'prd-generate'],           loadWhen: 'AI 生成 Java 代码时（最高优先级约束）' },
   { file: 'python_specification.md',   docId: 'rule-python',   desc: 'Python 代码实现、.venv、日志、运行与测试规范，含 AI 代码生成核心约束（清晰架构/避免过度编程与抽象/中文注释/敏感操作日志）、SQL 操作专项规范、Redis 操作专项规范', skills: ['task-executor', 'quick-dev', 'test-feedback', 'tech-generate'],      loadWhen: '项目语言为 Python 或修改 Python 代码时' },
   { file: 'langgraph_specification.md',        docId: 'rule-langgraph',    desc: 'LangGraph Agent 开发规范：StateGraph/State Schema/ToolNode/Checkpoint/中断与人工反馈/Subgraph/错误处理/观测性',                  skills: ['tech-generate', 'task-executor', 'quick-dev'],                      loadWhen: '构建或修改 LangGraph Agent 项目时' },
   { file: 'flask_specification.md',            docId: 'rule-flask',         desc: 'Flask Web 框架规范：应用工厂/Blueprint/扩展/配置分层/请求响应/错误处理/鉴权/安全头部/Jinja2/生产部署 Gunicorn',                skills: ['task-executor', 'quick-dev'],                                       loadWhen: '使用 Flask 构建 Web 后端时' },
@@ -106,6 +111,15 @@ function warn(msg) { log('⚠️  ' + msg, 'yellow'); }
 function error(msg) { log('❌  ' + msg, 'red'); }
 function bold(msg) { log(msg, 'bold'); }
 function divider(char = '─', width = 50) { log(char.repeat(width), 'dim'); }
+
+function ensureAisddIgnored(targetRoot) {
+  if (!fs.existsSync(path.join(targetRoot, '.git'))) return false;
+  const gitignore = path.join(targetRoot, '.gitignore');
+  const content = fs.existsSync(gitignore) ? fs.readFileSync(gitignore, 'utf-8') : '';
+  if (content.split(/\r?\n/).some((line) => line.trim() === '.aisdd/' || line.trim() === '.aisdd')) return false;
+  fs.writeFileSync(gitignore, `${content}${content && !content.endsWith('\n') ? '\n' : ''}.aisdd/\n`, 'utf-8');
+  return true;
+}
 
 /**
  * 递归复制目录
@@ -869,6 +883,7 @@ function cmdInit(args) {
   const aisddDir = path.join(targetRoot, '.aisdd');
   const rulesDir = path.join(aisddDir, 'rules');
   const knowledgesDir = path.join(aisddDir, 'knowledges');
+  const binDir = path.join(aisddDir, 'bin');
   const workspacesDir = path.join(aisddDir, 'workspaces');
   const configPath = path.join(aisddDir, 'config.json');
   const indexPath = path.join(aisddDir, 'INDEX.md');
@@ -889,6 +904,7 @@ function cmdInit(args) {
       version: s.meta.version || 'unknown',
       installedAt: new Date().toISOString(),
     })),
+    knowledgeEngine: { version: KNOWLEDGE_ENGINE_VERSION, path: '.aisdd/bin/knowledge-engine.js' },
   };
 
   if (!args.dryRun) {
@@ -897,6 +913,7 @@ function cmdInit(args) {
       [aisddDir, '.aisdd/'],
       [rulesDir, '.aisdd/rules/'],
       [knowledgesDir, '.aisdd/knowledges/'],
+      [binDir, '.aisdd/bin/'],
       [workspacesDir, '.aisdd/workspaces/'],
     ]) {
       if (!fs.existsSync(dirPath)) {
@@ -910,6 +927,19 @@ function cmdInit(args) {
     // 2.2 写入配置文件
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
     success(`配置文件已写入: .aisdd/config.json`);
+
+    // 知识库是本地辅助产物，不默认进入项目提交历史。
+    if (ensureAisddIgnored(targetRoot)) success('已将 .aisdd/ 写入目标项目 .gitignore（知识库保持本地）');
+
+    // 2.3 写入 knowledge-init 的可执行证据层。它不生成或覆盖知识正文。
+    if (fs.existsSync(KNOWLEDGE_ENGINE_SOURCE)) {
+      const engineTarget = path.join(binDir, 'knowledge-engine.js');
+      fs.copyFileSync(KNOWLEDGE_ENGINE_SOURCE, engineTarget);
+      fs.chmodSync(engineTarget, 0o755);
+      success(`知识引擎已写入: .aisdd/bin/knowledge-engine.js`);
+    } else {
+      warn(`知识引擎源文件不存在，跳过: ${KNOWLEDGE_ENGINE_SOURCE}`);
+    }
 
     // 3. 复制规范文档到 .aisdd/rules/
     bold('\n📋 初始化规范文件...');
@@ -991,6 +1021,7 @@ function cmdInit(args) {
     info(`[模拟] 将复制全部 skills 到 .qoder/skills/`);
     info(`[模拟] 将生成 .aisdd/INDEX.md 全局索引`);
     info(`[模拟] 将生成 .aisdd/knowledges/INDEX.md 知识库子索引`);
+    info(`[模拟] 将写入 .aisdd/bin/knowledge-engine.js`);
   }
 
   success('\n初始化完成！✨');
@@ -1002,6 +1033,7 @@ function cmdInit(args) {
   log(`  ${COLORS.dim}.qoder/skills/             ← 全部 skills 副本${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/config.json         ← 项目配置${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/knowledges/INDEX.md← 知识库子索引${COLORS.reset}`);
+  log(`  ${COLORS.dim}.aisdd/bin/knowledge-engine.js ← 知识证据、校验与影响分析${COLORS.reset}`);
   log(`  ${COLORS.dim}.aisdd/workspaces/         ← 临时工作区${COLORS.reset}`);
   log('');
   log(`${COLORS.bold}📋 后续步骤:${COLORS.reset}`);

@@ -19,12 +19,17 @@
    Phase 1: 项目指纹采集... ✅
    Phase 2: 业务知识逆向工程... ✅ (发现 24 个术语, 28 个 API)
    Phase 3: 技术知识深度索引... ✅ (8 个模块, 67% 覆盖率)
-   Phase 4: 等待用户验证...
+   Phase 4: 用户验证与补充... ✅
+   Phase 5: Agent 自动校验、生成 Card、服务运行图与导出... ✅
    
    📊 发现 4 项技术债务,请确认:
    > [用户确认/修正]
    
 ✅ 知识库构建完成! 共 18 个文档
+   • .engine/manifest.json 已刷新
+   • .engine/cards.json 已生成
+   • visualizations/service-runtime-map.html 已生成
+   • export.html 已生成
 ```
 
 ### 场景 2: 新项目初始化
@@ -58,6 +63,8 @@ git commit -m "feat: add refund flow"
    • internal/order/refund_test.go (新增) → 更新测试覆盖报告
 📝 已更新 2 个知识库条目
 ✅ 知识库已同步
+   • Agent 已执行 validate / scan / cards / render / export
+   • 如有无法确认的跨服务流程，已在 service-map.json 标记 discovered
 ```
 
 ### 场景 4: 全量重建
@@ -220,11 +227,163 @@ scope:
 📋 检测到 wiki_plan.yaml，按白名单生成:
    ✅ tech/architecture/overview.md  (系统架构总览)
    ✅ tech/modules/refund.md         (退款模块聚合)
+   ✅ tech/contracts/route-ledger.md (⭐必产物，白名单不能排除)
+   ✅ tech/contracts/refund.md       (⭐逐接口契约，必产物)
    ✅ INDEX.md
-   ⏭️  跳过 24 个非白名单文档
+   ⏭️  跳过 22 个非白名单文档
 
-# 增量更新同样遵循白名单
+# 增量更新同样遵循白名单（但接口契约与台账始终随路由变更刷新）
 ```
+
+---
+
+### 场景 11: 接口文档完整性验收与补缺 🆕
+
+适用于：怀疑接口文档只有"按域分组目录"、缺接口级参数；或新增 Controller 后契约没变
+
+```bash
+# 0. 只读体检（不写任何文件，适合接手已有知识库时先摸底）
+$ node .aisdd/bin/knowledge-engine.js scan --dry-run . > /tmp/manifest.json
+#    /tmp/manifest.json → files[].routes 即静态路由分母（已拼接类级前缀、剔除注释行）
+
+# 1. 固定分母：先看台账是否逐条枚举（行数 == 真实路由数）
+> 打开 .aisdd/knowledges/tech/contracts/route-ledger.md
+> 交叉验证：grep -rE "@(Get|Post|Put|Delete|Patch)Mapping" src --include="*.java" | wc -l
+#    注意 raw 计数含被注释掉的路由，引擎会剔除；差值逐条核对再判定谁错
+
+# 2. 机器对账（真实项目实测输出，引擎 v0.4.0）
+$ node .aisdd/bin/knowledge-engine.js validate .
+{
+  "gitState": "ok",
+  "documents": 29,
+  "contract": { "denominator": "static", "httpRoutes": 192, "ledgerDocuments": 0, "ledgerRows": 0,
+                "contractEntries": 0, "knownGaps": 0, "uncoveredRouteFiles": 34 },
+  "translation": { "languages": [], "pages": 0, "pending": 0, "done": 0, "mismatches": 0 },
+  "deployment": { "evidenceFiles": 0, "byKind": {}, "deploymentDocuments": 0, "uncoveredEvidenceFiles": 0,
+                  "troubleshootingRequired": true, "troubleshootingDocuments": 0 },
+  "errors": [
+    ".aisdd/knowledges/INDEX.md: INDEX frontmatter missing index_version",
+    ".aisdd/knowledges/INDEX.md: INDEX frontmatter missing project_name",
+    ".aisdd/knowledges/manual/repository-history.md: 必须声明 git_state（ok / no-commits / no-git），与 manifest.gitState 对应",
+    "必产物缺失: tech/contracts/route-ledger.md —— 静态扫描发现 192 条 HTTP 路由，但没有路由台账（接口分母）",
+    ".aisdd/knowledges/tech/contracts/api-contract.md: 契约页必须声明 entry_count（等于本页接口小节数），当前缺失",
+    "接口契约缺口: 静态路由 192 条 / 契约条目 0 条 / 待补 0 条 —— 缺少台账，无法证明逐接口覆盖",
+    "接口覆盖缺口: 34 个含路由的文件未被任何台账/契约页的 source_files 精确列出，例如 src/main/java/.../AbxController.java",
+    ".aisdd/knowledges/tech/contracts/api-contract.md: 台账存在 0 条待补、34 个文件未覆盖，status 不得为 active，应设为 stale 并在完成报告中列为未完成项",
+    "必产物缺失: manual/troubleshooting.md —— 触发条件命中（静态 HTTP 路由 192 条 / service-map 流程 5 条），但缺少故障排查手册 (type: manual.troubleshooting)"
+  ],
+  "warnings": [],
+  "valid": false
+}
+→ exit=2，禁止宣告知识库完成（一次运行同时暴露接口、Git 留痕、索引字段、排障手册四类缺口）
+
+# 3. 补缺：按台账逐条写 `### {METHOD} {path} - 标题`，无法从源码确定的在该行标 待补:<原因>
+# 4. 补 source_files：把本页覆盖的 Controller 全部用精确相对路径列出（禁止通配符）
+# 5. 重跑 validate 直到 exit=0，并在页尾更新 KB-CONTRACT-CHECK 状态行
+```
+
+**常见错法**：
+- 交一页"域 → Controller → 代表操作"的汇总表就标 `type: tech.api.contract` → 契约条目数为 0，validate 直接报错
+- `source_files: ["src/.../controller/*.java"]` 通配写法 → `diff` 永不把契约页判为受影响，接口页冻结在首次快照
+- 类级前缀未拼接（写成 `@GetMapping` 里的 `/list` 而不是 `/api/orders/list`）→ 与台账路径集合不等，报差集
+
+---
+
+### 场景 12: 非 Git 目录 / 零提交仓库的降级留痕 🆕
+
+适用于：解压的源码包、只读镜像、SVN 迁移中的目录、刚 `git init` 还没提交的仓库
+
+```bash
+$ node .aisdd/bin/knowledge-engine.js scan --dry-run . | head -20
+{ "gitState": "no-git", "git": null, ... }     # 或 "no-commits"（是仓库但没有提交）
+
+$ node .aisdd/bin/knowledge-engine.js validate .
+{ "gitState": "no-git", "errors": [], "warnings": [ "gitState=no-git 且缺少 manual/repository-history.md：..." ] }
+```
+
+**Agent 处置**：
+1. 仍然生成 `manual/repository-history.md`，写 `git_state: no-git` + `status: stale`，正文只保留文件层面事实并列出缺口与恢复条件（见 SKILL 步骤 0.3 / §6.7）
+2. 不得执行 `hook`（非 Git 目录会被引擎拒绝），增量更新依赖 `manifest.json` 文件指纹
+3. 谎报后果：写 `git_state: ok` 或留 `status: active` → `validate` 报 error 并 `exit=2`
+
+---
+
+### 场景 13: 多语言知识库翻译与漂移对账 🆕
+
+适用于：团队要求英文知识库；或主树更新后英文页疑似没跟改
+
+```bash
+# 1) 建待翻译树（不翻译正文，只打标记）
+$ node .aisdd/bin/knowledge-engine.js language-init . --language en
+{ "language": "en", "copied": [".aisdd/knowledges/en/tech/modules/order.md", "..."], "status": "pending-translation" }
+#    copied 是逐页清单（含 INDEX.md）；每页注入 content_language / translation_status: pending / source_document，uuid 追加 -en，status 置 stale
+
+# 2) Agent 逐页翻译，保留结构与 KB-HUMAN 段；契约小节的 METHOD 与 path 原样不译
+#    译完一页 → translation_status: done + last_updated
+
+# 3) 机器对账
+$ node .aisdd/bin/knowledge-engine.js validate .
+{ "translation": { "languages": ["en"], "pages": 4, "pending": 4, "done": 0, "mismatches": 0 } }
+
+# 4) 主树后续变更导致漂移时（validate 报 error，exit=2）：
+#    ".aisdd/knowledges/en/tech/contracts/order.md: entry_count 须与主树相同（主树 3，本页 2）"
+#    ".aisdd/knowledges/en/tech/contracts/order.md: `###` 小节数 2 与主树 3 不一致（翻译不得增删小节）"
+→ 回到第 2 步重译该页；主树自身为 stale 时英文页不得标 done
+```
+
+---
+
+### 场景 14: 部署证据与排障手册对账 🆕
+
+适用于：仓库里有 Dockerfile/compose/K8s/CI 却没有部署文档；或接口/流程文档齐了但没有定位手册
+
+```bash
+# 0. 只读摸底：validate 的 deployment 段即分母与缺口
+$ node .aisdd/bin/knowledge-engine.js validate .
+```
+
+**引擎实测输出（4 个证据文件 + FAQ 已含经验沉淀，两页都缺）**：
+
+```json
+{
+  "deployment": {
+    "evidenceFiles": 4,
+    "byKind": { "ci": 1, "image": 1, "k8s": 1, "compose": 1 },
+    "deploymentDocuments": 0,
+    "uncoveredEvidenceFiles": 0,
+    "troubleshootingRequired": true,
+    "troubleshootingDocuments": 0
+  },
+  "errors": [
+    "必产物缺失: manual/deployment.md —— 静态扫描发现 4 个部署/发布证据文件（例如 .github/workflows/ci.yml, Dockerfile, deploy/api.yaml），但没有部署与运行拓扑页 (type: manual.deployment.topology)",
+    "必产物缺失: manual/troubleshooting.md —— 触发条件命中（静态 HTTP 路由 0 条 / service-map 流程 0 条 / FAQ 含「🧠 经验沉淀」条目），但缺少故障排查手册 (type: manual.troubleshooting)"
+  ]
+}
+→ exit=2
+```
+
+补了 `manual/deployment.md` 但 `source_files` 只写了 `["Dockerfile"]` → 同一对账继续报错，且页面 `status` 被判为不可 active：
+
+```json
+{
+  "uncoveredEvidenceFiles": 3,
+  "errors": [
+    "部署证据覆盖缺口: 3 个证据文件未被部署页的 source_files 精确列出，例如 .github/workflows/ci.yml, deploy/api.yaml, docker-compose.yml（source_files 必须逐个穷举全部证据文件）",
+    ".aisdd/knowledges/manual/deployment.md: 仍有 3 个证据文件未覆盖，status 不得为 active，应设为 stale"
+  ]
+}
+```
+
+**修复顺序**：
+1. 按 SKILL §6.8 表清点证据文件，`source_files` 逐个穷举（新增证据文件与部署页同批改）
+2. 无平台清单（K8s/Helm）时，正文写"平台侧未知"并进「待确认」，页面保持 `status: stale`——不得编造副本数
+3. 按 SKILL §6.9 生成 `manual/troubleshooting.md`：每条给出定位顺序 + 判定证据，经验四要素只引用 FAQ 条目
+4. 重跑 `validate` 直到 `deployment.evidenceFiles == source_files 覆盖数` 且 `troubleshootingDocuments >= 1`，exit=0
+
+**常见错法**：
+- 把 `Makefile`/`justfile` 也塞进 `source_files` 凑数：它们不计入分母，漏了别的文件照样报错，作为"构建入口"写进正文即可
+- 只补部署页不补排障页：`troubleshootingRequired` 由路由数/流程数/FAQ 经验沉淀三者任一决定，与部署证据无关
+- 用 `deploy/*.yaml` 通配写法：`validate` 按精确路径比对覆盖，通配等于没覆盖
 
 ---
 
@@ -244,11 +403,15 @@ scope:
 
 ### 3. 版本控制
 
-- `INDEX.md` 应纳入版本控制，便于团队共享知识库状态
-- 建议将 `.aisdd/knowledges/` 整体纳入版本控制
-- `.aisdd/workspaces/` 不纳入版本控制(临时产物)
+口径以 SKILL.md「本地生命周期规则 / 团队共享」为唯一真源，此处只给执行要点：
+
+- **默认不提交**：`init` 已把 `.aisdd/` 写进 `.gitignore`，Agent 不得 `git add .aisdd`
+- 要共享时**由用户选路径**：① 收窄 `.gitignore` 后提交 `.aisdd/knowledges/` 正文与 `wiki_plan.yaml` ② 同步到独立文档仓库 ③ 交付 `export.html`
+- 无论哪条路径，都不提交 `.aisdd/knowledges/.engine/`（全项目路径与符号事实）、`.aisdd/workspaces/`（临时产物）、`.aisdd/bin/`（`init` 可重装）
 
 ### 4. 冲突处理
+
+（仅在用户选择"纳入 Git"路径时适用）
 
 - 多人协作时，不同分支的知识库更新可能冲突
 - 建议在 PR 合并前执行 `kb-update` 解决冲突

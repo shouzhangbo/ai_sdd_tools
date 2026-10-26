@@ -32,16 +32,18 @@
 | 代码变更增量更新 | 增量更新管线：Git Diff 分析 → 变更文件→知识条目映射表 → 重写/归档 | ✅ 已对齐 |
 | 人工编辑保护 | `KB-HUMAN-START/END` 标记段 + `manual_edited` frontmatter | ✅ 已对齐（方向一致） |
 | 机器 staleness 检测 | Git 时间戳 + 文件哈希确定性过期判断 | ✅ 已对齐（Qoder 未公开此机制细节） |
-| 文件上限与排除路径 | 10000 文件上限 + 排除目录 + `knowledge_include/exclude` 聚焦 | ✅ 已对齐 |
+| 文件上限与排除路径 | 引擎：`DEFAULT_IGNORES` 目录剪枝 + 敏感路径过滤 + 单文件 1 MiB 阈值 + `wiki_plan.scope`（.gitignore 语义子集，v3.7）；`knowledge_include/exclude`（config.yaml）**从未被引擎实现**，10000/2000 文件阈值仅 Agent 自查 | ⚠️ 部分对齐（范围配置口径已于 v3.7 收敛到 `wiki_plan.scope`，见 §八） |
 | 模块聚合文档 | `tech/modules/*.md`（tech.module.aggregate，对齐"每模块一份文档"） | ✅ 已对齐 |
 | 可视化图表 | 组件图/时序图/类图/ER 图/引用关系图（5 类 Mermaid） | ✅ 已对齐 |
 | 工程手册 | manual/：概述/快速开始/贡献/FAQ/外部集成/ADR | ✅ 已对齐 |
-| 团队共享 | `.aisdd/knowledges/` 纳入 Git 版本控制 push/pull | ✅ 已对齐 |
+| 团队共享 | `init` 把 `.aisdd/` 写入目标项目 `.gitignore`（知识库默认**本地生成物**）；共享需用户显式选择三条路径之一（收窄 ignore 提交正文 / 独立文档仓 / `export` 导出物），见 SKILL v3.5 | ⚠️ 原记"✅ 纳入 Git push/pull"为虚报：与 `init` 行为直接矛盾，v3.6 已改写（不存在自动提交知识库的代码） |
 | SSOT 单一事实来源 | 架构分层/技术栈/实体/契约/规则各有权威定义处 | ✅ 超出（Qoder 未强调） |
 
 ---
 
 ## 三、缺口总表（按优先级）
+
+> ⚠️ 本表是 **2026-08 调研快照**，"现状"列描述当时的 v3.0.0；每项的落地情况见 §五、§七与 §八，落地后暴露出的新口径差异集中在 §八。
 
 | 优先级 | 缺口 | 现状 | Qoder 对应 | 影响 |
 |--------|------|------|-----------|------|
@@ -139,8 +141,8 @@
 
 ### 缺口 8（P3）：多语言与导出
 
-- **多语言**：frontmatter 已有 `language` 可选字段，目录层面可扩展 `knowledges/zh/`、`knowledges/en/`（对齐 Qoder），INDEX.md 增加语言切换；当前版本固定中文，国际化场景受限。
-- **导出**：可增加 `kb-export`（打包 manual/ + INDEX 为单文件 HTML/PDF 或压缩包），用于交接与对外交付。
+- **多语言**：~~当前版本固定中文~~ → v3.3 提供 `language-init`（按语言目录复制主树并注入 `content_language`/`translation_status: pending`/`source_document`，`status` 强制 `stale`、`uuid` 追加语言后缀），v3.7 补 `validate` 翻译漂移对账与主树/语言树更新映射（见 SKILL 一致性保障 §5）。
+- **导出**：~~无~~ → v3.3 起 `knowledge-engine.js export` 生成单文件离线 HTML Wiki，用于交接与对外交付。
 
 ---
 
@@ -150,8 +152,8 @@
 |------|------|------|------|
 | **第一批（立即）** | ① 入口全景表 `tech/entrypoints.md` ② wiki_plan.yaml ③ 检索加载策略文档化 | P0+P2 低成本项，直接消除"入口盲区"与"生成粒度不可控"两大硬伤 | ✅ 已落地 (2026-08-12) |
 | **第二批（近期）** | ④ kb_card 轻量摘要段 ⑤ kb-edit 干预命令 ⑥ 经验沉淀模板 | P1 项，构建"文档+卡+经验"三层雏形 | ✅ 已落地 (2026-08-12) |
-| **第三批（规划）** | ⑦ knowledge cards/*.yaml 完整形态 ⑧ embedding 索引 ⑨ git hook 兜底 | 需评估 token/复杂度收益比后实施 | ⏳ 待评估 |
-| **第四批（可选）** | ⑩ 多语言目录 ⑪ kb-export 导出 | 面向国际化与对外交付场景 | ⏳ 待评估 |
+| **第三批（已实现）** | ⑦ 独立 Knowledge Card ⑧ 可选 embedding 索引 ⑨ 非破坏式 Git hook | `.engine/cards.json`、显式 Provider 向量、pre-commit validate | ✅ 已落地 (v3.3) |
+| **第四批（已实现）** | ⑩ 多语言目录 ⑪ kb-export 导出 | v3.3 落地 `language-init`（生成待翻译树）与 `export`（单文件离线 HTML Wiki）；**翻译闭环到 v3.7 才补齐**：`validate` 对账 `source_document`/`translation_status`/`###` 小节数/契约 `entry_count` 与全库 `uuid` 唯一 | ⚠️ v3.3 仅"骨架已落地"，对账门禁 v3.7 落地 |
 
 ---
 
@@ -178,4 +180,35 @@ knowledge-init 已升级 **v3.1.0**，六个缺口全部落地：
 - [cause-review](../../skills/cause-review/templates/cause-review-template.md) 模板新增 §8.4 知识沉淀段
 - [delivery-archive](../../skills/delivery-archive/SKILL.md) 新增 §4.5 经验沉淀归档流程
 
-**未落地（按计划留在第三/四批）**：knowledge cards/*.yaml 完整形态、embedding 索引、git hook 兜底、多语言目录、kb-export。
+**v3.3 已落地补充**：`.engine/cards.json` 独立卡片及来源哈希、可选 OpenAI-compatible embedding 索引、非破坏式 pre-commit 校验钩子、`zh/en` 待翻译目录初始化、单文件离线 Wiki 导出，以及独立服务定位/HTML 运行地图。向量能力默认关闭，须显式配置 Provider，且只发送已确认卡片摘要。
+
+---
+
+## 八、v3.4 → v3.7 修复轮（2026-10-21）
+
+起因是在真实目标项目（`~/workspace/zaizai-native-server`，只读取证）上跑知识库初始化后接口文档不完整，进而把"规则 → 机器门禁"这条线整体重审一遍。执行顺序按**验收重跑代价**合批，每批都以 `node tools/knowledge-engine.test.js` 全绿 + 场景文档实测输出为交付口径。
+
+| 批次 | 项 | 引擎落点 | 机器门禁 |
+|------|----|---------|---------|
+| 1 | `scope.exclude` 解析 | `readScope` | `manifest.scope` 原样回显规则，配错可核对 |
+| 1 | 扫描范围补齐（`.md`/配置/多语言源码） | `TEXT_EXTENSIONS`/`SPECIAL_FILENAMES` | `validate` 不再把 `README.md`、`docs/*.md` 类引用判为"路径不存在" |
+| 1 | 版本控制口径自相矛盾 | SKILL 0.3 + 本地生命周期 | 只保留三条团队共享路径，无"自动提交知识库"表述 |
+| 2 | diff 到事实级 | `factKeys`/`diffFactSet` → `factChanges` | `requiresLedgerUpdate: true` 时台账与契约小节必须同批改 |
+| 2 | Git 三态预检与降级 | `gitState()` + `manifest.gitState` | 页里 `git_state` 与实测不符、非 ok 却 `active` → error；缺页 → warning |
+| 2 | scope 支持 .gitignore 语义子集 | `compileIgnoreRule`/`isInScope` | 裸名/仅目录/锚定/`**`/`!` 五类行为各有断言（测试 root4） |
+| 3 | 多语言翻译闭环 | `languageInit` + `checkTranslations` | 溯源、`translation_status`、`###` 小节数、契约 `entry_count`/条目集合、全库 `uuid` 唯一 → error |
+| 3 | search 依赖图一跳 + `parent` 语义 | `dependencyEdges` + `validate` 层级检查 | `related.direction/via/from`；parent 自指/缺失/成环 → error；INDEX.md 按索引字段校验 |
+| 3 | 部署与排障手册对账 | `deploymentEvidenceKind` + `checkOpsManuals` | 证据文件即分母：缺页、`source_files` 漏列、谎报 `active` → error；`Makefile` 不计入分母 |
+
+**收尾**：skill `3.6.0 → 3.7.0`，引擎 `ENGINE_VERSION` 与 `sdd-install.js` 的 `KNOWLEDGE_ENGINE_VERSION` 同步 `0.3.0 → 0.4.0`（安装清单记录的版本必须与二进制自报版本一致）。
+
+### 仍缺的部分（本轮明确未实现，不得当作已对齐）
+
+1. **扫描成本阈值不打算做成门禁（设计决定，非缺口）**：10000 文件总数、单目录 2000 文件、扫描超时都只是 Agent 侧的"先报告再动作"提示；引擎只强制单文件 1 MiB 阈值、`DEFAULT_IGNORES` 目录剪枝与敏感路径过滤。理由：合理上限随项目规模/技术栈差异极大，写成 `validate` 的 error 会让大项目首次初始化直接失败，也把"范围是否合适"这个只有用户能回答的问题伪装成机器结论。
+2. **`wiki_plan` 的输出侧字段**：`repowiki.documents` 白名单、`parent`/`hints`、`notes` 注入全部是 Agent 侧约定；引擎 `readScope` 只读 `scope.include/exclude`。"按需定向生成"目前无机器保证。
+3. **`kb-edit`**：modify/supplement/rewrite 三操作没有引擎实现，KB-HUMAN 段保留、`manual_edited` 与变更日志全靠 Agent 自觉。
+4. **对话经验自动沉淀**：只有 cause-review → delivery-archive 的归档写入通道；`validate` 能检测 FAQ 出现 `### 🧠`（并据此要求排障手册），但"从对话中自动提取经验"仍缺，与 Qoder Conversation Memory 的差距未消除。
+5. **四路融合检索**：`search` = 关键字打分 + 依赖图一跳 +（需显式配置 Provider 的）embedding，没有语义/知识检索的融合排序。
+6. **部署证据分母的静态性**：按文件名与目录规则识别，CI 里 heredoc 生成的清单、外部仓库的 Helm values 扫不到——这类"证据在仓库外"的链路只能进「待确认」并保持 `status: stale`。
+7. **知识卡反向同步**：人工编辑 Markdown 后不会回写 `.engine/cards.json` 以外的一致性保证，卡片只在 `scan`/`update`/`cards` 时重建。
+

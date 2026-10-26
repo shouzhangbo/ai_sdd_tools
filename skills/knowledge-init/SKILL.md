@@ -1,8 +1,8 @@
 ---
 skillId: knowledge-init
 name: 知识库生成与维护
-version: 3.1.0
-description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.0 新增宏观架构图谱、可视化图表生成、工程使用手册等能力。v3.1 对齐 Qoder Repo Wiki 补齐：项目入口全景(HTTP/RPC/MQ/定时器/事件)、wiki_plan.yaml 预生成配置、kb-edit 人工干预命令、kb_card 摘要段、经验沉淀联动、检索加载策略。
+version: 3.7.0
+description: 建立项目的"大脑"。支持新项目(依赖用户输入)和旧项目(codebase+用户输入)两种模式构建知识库,生成带有元数据索引的三模知识库(Business + Tech + Engineering Manual),支持增量更新与全量重建。v3.6 将接口文档定为必产物:先出路由台账固定分母,再逐接口填充契约,最后由 validate 机器对账,缺口非零即判未完成。v3.7 把同类对账门禁扩到 Git 可用性(scope/降级留痕)、多语言知识树(翻译漂移)、检索(依赖图一跳 + parent 层级)与部署/排障手册,规则一律可被 knowledge-engine.js 验证。
 trigger:
   - 执行 init 后自动触发
   - 每次 Git 合并/提交 PR 后触发增量更新
@@ -18,10 +18,17 @@ output:
   - .aisdd/knowledges/manual/contribution-guide.md
   - .aisdd/knowledges/manual/faq.md
   - .aisdd/knowledges/manual/external-integrations.md
+  - .aisdd/knowledges/manual/repository-history.md
+  - .aisdd/knowledges/manual/deployment.md
+  - .aisdd/knowledges/manual/troubleshooting.md
   - .aisdd/knowledges/manual/adr/*.md
   - .aisdd/knowledges/tech/diagrams/*.md
   - .aisdd/knowledges/tech/entrypoints.md
+  - .aisdd/knowledges/tech/contracts/route-ledger.md
+  - .aisdd/knowledges/tech/contracts/*.md
   - .aisdd/knowledges/wiki_plan.yaml
+  - .aisdd/knowledges/service-map.json
+  - .aisdd/knowledges/visualizations/service-runtime-map.html
 tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wiki, engineering-manual]
 ---
 
@@ -55,6 +62,145 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 | 经验沉淀联动 | cause-review/test-feedback 知识沉淀段经 delivery-archive 自动汇入 FAQ |
 | 检索加载策略 | 定义下游 Skill 的三档知识加载策略，规范 INDEX→聚合→切片路径 |
 
+### v3.2 升级（可验证知识引擎底座）🆕
+
+生成质量不能只依赖 Prompt 约定。`init` 会把零依赖工具安装为 `.aisdd/bin/knowledge-engine.js`，它不调用模型、不上传源码，也不会重写知识正文：
+
+| 命令 | 产物/行为 | 用途 |
+|------|-----------|------|
+| `scan` | `.engine/manifest.json` | 记录源文件 SHA-256、轻量符号/入口事实、**逐文件 HTTP 路由（类级前缀已拼接、注释行已剔除）**与 Git HEAD；同时输出 `gitState`（`ok`/`no-commits`/`no-git`）；`--dry-run` 只把 JSON 打到 stdout、不写入 |
+| `diff` | `.engine/impact-report.json` | 计算增删改文件、**端点/签名级事实变更 `factChanges`**（`ROUTE …`/`ENTRY …`/`symbol …` 的 added/removed）与受影响知识页（`source_files` 支持精确路径/目录前缀/glob，附 `matchedBy` 依据）；端点有增删时置 `requiresLedgerUpdate: true` |
+| `validate` | 进程退出码 + JSON 报告（无效即 `exit=2`） | 校验 frontmatter、来源文件、相对链接、Mermaid fence、明显私钥，**对账接口完整性**：静态路由数 ↔ 台账行数 ↔ 契约小节数 ↔ `source_files` 覆盖；**对账 Git 状态**：`gitState != ok` 时 `repository-history` 页不得 `active` 且 `git_state` 必须与实测一致；**对账翻译漂移**：语言页 `source_document`/`translation_status`/`###` 小节数/契约 `entry_count` ↔ 主树，`uuid` 全库唯一（见一致性保障 §5）；**对账运维手册**：命中 §6.8 部署证据分母却无 `manual.deployment.topology` 页、或证据文件未被 `source_files` 逐个穷举 → error；命中 §6.9 触发条件（路由 > 0 / service-map 有流程 / FAQ 有 `### 🧠`）却无 `manual.troubleshooting` 页 → error。报告中的 `deployment` 段给出 `evidenceFiles`/`byKind`/`uncoveredEvidenceFiles`/`troubleshootingRequired` |
+| `cards` | `.engine/cards.json` | 将模块文档 `kb_card` 固化为独立、带哈希证据的知识卡 |
+| `embed` | `.engine/embeddings.json` | 以显式配置的 OpenAI-compatible Provider 为已确认卡片建立语义向量；默认关闭且不发送完整源码 |
+| `search --query` | JSON 证据结果 | 路径、符号、入口、依赖、知识卡五路本地检索，并对命中种子做**依赖图一跳扩展**（输出 `related`，带 `from`/`via` 依据）；无外部 embedding 依赖 |
+| `language-init --language` | `knowledges/{lang}/**` | 从主语言树复制出**待翻译**语言树，注入 `content_language` / `translation_status: pending` / `source_document` / 带语言后缀的 `uuid`；不翻译正文 |
+| `export` | `knowledges/export.html` | 单文件离线 Wiki，用于交接与对外交付 |
+| `hook` | `.git/hooks/pre-commit` | 安装非破坏式提交前 `validate`（`--force` 覆盖）；非 Git 目录直接拒绝 |
+| `update --dry-run` | 更新计划 | 聚合上述检查；安全模式下只输出计划，不改知识正文 |
+
+```bash
+node .aisdd/bin/knowledge-engine.js update . --dry-run
+node .aisdd/bin/knowledge-engine.js validate .
+```
+
+> 提交或 PR 中优先运行 `diff` + `validate`；人工确认受影响知识页后再由 Agent 撰写正文并重新 `scan`/`cards`。不得在 Git hook 中静默改写业务知识。
+
+### v3.3 升级（轻量服务定位与运行地图）🆕
+
+复杂项目需要全局图谱；但简单 Web 服务更需要先回答：**它属于哪个 App、只负责什么、不负责什么、从哪里被调用、完成后把什么交给谁**。因此在现有三模文档之外增加轻量服务视图：
+
+1. 运行 `profile`，从代码中识别 HTTP / RPC / MQ producer / MQ consumer / 定时任务入口，生成 `.aisdd/knowledges/service-map.json` 草稿；
+2. Agent 或负责人补充服务所属应用、领域边界、上游/下游与每条流程的本地处理步骤；不确定信息保持 `status: discovered`；
+3. 对已核实流程设为 `status: confirmed` 并附源码证据；
+4. 运行 `render`，产出可离线浏览的 `visualizations/service-runtime-map.html`。
+
+```bash
+node .aisdd/bin/knowledge-engine.js scan .
+node .aisdd/bin/knowledge-engine.js profile .
+# 审阅 service-map.json，补充跨服务契约和流程步骤
+node .aisdd/bin/knowledge-engine.js render .
+```
+
+**简单服务最小知识集**（优先生成，不因规模小而跳过）：
+
+| 内容 | 回答的问题 | 事实来源 |
+|------|------------|----------|
+| 服务定位 | 属于哪个 App/网站，面向谁，边界是什么 | 用户/负责人确认 |
+| 负责与不负责 | 服务的核心能力、明确不承载的责任 | 用户确认 + 模块代码 |
+| 入口目录 | HTTP、RPC、MQ、定时任务如何进入服务 | 扫描事实 + 源码行证据 |
+| 运行链路 | 每个入口依次调用什么、产出什么、交给谁 | 源码证据 + 人工确认 |
+| 外部契约 | 上游输入、下游 HTTP/RPC/MQ/存储依赖 | 配置/客户端/消息代码 + 人工确认 |
+
+**禁止臆造跨服务链路**：扫描只能确定入口和局部调用线索；服务名、业务归属、跨服务语义以及异步消费闭环必须由负责人或已有契约确认。HTML 对 `discovered` 与 `confirmed` 使用不同状态，供新人区分“代码发现”与“已验证事实”。
+
+### v3.4 升级（Agent 自动收尾，不把命令交给用户）🆕
+
+**强制规则**：Agent 生成或更新任意知识 Markdown 后，必须自行执行下列收尾流程；不得只在回复中列出命令让用户手动执行。只有以下情形允许暂停并请求用户输入：`service-map.json` 中无法从源码或已有契约确定的服务归属/跨服务语义，或 `validate` 发现 Agent 无法安全修复的错误。
+
+```bash
+# 0. 前置：由 Agent 在分析开始时执行；缺失工具时提示先 ai-sdd init
+node .aisdd/bin/knowledge-engine.js scan .
+
+# 1. Agent 已生成/更新 Markdown 后：先校验；有可修复错误则修复并重试
+node .aisdd/bin/knowledge-engine.js validate .
+
+# 2. 服务视图：不存在则生成草稿，Agent 补充可证实内容；不得覆盖已有人工确认
+test -f .aisdd/knowledges/service-map.json || node .aisdd/bin/knowledge-engine.js profile .
+
+# 3. 生成最终派生产物和新的证据基线
+node .aisdd/bin/knowledge-engine.js scan .
+node .aisdd/bin/knowledge-engine.js cards .
+node .aisdd/bin/knowledge-engine.js render .
+node .aisdd/bin/knowledge-engine.js export .
+```
+
+**失败处理**：
+
+- `validate` 非零：Agent 必须读取 JSON 错误、修复自己生成的 frontmatter/链接/Mermaid 后重试；不得提交无效知识库。
+- `validate` 报接口缺口（`contract` 类错误）：Agent 必须补齐台账与逐接口契约；确实无法从源码确定的参数/响应，只允许在台账该行写 `待补:<原因>` 并把该页 `status` 设为 `stale`，**不得**宣告知识库完成。
+- `profile` 仅产生 `discovered` 流程：Agent 应继续从 Controller、RPC client、MQ producer/consumer、定时任务和既有契约补充本服务步骤；仍无法确认的必须保留 `discovered`，并在最终报告列为待确认项。
+- `cards`、`render`、`export` 失败：Agent 必须在最终报告中说明具体命令、错误和未生成产物，不能宣称知识库已完成。
+- `embed` 不是默认收尾步骤；只有用户明确同意配置 Provider 后才执行，且不得泄露密钥。
+
+### v3.5 升级（Git 演进事实与本地知识库边界）🆕
+
+Git 不是附录，而是理解项目演进、当前工作线和发布节点的基础事实。每次初始化或增量更新，Agent 必须从当前本地仓库读取并生成/更新 `manual/repository-history.md`，至少包括：
+
+- 当前 HEAD、当前分支、远程仓库名称（凭据必须脱敏）、指向 HEAD 的 tag；
+- 本地分支清单与最近提交（默认最近 20 条：SHA、日期、作者、主题）；
+- 从提交事实可证实的模块演进和版本节点；不能从提交标题可靠推断的业务原因必须标记“待确认”；
+- 当前工作区是否有未提交变更。未提交变更只标记状态，禁止纳入历史结论或由 Agent 自动提交。
+
+Git 上下文可用性必须先按**步骤 0.3** 预检；`git_state != ok` 时这一页仍是必产物，但只能记录到文件层面事实并把 `status` 设为 `stale`，不得把"读不到"写成"项目无历史"。
+
+`scan` 的 manifest 同时保存上述 Git 基线、Git 可用性判定（`gitState`）与有效 `wiki_plan.scope`，`update` 会写入本地 `update-record.json`，用于解释本次扫描、校验及影响范围。Git 元数据是证据，不等同于运行验证。
+
+**本地生命周期规则**：`.aisdd/` 默认是**本地生成物**——`init` 在目标为 Git 仓库时把 `.aisdd/` 写入 `.gitignore`。Agent 不得执行 `git add .aisdd`、不得要求用户提交知识库产物、不得把本地 `.aisdd` 变更当作业务代码变更。
+
+**团队共享（对标 Repo Wiki 的"提交 `.qoder/repowiki` 目录"模型）**：需要把知识库交给团队时，只有以下三条路径，且必须由用户显式选择其一，Agent 不得自行决定：
+
+| 路径 | 做法 | 必须排除 |
+|------|------|---------|
+| ① 显式纳入本仓 Git | 由用户修改 `.gitignore`：把忽略项从 `.aisdd/` 收窄，提交 `.aisdd/knowledges/` 正文与 `wiki_plan.yaml` | `.aisdd/knowledges/.engine/`（含全项目路径与符号事实）、`.aisdd/workspaces/`（临时产物）、`.aisdd/bin/`（可由 `init` 重装） |
+| ② 独立文档仓库 | 把 `.aisdd/knowledges/` 正文同步到团队文档仓 | 同上 |
+| ③ 导出物交付 | `knowledge-engine.js export` 生成单文件 `export.html` 用于交接与对外交付 | — |
+
+纳入 Git 后，仓库里的 Markdown 就是事实来源之一：同事直接编辑知识页后执行 `kb-update`，Agent 必须以文件内容为准刷新派生产物（`scan` → `validate` → `cards` → `export`）并保留 `KB-HUMAN-*` 人工段——这对应 Repo Wiki 的"Git 目录同步（Sync）"。
+
+**运行流程状态**：只可使用 `discovered`（代码发现）、`partial`（部分确认）、`code_confirmed`（每个节点均有源码/契约证据）和 `runtime_verified`（另有测试、联调或运行证据）。旧的 `confirmed` 仅为兼容字段；只要任一节点缺少 evidence 或写有“待确认/待联调”，HTML 必须渲染为“部分确认”，不能渲染为已验证。
+
+### v3.6 升级（接口文档为必产物，机器对账缺口）🆕
+
+实际使用中发现：接口文档是知识库最基础的事实，但旧版本只要求"解析所有 Controller"，没有分母、没有对账，导致 agent 交出一页"按域分组目录"就通过验收。v3.6 把这条补成硬门禁：
+
+| 变更 | 位置 | 效果 |
+|------|------|------|
+| 路由台账 `tech/contracts/route-ledger.md` | Phase 3.3.1 | 先固定分母：每条路由一行，含类级前缀拼接后的完整路径与 `文件:行号` |
+| 逐接口契约 + 固定标题格式 | Phase 3.3.2 | 小节标题固定 `### {METHOD} {path} - {标题}`，供机器解析计数；禁止汇总页顶替契约页 |
+| 完整性自检留痕 | Phase 3.3.3 | 必须写 `KB-CONTRACT-CHECK` 状态行；缺口非零即 `status: stale`，不得宣告完成 |
+| `source_files` 精确穷举 | Phase 3.3.2 + 元数据规范 | 通配符会让 `diff` 永不命中，接口页冻结在首次快照；现要求逐文件精确路径覆盖全部 Controller |
+| 引擎对账 | `knowledge-engine.js validate` | 台账数 vs 契约条目数 vs 入口文件覆盖度不一致 → error 非零退出，收尾流程无法假装通过 |
+| 入口识别扩展 | `knowledge-engine.js scan` | 补 `value=`/`path=`/裸注解、类级前缀、RabbitMQ/RocketMQ/gRPC/Dubbo/EventListener、Express/FastAPI/Gin 路由 |
+
+### v3.7 升级（对账门禁扩到 Git、多语言、检索与运维手册）🆕
+
+v3.6 之后继续按"缺口清单 → 按验收重跑代价合批"修复，原则不变：**每条规则都必须被引擎验证，纯原则句会被 agent 跳过**。
+
+| 变更 | 位置 | 效果 |
+|------|------|------|
+| `scope.exclude` 解析修复 | 步骤 0.2 + `readScope` | 排除项读不到时会静默"没排掉"；现按 YAML 列表（内联 `[a, b]` 与块式 `- a`）解析，`manifest.scope` 原样回显配置的规则，配错可当场核对 |
+| 扫描范围补齐 | 步骤 0.2 + `walk` | `.md`/`.rst`/`.txt`/`.adoc` 与配置、构建、多语言源码进入证据池，`source_files` 可直接引用 `README.md`、`docs/design.md`；既有文档不再"看不见" |
+| 知识库版本控制口径自洽 | 步骤 0.3 + 本地生命周期 | 删除"知识库纳入版本控制"与"`init` 把 `.aisdd/` 写进 `.gitignore`"两处互相矛盾的表述，只保留三条团队共享路径 |
+| `scope` 支持 .gitignore 语义子集 | 步骤 0.2 | 裸名任意层级、结尾 `/` 仅目录、开头 `/` 或中间 `/` 锚定、`**` 跨段、`!` 反向豁免；不支持 `{a,b}`/字符类/转义，写错会静默不生效 |
+| diff 到事实级 | 增量映射 + `diff` | 输出 `factChanges`（`ROUTE {METHOD} {path}`、`{KIND} {value}`、`{kind} {name}`）与 `requiresLedgerUpdate`，新增/删除接口能否被机器看见，不再只看文件哈希 |
+| Git 可用性三态预检 | 步骤 0.3 + `validate` | `ok`/`no-commits`/`no-git` 实测写入 `manifest.gitState`；页里 `git_state` 与实测不符、非 ok 却 `status: active` → error，缺页 → warning |
+| 多语言知识树闭环 | 一致性保障 §5 + `language-init` | 语言页强制注入 `content_language`/`translation_status`/`source_document` 与 `status: stale`、uuid 追加语言后缀；`validate` 对账溯源、小节数、契约 `entry_count` 与条目集合，`uuid` 全库唯一 |
+| `search` 依赖图一跳 | 检索加载策略 | `related` 给出 `direction(imports|imported-by)`/`via`/`from`，改一个文件能捞出反向依赖；只按导入末段唯一命中建边，噪声不进结果 |
+| `parent` 页面层级语义 | 步骤 0.2 + `validate` | `parent` 写父页标题，自指、指向不存在标题、成环 → error；INDEX.md 按 `index_version`/`project_name`/`last_updated` 校验，不再被当成知识页报缺字段 |
+| 部署与排障手册对账 | Phase 6.8 / 6.9 + `validate` | 命中部署证据分母（镜像/编排/Helm/K8s/CI/PaaS/IaC，`Makefile` 除外）却无部署页、或 `source_files` 漏列证据文件 → error；路由 > 0 / 有流程 / FAQ 有 `### 🧠` 时缺排障手册 → error |
+| Issue 流转口径入贡献指南 | Phase 6.3 | 从 `.github/ISSUE_TEMPLATE/*` 等提取模板，无模板时给建议口径并标 `confidence: low` |
+
 ### 三模知识库结构
 
 ```
@@ -85,14 +231,19 @@ tags: [knowledge-base, indexing, documentation, rag, codebase-analysis, repo-wik
 │   ├── code_blocks/            #   模块功能清单
 │   ├── modules/                # 🆕 按模块聚合文档（推荐主检索入口）
 │   │   └── order.md            #   订单模块：功能+API+类+流程图聚合
-│   ├── contracts/              #   API契约文档
+│   ├── contracts/              #   ⭐ API 契约（必产物）
+│   │   ├── route-ledger.md     #     🆕 路由台账（分母，每条路由一行）
+│   │   └── {domain}.md         #     逐接口契约（条目>60 时按域拆分）
 │   ├── patterns.md             #   代码模式与规范
 │   └── tests/                  #   测试覆盖报告
 └── manual/                     # 🆕 📖 工程使用手册（人读，AI 检索默认跳过）
     ├── project-overview.md     #   项目概述(项目简介+技术栈+架构速览)
     ├── quickstart.md           #   快速开始(环境搭建+启动步骤+示例)
-    ├── contribution-guide.md   #   贡献指南(分支规范+提交规范+PR流程)
+    ├── contribution-guide.md   #   贡献指南(分支规范+提交规范+PR流程+Issue 流转)
     ├── faq.md                  #   FAQ & 最佳实践
+    ├── repository-history.md   #   🆕 仓库演进历史(Git 基线，必产物)
+    ├── deployment.md           #   🆕 部署与运行拓扑(有部署证据即必产物)
+    ├── troubleshooting.md      #   🆕 故障排查手册(有入口/依赖即必产物)
     ├── external-integrations.md #  外部系统集成视图
     └── adr/                    #   架构决策记录
         └── ADR-001-*.md
@@ -133,27 +284,45 @@ flowchart TD
 > 对齐 Qoder Repo Wiki 的成本控制能力。大型项目必须限制扫描范围，避免全量扫描导致 token 与耗时失控。
 
 ```yaml
-排除目录（默认，不可扫描）:
-  - node_modules/  dist/  build/  target/  .git/
-  - __pycache__/   .venv/  venv/   .idea/   .vscode/
-  - 生成代码目录（如 proto-gen/、openapi-gen/）
-  - 其他 .aisdd/.gitignore 中已忽略的目录
+引擎内置排除目录（`DEFAULT_IGNORES`，目录名在遍历时直接剪枝，优先于 `scope.include`）:
+  - .git/  .aisdd/  node_modules/  dist/  build/  target/  coverage/
+  - .next/ .venv/ venv/ __pycache__/ .idea/ .vscode/ vendor/
+  - Agent 侧目录: .claude/ .codex/ .cursor/ .qoder/ .catpaw/
+  另：命中敏感路径规则（`.env*`、含 secret/credential/private_key/id_rsa 的路径）的文件一律不读、不写入知识库
+  ⚠️ 生成代码目录（proto-gen/、openapi-gen/）需要自行在 `scope.exclude` 里显式写，引擎不猜
 
-扫描上限（默认建议）:
-  文件总数上限: 10000        # 超过则停止并提示聚焦核心目录
-  单目录最大文件数: 2000
-  扫描超时: 按项目规模设阈值
+扫描上限（Agent 侧成本自查，**设计上不做成引擎门禁**）:
+  文件总数上限: 10000        # 参考阈值：超限先向用户报告规模并建议收窄 scope，由用户决定是否继续
+  单文件字节上限: 1048576    # 引擎实测：超过 1 MiB 的文本文件不进入证据池（walk 静默跳过）
+  单目录最大文件数: 2000     # 参考阈值，同上
+  扫描超时: 按项目规模设阈值  # 引擎无超时概念，阈值由 Agent 侧控制
+
+  为什么阈值只作提示：合理上限随项目规模/技术栈差异极大（单体仓库 vs 多模块容器目录），
+  把它写成 `validate` 的 error 会让大项目首次初始化直接判失败，也会把"范围是否合适"
+  这个只有用户能回答的问题伪装成机器结论。引擎负责让范围**可配置**（`scope`）且结果**可核对**
+  （`manifest.files.length` / `manifest.scope`），Agent 负责把成本摊开给用户看。
 
 聚焦策略（大型项目）:
   优先扫描: src/、app/、internal/、domain/、controller/、service/
-  可选聚焦: 通过用户输入或 .aisdd/config.yaml 的 knowledge_include 指定
-  skip 列表: 可通过 .aisdd/config.yaml 的 knowledge_exclude 追加排除
+  可选聚焦: 在 `.aisdd/knowledges/wiki_plan.yaml` 的 `scope.include/exclude` 里收窄（唯一被引擎读取的配置，见步骤 0.2）
 ```
 
 **执行规则**：
-- 命中排除目录的文件一律跳过，不计数、不生成条目
-- 超过文件上限 → **停止全量扫描**，提示用户配置 `knowledge_include` 聚焦核心目录，或提高上限
-- 全量扫描必须输出"扫描范围摘要"（扫描目录数、文件数、排除数），供用户确认成本
+- 命中排除目录的文件一律跳过，不计数、不生成条目（引擎 `DEFAULT_IGNORES` 已内置在目录遍历阶段剪枝，优先于 `scope.include`）
+- 超过参考阈值 → **先报告再动作**：给出 `manifest.files.length`、Top 目录占比与预估 token 成本，建议用户收窄 `scope.include`/`scope.exclude`；未经用户确认不得自行截断扫描结果，也不得因为"文件多"就省略接口/模块页
+- 全量扫描必须输出"扫描范围摘要"（扫描目录数、文件数、排除数），供用户确认成本；`manifest.files.length` 与 `manifest.scope` 即机器可核对的来源
+
+**证据来源类型（引擎 `scan` 实际采集范围）**：代码文件 + **项目既有文档**（`*.md`/`*.rst`/`*.txt`/`*.adoc`）+ 配置与构建文件（`*.yaml`/`*.toml`/`*.properties`/`*.xml`/`Dockerfile`/`Makefile`/`Jenkinsfile` 等）。因此 `source_files` 可以直接引用 `README.md`、`docs/design.md`、`pom.xml`——它们是被追踪的证据，`validate` 不会把这类引用判为"路径不存在"。**既有文档必须读**：概述、术语、历史决策、外部集成大量事实只存在于文档里，只扫代码会丢掉这部分。
+
+**路由/入口静态识别覆盖**（未列出的栈：文件仍进证据层，但静态路由为 0，见 3.3.1 的 `denominator: manual`）：
+
+| 栈 | 识别写法 |
+|----|---------|
+| Java / Kotlin | 类级 `@RequestMapping` 前缀 + `@Get/Post/Put/Delete/PatchMapping`；支持 `value=`/`path=`/数组/裸注解 |
+| JS / TS / Python | `app\|router\|api\|bp\|blueprint.get(...)`、Nest `@Get('x')`、FastAPI |
+| Go | `xxx.GET("/path")`（Gin 等） |
+| Rust | `#[get("...")]` |
+| PHP | `Route::get('...')`（Laravel） |
 
 #### 0.2 wiki_plan 预生成配置检查 🆕
 
@@ -163,9 +332,11 @@ flowchart TD
 检查路径: .aisdd/knowledges/wiki_plan.yaml
 不存在 → 走默认全量生成（当前行为不变）
 存在 → 读取并遵循以下字段:
-  - notes: 注入 Phase 2/3 生成提示（如"文档面向新工程师"）
-  - documents: 页面白名单，严格按列表生成对应文档
-  - scope.include/exclude: 与 0.1 的 knowledge_include/exclude 合并取交集
+  - repowiki.template: `architecture`（默认技术架构）或 `product_requirement`（业务需求视角）
+  - repowiki.notes: 注入 Phase 2/3 生成提示（如"文档面向新工程师"）
+  - repowiki.documents: 页面白名单，严格按列表生成对应文档；每页可设 `parent` 与 `hints`
+  - knowledgecard.notes: 注入卡片拆分/摘要侧重点，不改变 Markdown 的事实边界
+  - scope.include/exclude: 引擎 `readScope` 读取的**唯一**范围配置（`.aisdd/config.yaml` 的 `knowledge_include/exclude` 从未被引擎实现，范围一律写在这里），与 0.1 的内置排除目录叠加
   - hints: 每页面的额外写作提示
 ```
 
@@ -174,19 +345,49 @@ flowchart TD
 ```yaml
 # .aisdd/knowledges/wiki_plan.yaml（可选，缺失则全量生成）
 version: 1
-notes:
-  - text: "文档应聚焦业务流程而非代码细节，面向新入职工程师"
-    author: "{用户名}"
-documents:                    # 页面白名单（提供后严格按列表生成）
-  - title: "系统架构总览"
-    goal: "描述整体架构、核心模块及其交互"
-    hints: ""                 # 可选：额外写作提示
-  - title: "退款模块"
-    goal: "描述退款模块的功能、API 与状态流转"
-scope:                        # 扫描范围（与 0.1 合并）
-  include: ["src/**"]         # .gitignore 语法，为空表示全部
-  exclude: ["**/test/**"]
+repowiki:
+  template: architecture       # architecture / product_requirement
+  notes:
+    - text: "文档应聚焦业务流程而非代码细节，面向新入职工程师"
+      author: "{用户名}"
+  documents:                   # 页面白名单（提供后严格按列表生成）
+    - title: "系统架构总览"
+      goal: "描述整体架构、核心模块及其交互"
+      parent: ""
+      hints: ""
+    - title: "退款模块"
+      goal: "描述退款模块的功能、API 与状态流转"
+      parent: "系统架构总览"
+knowledgecard:
+  notes:
+    - text: "聚焦退款链路的状态机、幂等与外部依赖"
+scope:                        # 扫描范围（与 0.1 合并），语法见下方"scope 语法"
+  include: ["src/**"]         # 为空表示全部
+  exclude: ["**/test/**", "target/", "!src/main/test"]
 ```
+
+**scope 语法（`.gitignore` 语义子集，由引擎 `readScope` + `isInScope` 实现）**：
+
+| 写法 | 匹配范围 | 说明 |
+|------|---------|------|
+| `build` | 任意层级的 `build` 目录及其内容，以及任意层级名为 `build` 的文件 | 不含 `/` 的模式按**名字**匹配（gitignore 同款），不是只匹配根目录 |
+| `target/` | 同上，但只匹配目录（目录内容随目录一起排除） | 结尾 `/` 表示"仅目录"，不会误伤同名文件 |
+| `/dist` | 只匹配**仓库根**下的 `dist` | 开头 `/` 锚定到 `wiki_plan.yaml` 所在的项目根 |
+| `src/test` | 只匹配根下的 `src/test` 路径 | 模式中间含 `/` 即锚定，不匹配 `a/src/test` |
+| `**/test/**`、`a/**/b` | 跨层级 | `**` 可匹配零个或多个路径段，`a/**/b` 同时匹配 `a/b` |
+| `src/**` | `src` 目录本身与其下所有内容 | |
+| `*.min.js`、`?cfg.yaml` | 单层通配 | `*` 不跨 `/`，`?` 单字符 |
+| `!src/main/test/` | 反向豁免 | exclude 按列表顺序**最后命中的规则生效**，`!` 把前面规则排除掉的路径重新纳入 |
+
+**不支持（写了不报错但也不会展开，必须人工改写为显式路径）**：`{a,b}` 花括号展开、字符类 `[0-9]`、转义 `\*`、`:glob`/`:exclude` 等前缀修饰、`**` 出现在模式中间以外的锚定含义变化。
+
+**include 与 exclude 的组合规则**：
+- `include` 为空 → 全项目为候选集；非空 → 文件必须命中至少一条 include 规则（`include` 里的 `!` 前缀没有意义，排除请用 `exclude`）
+- `exclude` 逐条按顺序求值，最后命中项决定最终状态（命中 `!` 规则 = 保留）
+- 0.1 的默认排除目录（`node_modules/`、`.git/`、`target/` 等）**优先于 include**：include 无法把默认排除目录重新拉回扫描范围，需要扫描这类目录时必须改用其他路径或调整目录结构
+- 目录级规则对整棵子树生效（命中目录即视为命中其下所有文件），无需为每个子目录逐条写路径
+- 引擎仍会遍历被排除的目录（只在结果集里剔除），因此超大仓库要靠 `include` 收窄，而不是只靠 `exclude`
+- 与 Git 同款限制：父目录被整条排除后，`!` 想重新纳入其下的单个文件不可靠，请改为精确的 `include`
 
 **documents 标题到知识库路径的映射规则**:
 
@@ -202,8 +403,52 @@ scope:                        # 扫描范围（与 0.1 合并）
 
 **规则**：
 - `documents` 非空时，只生成白名单页面 + INDEX.md（仍必须保证 SSOT 完整性）
+- **白名单不能排除必产物**：项目存在 HTTP/RPC 入口时，`tech/contracts/route-ledger.md` 与逐接口契约页始终生成，即使白名单没有对应标题（接口文档是下游 PRD/技术设计/任务拆解判断影响面的基础事实）
 - 增量更新同样遵循白名单：新增文件命中的模块不在白名单 → 不生成新条目，仅在变更日志记录
 - `notes` 作为生成提示注入每次 LLM 生成调用
+
+**`documents[].parent` 语义（页面层级）**：
+- `parent` 写的是**父页标题**（不是路径）；生成的子页必须把该标题原样写进 frontmatter `parent` 字段，主页面不写 `parent`
+- `parent` 只表达"归属/导航"层级，**不表达依赖方向**（依赖关系走 `tech/dependency-graph.md` 与 manifest 的 imports），也不改变 SSOT 归属
+- 层级必须可解析：`parent` 指向的标题在知识库里存在、不得自指、不得成环（`validate` 机器校验，违反即 error 并 `exit=2`）
+- INDEX.md 按 `parent` 渲染缩进层级：顶层页平铺，子页缩进排在父页之后；同一父页下的子页按标题排序
+- 未出现在白名单里的父标题视为错误配置，不允许"隐式目录页"
+
+#### 0.3 Git 仓库状态预检与降级留痕 🆕
+
+> `manual/repository-history.md` 是每次必产物，但目标目录可能不是 Git 仓库（解压的源码包、只读镜像、SVN 迁移中的目录），或仓库尚无任何提交。没有预检时，Agent 会在 `git log` 上失败后静默跳过整页，或把"读不到"写成"项目无历史"。
+
+**预检在生成/更新任何知识页之前执行**，并把结果写进 `repository-history.md`：
+
+```bash
+git --version                                        # 命令不可用 → git_state: no-git
+git -C <root> rev-parse --is-inside-work-tree        # 非 true   → git_state: no-git
+git -C <root> rev-parse HEAD                         # 失败     → git_state: no-commits
+```
+
+引擎把同一判定落进产物，供机器对账（不要只信 Agent 自述）：`scan` 的 `manifest.gitState`、`validate` 输出的 `gitState`。
+
+| git_state | 含义 | 可采集 | 不可采集 |
+|-----------|------|--------|---------|
+| `ok` | 仓库可用且有 HEAD | HEAD/分支/tag/远程/最近提交/工作区脏状态 | — |
+| `no-commits` | 是 Git 仓库但零提交 | 分支清单（空）、远程配置、工作区文件状态 | HEAD、提交历史、tag、演进结论 |
+| `no-git` | 非 Git 工作树或 git 命令不可用 | 仅目录内的文件事实 | 全部 Git 演进事实 |
+
+**降级规则（三种状态统一）**：
+- `repository-history.md` **仍必须生成**，frontmatter 写 `git_state: {ok|no-commits|no-git}`；`git_state != ok` 时 `status` 只能是 `stale`，并在正文"缺口清单"逐条写明缺哪些事实、恢复条件（例：`完成首次提交后重跑 knowledge-engine.js scan`）。
+- 禁止用空表、"暂无"或目录结构推测冒充提交历史；"读不到"与"没有"是两种结论，只有前者可以出现在这一页。
+- `no-git` / `no-commits` 时**不得执行** `knowledge-engine.js hook`（引擎会拒绝安装 pre-commit），也不得宣称已接入提交钩子；增量更新改为依赖 `manifest.json` 的文件指纹比对（`diff` 无需 Git 也可运行，但 `update-record.json` 的 `gitHead` 为 `null`）。
+- 涉及"版本节点/发布节奏/热点模块演进"的结论（Phase 1 技术指纹、ADR 时间线、FAQ 历史归因）在 `git_state != ok` 时一律标注"缺乏提交证据，仅文件层面结论"。
+
+**自检留痕**（与 `KB-CONTRACT-CHECK` 同规则：缺口非零即不得宣告完成）：`repository-history.md` 结尾必须写入状态块，`validate` 会在 `manifest.gitState` 与该页 `status`/`git_state` 矛盾时输出 error 并非零退出。
+
+```markdown
+<!-- KB-GIT-CHECK -->
+git_state: ok | no-commits | no-git
+collectable: {HEAD, branch, tags, remotes, recentCommits, worktree} | 子集
+missing: {无} | {缺失事实，逗号分隔}
+status: active | stale          # git_state != ok 时必须为 stale
+```
 
 ---
 
@@ -761,12 +1006,42 @@ create(dto):
 ```
 ```
 
-##### 3.3 API 契约文档生成
+##### 3.3 API 契约文档生成（必产物 ⭐ 不允许缺省）
+
+> **接口文档是知识库的基础事实**：没有逐接口契约，PRD/技术设计/任务拆解都无从判断改动影响面。本节产物为**强制项**——任何模式（新项目/旧项目）、任何 `wiki_plan` 白名单下，只要项目存在 HTTP/RPC 入口，就必须生成路由台账与逐接口契约。
+
+**三步顺序不可颠倒**：先固定分母（台账）→ 再逐条填充（契约）→ 最后自比对（自检行）。
+
+**3.3.1 路由台账 `tech/contracts/route-ledger.md`（分母，先于契约生成）**
+
+扫描策略：
+1. 逐个解析所有 Controller/Router 文件，**每条路由登记一行**，禁止抽样、禁止"按域分组表"替代
+2. 完整路径 = 类级前缀 + 方法级路径拼接后的结果（`@RequestMapping("/api/x")` + `@GetMapping("/y")` → `GET /api/x/y`）
+3. `value=`/`path=`/裸注解等等价写法一律计入；注释掉的映射计入"已排除"并注明原因
+4. 台账每行必须带**源码位置 `文件:行号`**，作为后续对账与跳转依据
+
+| METHOD | 完整路径 | Controller:方法 | 源码位置 | 契约条目 |
+|--------|---------|----------------|----------|----------|
+| POST | /api/orders | OrderController:create | src/.../OrderController.java:42 | [#post-apioffers](../contracts/order-service.md) |
+
+`契约条目` 列只允许三种值：链接、`待补:<原因>`、`不适用:<原因>`。
+
+**分母来源必须声明**：`validate` 用静态路由数反查台账行数。当项目框架不在 0.1 的识别表内、或路由为运行时动态注册时，静态结果为 0 条——此时台账 frontmatter 必须写 `denominator: manual` 并逐条人工登记，否则 `validate` 报"分母不可信"；确认项目确实没有 HTTP 入口时可不出台账，引擎只给告警不给错误。
+
+**3.3.2 逐接口契约 `tech/contracts/{slug}.md`**
 
 **扫描策略**:
-1. 解析所有 Controller 类的方法签名
+1. 解析所有 Controller 类的方法签名，**台账里每一条都要有一个对应小节**
 2. 结合 Swagger/OpenAPI 注解(如有)
 3. 分析请求参数和响应结构
+
+**硬性格式约定（供 `validate` 机器对账，不得变形）**：
+- 小节标题固定为 `### {METHOD} {完整路径} - {标题}`（三级标题、大写 METHOD、路径以 `/` 开头）
+- 每小节必须含：认证方式、请求参数/请求体、响应结构、错误码
+- 每页 frontmatter **必填 `entry_count: {本页小节数}`**，引擎按正文实际接口小节数核对；各页之和须等于台账行数
+- 单页接口条目 > 60 时按域拆分为多个 `tech/contracts/{domain}.md`
+- `source_files` **必须逐文件写精确相对路径并穷举本页覆盖的所有 Controller**，禁止通配符与目录（通配会导致 `diff` 永远匹配不上，接口页冻结在首次快照）
+- 禁止用"汇总/盘点/目录"页顶替契约页：只列域分组的页面**不得**标 `type: tech.api.contract`
 
 **输出示例**:
 
@@ -774,15 +1049,19 @@ create(dto):
 ---
 uuid: kb-tech-api-contract-001
 type: tech.api.contract
-title: API 契约文档
-source_files: ["src/main/java/com/example/controller/*.java"]
+title: API 契约文档 — 订单域
+source_files: ["src/main/java/com/example/controller/OrderController.java", "src/main/java/com/example/controller/OrderItemController.java"]
+entry_count: 28
+contract_ledger: tech/contracts/route-ledger.md
+last_updated: 2026-04-19
+status: active
 ---
 
 ## API 总览
 
 | 统计项 | 数值 |
 |--------|------|
-| API 总数 | 28 个 |
+| API 总数 | 28 个（= entry_count = 台账本页行数） |
 | GET 接口 | 12 个 |
 | POST 接口 | 10 个 |
 | PUT 接口 | 5 个 |
@@ -832,6 +1111,27 @@ source_files: ["src/main/java/com/example/controller/*.java"]
 | 401 | 未登录 | 缺少 Token |
 | 409 | 订单创建频繁 | 限流触发 |
 ```
+
+**3.3.3 完整性自检（必写留痕，缺口不为零不得宣告完成）**
+
+生成契约页后必须运行对账并原样写下状态行：
+
+```bash
+node .aisdd/bin/knowledge-engine.js validate .
+```
+
+```markdown
+<!-- KB-CONTRACT-CHECK -->
+接口台账 {N} 条 / 契约条目 {M} 条 / 缺口 {N-M}（逐条列在台账"契约条目"列）
+台账路径集合 == 契约小节集合: yes | no(列出差集)
+覆盖 Controller 文件 {C}/{C_total}；source_files 精确路径: yes
+validate: exit={code} errors={count}
+```
+
+**规则**：
+- `N != M` 或差集非空 → 该知识页状态必须为 `status: stale`，并在最终报告里列为"未完成项"，**禁止**输出"知识库构建完成"
+- `C < C_total`（有 Controller 未被任何契约页 source_files 覆盖）→ 视为契约未生成，等同缺失必产物
+- 台账与契约必须同批提交更新；增量更新时新增路由必须先进台账（见「变更文件到知识库条目的映射规则」）
 
 ##### 3.4 代码模式与规范识别
 
@@ -1355,6 +1655,11 @@ status: active
    • tech/:    15 个文档 (含 4 个可视化图谱 + 入口全景)
    • manual/:   6 个文档 (🆕 工程使用手册)
 
+⭐ 接口完整性 (必产物, 缺口非零则本行必须写"未完成"):
+   • 路由台账: 192 条 (tech/contracts/route-ledger.md)
+   • 契约条目: 192 条 / 覆盖 Controller 30/30 个文件
+   • 待补: 0 条 | validate exit=0 errors=0
+
 📊 INDEX.md 已生成,包含:
    • 24 条业务术语
    • 28 个 API 能力
@@ -1566,9 +1871,10 @@ Authorization: Bearer {token}
 ##### 6.3 贡献指南 (`manual/contribution-guide.md`)
 
 **扫描策略**:
-1. 从 `.git/config` 获取远程仓库地址和分支策略
+1. 从 `.git/config` 获取远程仓库地址和分支策略（`gitState != ok` 时本节留痕"无法采集"，见步骤 0.3）
 2. 从 `.commitlintrc`/`CONTRIBUTING.md` 获取提交规范
 3. 从 `checkstyle.xml`/`.eslintrc`/`golangci.yml` 获取代码规范工具
+4. 从 `.github/ISSUE_TEMPLATE/*`、`.gitlab/issue_templates/`、仓库 label 配置与 `PULL_REQUEST_TEMPLATE.md` 提取 Issue 流转口径；项目没有模板时，按下方"🎫 Issue 流转"表给出建议口径并标注 `confidence: low`（待团队确认）
 
 **输出示例**:
 
@@ -1652,6 +1958,22 @@ mvn verify -P integration-test
 - [ ] 无硬编码密钥/密码
 - [ ] API 变更已更新接口文档
 - [ ] DB Schema 变更已添加 Migration 脚本
+
+## 🎫 Issue 流转
+
+| 阶段 | 谁做 | 动作 | 判定口径 |
+|------|------|------|---------|
+| 建单 | 需求方/发现者 | 按模板写"现象 / 期望 / 影响面 / 复现步骤"，贴 `bug`/`feature`/`tech-debt` 标签 | 复现步骤缺失或影响面为空的单退回补充 |
+| 分诊 | 模块 owner | 关联受影响模块（引用 `tech/modules/*.md` 与其 `kb_card`），设定优先级与里程碑 | 优先级只允许 P0/P1/P2，P0 必须写清线上影响 |
+| 拆解 | 开发者 | 由 Issue 生成任务清单，任务粒度=可独立验收 | 跨模块 Issue 必须按模块拆子单，不得一单改多域 |
+| 实现 | 开发者 | 分支命名 `feature/{issue-id}-{slug}` / `fix/{issue-id}-{slug}`，提交引用 Issue 编号 | 无 Issue 编号的提交不得合入（`conventional commits` 的 scope 与 Issue 对齐） |
+| 评审 | Reviewer | 检查是否触碰 SSOT 知识页；接口变更须同批改台账/契约 | 接口文档未同步 → `validate` 失败，CI 直接拦 |
+| 关闭 | 提出人 | 验证通过后关闭，并写"结论/后续动作" | 关闭前必须回填排障手册或 FAQ（见 §6.9） |
+
+**Issue 与知识库的绑定规则**：
+- 每个 Issue 的验收标准必须能指向至少一个知识页（模块页 / 契约页 / 规则页），保证"改的是有据可查的东西"
+- 修 bug 类 Issue 关闭时，把根因与修复模式沉淀到 `manual/troubleshooting.md`（四要素格式），不要只留在 Issue 里
+- 同一 Issue 若涉及接口新增/删除，台账与契约页的改动必须在同一 PR 内完成
 ```
 
 ---
@@ -1863,6 +2185,208 @@ deciders: ["架构师", "后端负责人"]
 
 ---
 
+##### 6.7 仓库演进历史 (`manual/repository-history.md`) 🆕
+
+把 Git 当作**项目演进的事实来源**，每次初始化与增量更新都重新生成。字段取自 `scan` 写出的 `manifest.git`（HEAD、分支、tag、远程、最近 20 条提交、工作区脏状态）；Git 不可用时按**步骤 0.3** 降级，绝不允许跳过这一页。
+
+**生成策略**:
+1. 先读 `manifest.gitState`；`ok` 时用 `manifest.git` 填充，`no-commits` / `no-git` 时只写可证实部分并列出缺口
+2. 远程 URL 必须脱敏（去掉内嵌 token/密码），只保留主机名与仓库路径
+3. 演进结论只能来自提交主题/标签；"为什么这么改"若提交信息没写，标记"待确认"，不得由 Agent 推测
+4. 未提交变更只写"工作区存在 N 个未提交变更"，不展开内容，不自动提交
+
+**输出示例**:
+
+```markdown
+---
+uuid: kb-manual-repo-history-001
+type: manual.repository.history
+title: 仓库演进历史
+source_files: [".git/HEAD", ".git/refs/heads/main"]
+git_state: ok
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 仓库演进历史
+
+## 当前基线
+
+| 项 | 值 |
+|----|----|
+| HEAD | `{sha}` |
+| 当前分支 | `main` |
+| 指向 HEAD 的 tag | `v1.4.0` |
+| 远程 | `github.example.com/org/repo`（凭据已脱敏） |
+| 工作区 | 干净 / N 个未提交变更（不纳入历史结论） |
+
+## 本地分支
+
+| 分支 | HEAD |
+|------|------|
+| main | `{sha}` |
+
+## 最近提交（{数量} 条）
+
+| SHA | 日期 | 作者 | 主题 |
+|-----|------|------|------|
+| `{sha}` | YYYY-MM-DD | {作者} | feat: … |
+
+## 可证实的演进节点
+
+- {从 tag/提交主题能直接证实的版本节点}
+- 待确认：{提交主题无法解释的动机}
+
+<!-- KB-GIT-CHECK -->
+git_state: ok
+collectable: {HEAD, branch, tags, remotes, recentCommits, worktree}
+missing: {无}
+status: active
+```
+
+**`git_state: no-git` 时的写法**（`status` 必须为 `stale`）:
+
+```markdown
+## 缺口清单
+
+- 目标目录不是 Git 工作树（`git rev-parse --is-inside-work-tree` 非 `true`），HEAD、分支、tag、提交历史、工作区状态均不可采集。
+- 恢复条件：在 Git 仓库内重跑 `node .aisdd/bin/knowledge-engine.js scan` + `validate`，或将本目录初始化并提交后重跑。
+- 本页其余结论仅为文件层面（目录结构、依赖清单），不代表演进事实。
+
+<!-- KB-GIT-CHECK -->
+git_state: no-git
+collectable: {}
+missing: {HEAD, branch, tags, remotes, recentCommits, worktree}
+status: stale
+```
+
+---
+
+##### 6.8 部署与运行拓扑 (`manual/deployment.md`) 🆕
+
+**条件必产物**：项目里存在部署/发布证据文件时，这一页必须生成，且 `source_files` 必须**逐个穷举**所有证据文件——`validate` 按同一套识别规则对账，缺一个文件就报 error（与接口覆盖缺口同款门禁）。
+
+引擎识别的证据文件（`manual.deployment.topology` 的分母）：
+
+| 类别 | 路径特征 |
+|------|---------|
+| 镜像 | `Dockerfile`、`Dockerfile.*`、`*.Dockerfile` |
+| 编排（本地/单机） | `docker-compose*.yml/yaml`、`compose.yml/yaml` |
+| Helm | `Chart.yaml`、`values*.yaml`、`kustomization.yaml`，以及 `helm/`、`charts/` 目录下的 yaml |
+| K8s 清单 | `k8s/`、`kubernetes/`、`deploy/`、`deployment/`、`manifests/` 目录下的 `*.yml/*.yaml` |
+| CI/CD | `.github/workflows/*.yml`、`.gitlab-ci.yml`、`Jenkinsfile`、`.circleci/config.yml`、`.travis.yml`、`azure-pipelines.yml` |
+| PaaS/平台 | `Procfile`、`fly.toml`、`vercel.json`、`netlify.toml` |
+| IaC | `*.tf` |
+
+`Makefile` / `justfile` / 构建脚本常含 `docker build`、`deploy` 目标：它们是发布命令的线索，但**不计入**上面的对账分母（否则任何 C/Go 项目都会被迫生成部署手册），需要在正文里作为"构建入口"引用。
+
+**扫描策略**：
+1. 镜像：基础镜像与版本、多阶段构建的最终阶段、`EXPOSE`、`ENTRYPOINT`/`CMD`、构建参数
+2. 编排：服务清单、依赖顺序（`depends_on`）、端口映射、挂载卷、环境变量注入方式（指向 `application-*.yml` 或 secret）
+3. 平台清单：副本/资源限制/探针（liveness/readiness）/滚动策略；**没有清单文件就写"平台侧未知"，禁止编造副本数与集群拓扑**
+4. CI：触发条件、构建与测试步骤、制品产出与发布目标环境、失败即中止的门禁在哪里
+5. 环境差异：以配置文件/profile 为证据（`spring.profiles.active`、`.env.example`），标注哪些值只存在于运行环境
+
+**输出示例**：
+
+```markdown
+---
+uuid: kb-manual-deployment-001
+type: manual.deployment.topology
+title: 部署与运行拓扑
+source_files: ["Dockerfile", "docker-compose.yml", ".github/workflows/ci.yml", "k8s/order-deployment.yaml"]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 部署与运行拓扑
+
+## 制品与镜像
+
+| 制品 | 构建来源 | 基础镜像 | 暴露端口 | 启动命令 |
+|------|----------|----------|----------|----------|
+| order-service | `Dockerfile` | eclipse-temurin:17 | 8080 | `java -jar app.jar` |
+
+## 运行编排
+
+\```mermaid
+graph LR
+  Ingress[Ingress] --> Svc[order-service:8080]
+  Svc --> MySQL[(MySQL)]
+  Svc --> Kafka[[Kafka]]
+\```
+
+## CI/CD 链路
+
+| 阶段 | 触发 | 命令/动作 | 失败后果 |
+|------|------|-----------|----------|
+| build | push to main | `mvn -B package` | 不出制品 |
+
+## 配置注入
+
+| 配置 | 来源文件 | 覆盖方式 | 是否含敏感值 |
+|------|----------|----------|--------------|
+| 数据库连接 | `application-prod.yml` | 环境变量 | 是（值不入库，只写键名） |
+
+## 待确认
+
+- 生产副本数与滚动策略：仓库内无 K8s 清单证据，需运维确认
+```
+
+**规则**：
+- 只写证据能支撑的链路；推测项一律进「待确认」并使页面保持 `status: stale`
+- 与 `quickstart.md` 的分工：quickstart 讲"开发者本地怎么跑起来"，本页讲"系统如何构建/发布/运行"，命令重复时以引用代替复制
+- 敏感值只写键名与来源文件，禁止把 token/密码写进知识库（`validate` 对明显私钥报错）
+
+---
+
+##### 6.9 故障排查手册 (`manual/troubleshooting.md`) 🆕
+
+**条件必产物**：满足任一条件即必须生成——静态 HTTP 路由 > 0、`service-map.json` 有流程、或 FAQ 里已出现「🧠 经验沉淀」条目（机器口径：`manual/faq.md` 正文出现 `### 🧠 ` 开头的小节标题）。三者都可被 `validate` 检测，缺页即 error，报告 `deployment.troubleshootingRequired` 会回显判定结果。
+
+**与 FAQ 的分工**：FAQ 是高频问题的短答；本页是**按入口与依赖组织的定位手册**，回答"出现 X 现象时按什么顺序查、查哪条证据"。
+
+**素材来源**：
+1. `tech/entrypoints.md` 与路由台账：逐个入口列出失败面（超时、鉴权、限流、参数校验）
+2. `service-map.json` 的 flows：每条流程的同步/异步节点与外部依赖（DB、缓存、MQ、第三方）对应症状
+3. `manual/external-integrations.md`：第三方回调/证书/签名类故障
+4. `manual/faq.md` 的「🧠 经验沉淀」区与 cause-review 复盘：已发生过的真实故障（四要素原文引用，不重复维护）
+
+**输出示例**：
+
+```markdown
+---
+uuid: kb-manual-troubleshooting-001
+type: manual.troubleshooting
+title: 故障排查手册
+source_files: ["docker-compose.yml", "src/main/resources/application.yml"]
+related: [tech/entrypoints.md, manual/faq.md, service-map.json]
+last_updated: YYYY-MM-DD
+status: active
+---
+
+# 故障排查手册
+
+## T-001 下单接口 5xx
+
+| 维度 | 内容 |
+|------|------|
+| 现象 | `POST /api/orders` 返回 500，QPS 上升时集中出现 |
+| 定位顺序 | ① 网关日志按 traceId 收敛 ② `OrderService.create` 耗时分布 ③ DB 连接池 active/idle ④ Kafka lag |
+| 判定证据 | `logs/app.log` 出现 `HikariPool-1 - Connection is not available` |
+| 常见根因 | 连接池上限低于并发；事务内同步调用第三方 |
+| 临时缓解 | 提升池上限并观察；限流入口 |
+| 永久修复 | 拆出第三方调用为异步（见 [RETRO-007](../review/RETRO-007.md)） |
+| 关联知识 | [订单模块](../tech/modules/order.md) · [POST /api/orders](../tech/contracts/order.md) |
+```
+
+**规则**：
+- 每条排障项必须给出**可执行的定位顺序与判定证据**（日志关键字、指标名、命令），只写"检查配置"的条目视为无效条目
+- 经验沉淀四要素（现象/根因/修复模式/适用边界）保持单一来源：正文引用 FAQ 条目链接，不在两处重复维护全文
+- 新增/删除入口时（`impact-report.requiresLedgerUpdate: true`），同批检查本页是否需要增删条目
+
+---
+
 ## 增量更新逻辑
 
 ### 触发条件
@@ -1898,7 +2422,7 @@ flowchart TD
 | 变更文件类型 | 影响的知识库条目 | 操作 | 优先级 |
 |-------------|-----------------|------|--------|
 | `*/entity/*.java` / `*/model/*.go` | 领域模型文档 + **类图** + **引用关系图** | 更新实体字段、类图 | 🔴 高 |
-| `*/controller/*.java` / `*/handler/*.go` | API 契约文档 + **时序图** + **入口全景** | 更新/新增接口定义 | 🔴 高 |
+| `*/controller/*.java` / `*/handler/*.go` | **路由台账** + API 契约文档 + **时序图** + **入口全景** | 先增删台账行，再补/删对应 `### {METHOD} {path}` 小节 | 🔴 高 |
 | `*.proto` / `*GrpcService.java` / `*Provider.java`(Dubbo) | **入口全景** + 时序图 | 更新 RPC 入口 | 🟡 中 |
 | `*Listener.java` / `*Consumer.java` / `*Handler.java`(MQ) | **入口全景** + 时序图 | 更新 MQ/事件入口 | 🟡 中 |
 | `*Job.java` / `*Task.java` / `@Scheduled` / cron 配置 | **入口全景** | 更新定时任务入口 | 🟡 中 |
@@ -1908,10 +2432,20 @@ flowchart TD
 | `*Test.java` / `*_test.go` / `*.spec.ts` | 测试覆盖报告 | 更新覆盖率数据 | 🟡 中 |
 | `docs/*.md` / `README.md` | 业务知识文档 | 重新解析/新增 | 🟡 中 |
 | `pom.xml` / `package.json` / `go.mod` | 技术指纹文档 + **快速开始手册** | 更新依赖版本 | 🟡 中 |
-| `Dockerfile` / `docker-compose.yml` / `Makefile` | **快速开始手册** | 更新启动命令 | 🟢 低 |
+| `Dockerfile` / `docker-compose.yml` / `k8s/**` / `helm/**` / `.github/workflows/*` | **部署与运行拓扑** + **快速开始手册** | 更新构建/发布/运行链路；新增或删除证据文件时必须同批改 `deployment.md` 的 `source_files`（`validate` 按 §6.8 分母对账） | 🟡 中 |
+| `Makefile` / `justfile` / `scripts/*` | **部署与运行拓扑**（构建入口章节）+ **快速开始手册** | 更新发布命令；不计入部署证据分母，不单独触发部署页生成 | 🟢 低 |
 | `*.sql` / Flyway/Liquibase 迁移脚本 | 领域模型文档 + **引用关系图** | 更新 DB Schema | 🟡 中 |
-| `.commitlintrc` / `CONTRIBUTING.md` / `.github/PULL_REQUEST_TEMPLATE.md` | **贡献指南** | 更新规范说明 | 🟢 低 |
+| `.commitlintrc` / `CONTRIBUTING.md` / `.github/PULL_REQUEST_TEMPLATE.md` / `.github/ISSUE_TEMPLATE/*` | **贡献指南**（含 🎫 Issue 流转身） | 更新规范说明与 Issue 模板口径 | 🟢 低 |
+| 中间件/依赖配置变更（连接池、超时、重试、MQ） | **故障排查手册** | 更新受影响入口的定位顺序与判定证据 | 🟡 中 |
 | 大规模重构 (≥10 个文件) | **引用关系图** + **组件图** + **类图** | 全量重生成图谱 | 🔴 高 |
+| 主树知识页被改写（`.aisdd/knowledges/**` 且无 `content_language`） | 语言树对应页 `knowledges/{lang}/**` | 同批把语言页置 `translation_status: pending` + `status: stale`，翻译回填后改回 `done`（`validate` 比对 `###` 小节数与契约 `entry_count`，见一致性保障 §5） | 🔴 高 |
+
+**接口相关补充规则**：
+- **先读 `impact-report.factChanges` 再动笔**：接口事实以 `ROUTE {METHOD} {path}` 出现，其他入口以 `{KIND} {value}` 出现（`SCHEDULED` / `MQ_CONSUMER` / `MQ_PRODUCER` / `RPC` / `RPC_METHOD` / `EVENT_LISTENER`），符号事实以 `{kind} {name}` 出现。`requiresLedgerUpdate: true` 表示这批变更里有接口/入口增删——**必须同批改路由台账与契约小节**，不得只刷新模块页就交付
+- 只改注释、格式化等"事实无变化"的文件也会进 `changed`（按整文件哈希）；此时以 `factChanges` 为空为准，不必动接口页
+- `source_files` 必须是精确相对路径的**文件清单**（引擎 `diff` 按精确路径 + 目录前缀 + glob 匹配，但目录与通配会掩盖遗漏，仍要求逐文件穷举）；含路由的 Controller 文件必须至少出现在一页契约里
+- 路由删除：台账行与契约小节必须同批删除，不得只删其一（`validate` 会以差集报错）
+- 只改路由前缀（类级 `@RequestMapping`）也算接口变更：所有拼接路径都要重算
 
 ### 增量更新触发示例
 
@@ -1974,7 +2508,8 @@ D src/main/java/com/example/service/PaymentService.java  ← 迁移到独立服�
 | 架构分层与依赖方向 | `tech/architecture/overview.md` | 组件图、manual/project-overview 引用它 |
 | 技术栈与依赖版本 | `tech/fingerprint.md` | manual/project-overview、quickstart 引用它 |
 | 实体与字段定义 | `business/domain-model.md` | ER 图、contracts 引用它 |
-| 接口契约 | `tech/contracts/*.yaml`（如有） | capabilities、modules 聚合引用它 |
+| 接口契约（逐接口，必产物） | `tech/contracts/*.md`（小节标题 `### {METHOD} {path}`） | capabilities、modules 聚合引用它 |
+| 路由分母台账 | `tech/contracts/route-ledger.md` | 入口全景、契约页对账引用它 |
 | 项目入口全景(HTTP/RPC/MQ/定时器/事件) | `tech/entrypoints.md` | capabilities、contracts、模块聚合引用它 |
 | 业务规则 | `business/rules-config.md` | domain-model 状态机引用它 |
 
@@ -2040,6 +2575,53 @@ kb-edit 命令族:
 - `--rewrite` 会重写全文但保留所有 `KB-HUMAN-*` 段
 - （未来）修改同步到 knowledge cards 向量索引，保证检索一致性
 
+### 5. 多语言知识树（zh / en）与翻译对账 🆕
+
+> 对齐 Repo Wiki 的中/英独立目录。**主树（无 `content_language`）是唯一事实来源**，语言树是它的派生物；翻译不是"再写一遍知识"，而是结构对齐的转写，因此必须有机器对账。
+
+**触发条件**（默认只生成中文主树，禁止自动复制语言树）：
+- 用户明确要求英文/双语知识库，或 `wiki_plan.yaml` 声明了目标语言；
+- 团队里有非中文使用者需要直接阅读知识页（否则多语言只增加维护面与漂移风险）。
+
+**生成与回填流程**：
+
+```bash
+# 1) 建待翻译树：逐页复制主树，注入 4 个字段并把 status 置为 stale
+node .aisdd/bin/knowledge-engine.js language-init . --language en
+node .aisdd/bin/knowledge-engine.js language-init . --language en --dry-run   # 只看计划，不写文件
+
+# 2) Agent 逐页翻译回填（见下表规则），完成后
+node .aisdd/bin/knowledge-engine.js validate .
+```
+
+`language-init` 写入的字段：
+
+| 字段 | 值 | 说明 |
+|------|-----|------|
+| `content_language` | `en` | 标记这是语言页；`validate` 的接口对账与 Git 对账只统计无此字段的**主树**页，避免双语重复计数 |
+| `translation_status` | `pending` → 翻译后改 `done` | `pending` 期间 `status` 必须是 `stale`（引擎建树时已置为 `stale`） |
+| `source_document` | 相对 `knowledges/` 的主树路径 | 例 `tech/modules/order.md`；翻译期间不得改写 |
+| `uuid` | 主页 uuid + `-{lang}` | 保证全局唯一，卡片与索引不会与主页撞 id |
+
+**翻译回填规则**（Agent 必须逐条遵守）：
+- `INDEX.md` 也会被复制进语言树，但它没有 frontmatter，`validate` 只校验带元数据的知识页；回填时同样要翻译语言树内 INDEX 的标题与说明，链接路径保持相对同一语言树
+- 结构一一对应：标题层级与数量、表格行数、Mermaid/代码块数量保持一致；不得合并、删减或"顺手补充"主树没有的事实
+- 契约页的 `### {METHOD} {path} - {标题}`：`METHOD` 与 `path` **原样保留**（机器按它们对账），只翻译标题与其后正文
+- `entry_count`、`contract_ledger`、`denominator`、`source_files` 一律与主页相同，不得重算
+- `KB-HUMAN-START/END` 人工段必须保留，翻译其内容而不是删除标记
+- 每页翻译完成才把 `translation_status` 改为 `done` 并更新 `last_updated`；`pending` 页保持 `status: stale`
+- 主树页面过期（`status: stale`）时，对应译页不得标 `done`；先更新主树，再重译
+
+**机器对账**（`validate` 的 `translation` 汇总，违反即 error 并 `exit=2`）：
+
+| 检查 | 判定 |
+|------|------|
+| 溯源 | 语言页的 `source_document` 必须存在且指向主树页面 |
+| 状态一致 | `translation_status: pending` ⇒ `status: stale`；`translation_status: done` ⇒ 主页 `status` 不是 `stale` |
+| 结构一致 | 译页 `###` 小节数 == 主页 `###` 小节数；契约页额外要求 `entry_count` 相等且 `### {METHOD} {path}` 条目集合相等 |
+| 标识唯一 | 全库 `uuid` 不得重复（含主树与语言树之间） |
+
+
 ---
 
 ## 知识检索加载策略（下游消费约定）🆕
@@ -2060,6 +2642,13 @@ kb-edit 命令族:
 - **先 kb_card 后正文**：模块聚合文档的 `kb_card` 段（200 字内）可满足大部分规划决策，正文按需加载
 - **manual/ 默认跳过**：人读手册仅在生成人读内容（文档/回复）时加载；AI 决策检索默认跳过
 - **引用不复制**：跨文档信息一律走 SSOT 引用，下游加载时遵循"读到引用 → 按需跳转"
+
+**依赖图一跳扩展（`search` 的 `related`）**🆕：
+- `search --query` 先按路径/符号/入口/依赖打分得到种子文件，再对**分数最高的 10 个种子**沿 manifest 解析出的 import 边取**一跳**邻居；邻居条目带 `from`（命中种子）、`via`（import 标识符末段）、`direction`（`imports` = seed 依赖该文件 / `imported-by` = 该文件依赖 seed）与 `symbols`/`entrypoints`/`sha256`
+- `score` 为种子分数的半值（向上取整），`related` 按分数降序、最多 20 条；`graph.expanded` 给出本次扩展出的邻居数
+- 邻居只收录**能被唯一解析到具体文件**的 import（符号名或同名文件在项目中唯一命中）；解析不到或多义的一律不进 `related`，避免把标准库/三方包当项目邻居
+- 用途是"改 X 会影响谁"的影响面初筛：`related` 是候选清单而不是结论，下游（tech-generate / task-planner）据此再读对应文件确认，禁止只凭 `related` 下判断
+- 跨跳需求（A→B→C）由调用方以邻居为新 query 再跑一次 `search`，引擎不做无限扩散，防止返回集合失控
 
 ---
 
