@@ -124,19 +124,22 @@ Refs: <需求ID>
 
 ## 二、前置约定与目录结构
 
-所有 AI 产物与本地规则统一存放在项目根目录下的 `.aisdd/` 隐藏文件夹中。
+所有 AI 产物与本地规则统一存放在项目根目录下的 `.aisdd/` 隐藏文件夹中。它是**本地辅助目录**：在 Git 仓库执行 `init` 时会自动写入 `.gitignore`，不应通过 `git add .aisdd` 纳入业务仓库；需要共享时请导出或使用独立文档仓库。
 
 ### 2.1 目录结构
 
 ```text
 .aisdd/
 ├── Constitution.md           # 项目宪法（全局最高约束）
-├── rules/                    # 规范文档（只读模板）
-│   ├── prd-template.md
-│   ├── tech-design-template.md
-│   ├── coding-standards.md
-│   ├── test-standards.md
-│   └── review-scoring-cards.yaml
+├── rules/                    # 规范文档（从 specification/ 复制，共 26 个，见 2.2 清单）
+│   ├── prd_specification.md
+│   ├── tech_specification.md
+│   ├── java_basic_specification.md
+│   ├── java_springboot_specification.md
+│   ├── java_concurrency_specification.md
+│   ├── java_webflux_specification.md
+│   ├── ... （其余规范见 2.2）
+│   └── research_specification.md
 ├── knowledges/               # 知识库（持久化索引与内容）⭐
 │   ├── INDEX.md
 │   ├── business/
@@ -175,7 +178,40 @@ Refs: <需求ID>
 └── config.yaml               # 项目级配置
 ```
 
-### 2.2 配置文件示例 (`config.yaml`)
+### 2.2 规范文档清单（`specification/` → `.aisdd/rules/`，共 26 个）
+
+| 分类 | 规范文件 | 覆盖内容 | 核心加载 Skill（完整加载方清单见 [init 3.1](./skills/init/SKILL.md)） |
+|------|---------|---------|--------------|
+| 流程 | `prd_specification.md` | PRD 结构、字段、版本与评审 | `prd-generate`, `prd-review` |
+| 流程 | `tech_specification.md` | 技术设计文档结构与内容 | `tech-generate`, `tech-review`, `task-planner` |
+| 流程 | `research_specification.md` | 调研类文档产出 | `tech-research`, `prd-generate` |
+| 流程 | `ui_specification.md` | UI 文档生成与界面约束 | `prd-generate`, `tech-generate` |
+| Java | `java_ai_constraints.md` | AI 生成 Java 代码最高优先级约束（清晰架构/不过度编程/中文注释/敏感日志） | `task-executor`, `quick-dev`, `task-planner` |
+| Java | `java_basic_specification.md` | 命名/集合/异常/类型/变量/方法/类/注释 | `task-executor`, `quick-dev`, `test-feedback` |
+| Java | `java_logging_specification.md` | 日志级别/核心模块/敏感操作/格式与脱敏 | `task-executor`, `quick-dev`, `tech-review` |
+| Java | `java_spring_specification.md` | Spring 核心 DI/事务、Spring MVC 控制器/映射/参数/拦截器/过滤器 | `task-executor`, `quick-dev`, `tech-generate` |
+| Java | `java_springboot_specification.md` | Boot 工程层：依赖与 starter 治理/配置绑定与密钥/自动配置/Bean 与循环依赖/Web 层 Controller 精简与统一响应/全局异常与 ProblemDetail/数据层与 OSIV/Actuator 与探针/优雅停机/超时与熔断重试/测试分层/安全/容器化 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| Java | `java_concurrency_specification.md` | 线程池七参数与提交顺序/有界队列与选型表/拒绝策略/优雅停机/CompletableFuture/锁与并发容器/ThreadLocal 与 MDC/虚拟线程 | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| Java | `java_webflux_specification.md` | WebFlux 选型判定/禁止阻塞事件循环/Scheduler 与 boundedElastic/BlockHound/背压与缓冲/错误处理/Reactor Context/R2DBC/StepVerifier | `task-executor`, `quick-dev`, `tech-generate`, `tech-review` |
+| Java | `java_middleware_specification.md` | Spring 集成 Redis/MyBatis/Kafka/HTTP | `task-executor`, `quick-dev`, `tech-generate` |
+| Python | `python_specification.md` | Python 编码/日志/注释/`.venv`/运行与测试 | `task-executor`, `quick-dev`, `test-feedback` |
+| Python | `langgraph_specification.md` | LangGraph Agent：StateGraph/ToolNode/Checkpoint/人工反馈/Subgraph/观测性 | `tech-generate`, `task-executor`, `quick-dev` |
+| Python | `flask_specification.md` | Flask：应用工厂/Blueprint/配置分层/鉴权/部署 | `task-executor`, `quick-dev` |
+| Python | `fastapi_specification.md` | FastAPI：依赖注入/Pydantic v2/异步 SQLAlchemy/中间件/OpenAPI | `task-executor`, `quick-dev` |
+| Python | `python_mysql_specification.md` | Python 访问 MySQL：驱动/连接池/SQLAlchemy 2.0/事务/N+1/Alembic | `task-executor`, `quick-dev`, `tech-generate` |
+| Python | `python_redis_specification.md` | Python 访问 Redis：连接池/Key 命名/Cache Aside/分布式锁/Pipeline/Lua | `task-executor`, `quick-dev`, `tech-generate` |
+| Python | `python_mq_specification.md` | Python 消息队列：Producer 幂等/Consumer offset/重试与死信/消息落地表 | `task-executor`, `quick-dev`, `tech-generate` |
+| 前端 | `js_specification.md` | 前端 / JavaScript 开发规范 | `task-executor`, `quick-dev` |
+| Node.js | `node_specification.md` | Node.js 后端：清晰架构/不过度编程/中文注释/敏感日志/异步错误处理 | `task-executor`, `quick-dev`, `test-feedback` |
+| 数据与中间件 | `mysql_specification.md` | MySQL 表/索引/SQL 与存储规范 | `tech-generate`, `task-executor` |
+| 数据与中间件 | `redis_specification.md` | 缓存与 DB 一致性/Key 与数据结构设计/分布式锁/落地表 | `task-executor`, `quick-dev`, `tech-generate` |
+| 数据与中间件 | `mq_specification.md` | Topic 与消息设计/Producer 与 Consumer/幂等重试死信/事务消息 | `task-executor`, `quick-dev`, `tech-generate` |
+| 接口 | `http_restful_specification.md` | RESTful 资源命名/方法语义/状态码/分页/幂等/限流/CORS | `tech-generate`, `task-executor`, `quick-dev` |
+| 通用 | `logging_specification.md` | 跨语言日志设计、级别与敏感信息约束 | `task-executor`, `test-feedback`, `tech-review` |
+
+> 三处必须保持一致：`specification/` 目录、`sdd-install.js` 的 `SPECIFICATION_META`、[init Skill 的规范清单](./skills/init/SKILL.md)。新增规范时同步更新，并在本文与 init 的 `.aisdd/INDEX.md` 示例中补一条。
+
+### 2.3 配置文件示例 (`config.yaml`)
 
 ```yaml
 project_name: "订单退款系统"
@@ -197,30 +233,32 @@ git:
 
 ## 三、核心 Skill 定义
 
-> **Skill 集合总览（27 个）**：完整清单与版本见下表，各 Skill 的详细定义以其目录下的 `SKILL.md` 为准。
+> **Skill 集合总览（28 个）**：完整清单与版本见下表，各 Skill 的详细定义以其目录下的 `SKILL.md` 为准。
 
 ### Skill 集合全景
 
 | Skill | 版本 | 阶段 | 说明 |
 |-------|------|------|------|
-| `init` | 1.1.0 | 基建 | 项目初始化，建立 `.aisdd` 环境；支持 `init <agent>` 按 agent 名只安装 skill 集合 |
+| `init` | 1.2.0 | 基建 | 项目初始化，建立 `.aisdd` 环境；支持 `init <agent>` 按 agent 名只安装 skill 集合 |
 | `constitution` | 1.0.0 | 基建 | 项目宪法生成与约束（全局最高约束） |
-| `knowledge-init` | 3.1.0 | 基建 | 知识库生成与维护（项目"大脑"） |
+| `knowledge-init` | 3.7.0 | 基建 | 知识库生成与维护（项目"大脑"，配套引擎 `knowledge-engine.js` v0.4.0） |
 | `mrd-generate` | 3.0.0 | 需求 | 需求澄清与 MRD 生成（可选前置） |
 | `mrd-review` | 4.0.0 | 评审 | MRD 评审 |
 | `prd-generate` | 1.1.0 | 需求 | PRD 生成（需求澄清与技术转化） |
-| `prd-review` | 1.0.0 | 评审 | PRD 技术评审 |
+| `prd-review` | 2.0.0 | 评审 | PRD 评审：Phase 0.5 65 条流转门禁（定义/术语/矛盾/仓库冲突）+ 三角色加权打分 |
 | `tech-research` | 1.0.0 | 设计 | 技术调研（选型事实依据） |
 | `tech-generate` | 3.4.0 | 设计 | 技术设计文档生成 |
 | `tech-review` | 2.0.0 | 评审 | 技术设计评审 |
 | `adr-generate` | 1.0.0 | 设计 | ADR 架构决策记录生成 |
-| `task-planner` | 3.0.0 | 执行 | 任务拆分 DAG |
-| `task-executor` | 2.0.0 | 执行 | 任务并行执行（TDD 强制） |
+| `task-planner` | 3.1.0 | 执行 | 任务拆分 DAG（按语言/技术栈自动挂载对应规范） |
+| `task-executor` | 2.1.0 | 执行 | 任务并行执行（TDD 强制，按栈加载 Java 专项规范） |
 | `task-verify` | 1.0.0 | 执行 | 任务验收质量门禁（6 项检查） |
 | `change-request` | 1.0.0 | 变更 | 需求/任务变更管理（版本化 + 修改点标记 + 级联询问） |
 | `e2e-generate` | 2.0.0 | 测试 | E2E 测试用例生成 |
 | `e2e-executor` | 2.1.0 | 测试 | E2E 测试执行（含覆盖率） |
-| `quick-dev` | 1.0.0 | 快通 | 快速研发模式（跳过正式评审） |
+| `quick-dev` | 1.1.0 | 快通 | 快速研发模式（跳过正式评审） |
+| `module-dev` | 1.1.0 | 执行 | 单模块开发（强制全文加载语言编程模板） |
+| `sdd-pipeline-workflow` | 1.1.0 | 编排 | SDD 全流程编排（需求→设计→实现→评审→交付） |
 | `git-opt` | 1.0.0 | 辅助 | Git 分支/提交/推送操作 |
 | `git-diff-review` | 1.0.0 | 评审 | 分支 diff 代码评审 |
 | `pr-review` | 1.0.0 | 评审 | GitHub PR 评审建议 |
@@ -246,6 +284,7 @@ git:
 3. 生成默认 `config.yaml`
 4. **自动触发 `constitution` Skill**，生成项目宪法
 5. **自动触发 `knowledge-init` Skill**，构建知识库
+6. 若目标是 Git 仓库，确保 `.gitignore` 包含 `.aisdd/`
 
 **输出**：
 - 完整的 `.aisdd/` 骨架
@@ -273,27 +312,34 @@ git:
 
 ### Skill 1：知识库生成与维护 (`knowledge-init`) ⭐
 
-**目的**：建立项目的"大脑"。扫描代码库和已有文档，生成带有元数据索引的双模知识库。
+**目的**：建立项目的"大脑"。扫描代码库和已有文档，生成带有元数据索引的**三模**知识库（Business + Tech + Engineering Manual），并由配套引擎做机器对账。
 
 **触发条件**：
-- 执行 `init` 后自动触发
+- 执行 `init` 后自动触发（`init` 同时把引擎装到 `.aisdd/bin/knowledge-engine.js`）
 - 每次 Git 合并/提交 PR 后，触发增量更新
 - 用户手动执行 `kb-update`
 
 **执行逻辑**：
 
-1. **业务知识抽取**：扫描文档目录中的 `.md` 文件，提取业务实体、流程描述
-2. **技术知识抽取**：解析代码库识别开发语言、框架、目录分层结构
-3. **索引文件构建**：生成 `INDEX.md`，包含 `global_context` 和所有文档指针
+1. **预检**：Git 可用性三态（`ok`/`no-commits`/`no-git`）与 `wiki_plan.yaml` 的 `scope`（`.gitignore` 语义子集）
+2. **业务知识抽取**：扫描既有文档与代码，提取业务实体、流程、规则
+3. **技术知识抽取**：技术指纹、架构、模块聚合、入口全景、**路由台账 + 逐接口契约**（必产物）
+4. **工程手册**：概述/快速开始/贡献指南/FAQ/外部集成/ADR + 仓库演进历史 + 部署与运行拓扑、故障排查手册（条件必产物）
+5. **索引与卡片**：`INDEX.md`、`.engine/cards.json`（可选 embedding 索引）
+
+**机器门禁**（`knowledge-engine.js`，退出码即验收结果）：
+- `scan` → `manifest.json`（文件哈希、入口/路由事实、`gitState`、有效 `scope`）
+- `diff` → `factChanges`（`ROUTE {METHOD} {path}` 等）与 `requiresLedgerUpdate`
+- `validate` → 接口完整性、Git 降级留痕、多语言漂移、部署/排障手册四类对账，任一不一致 `exit=2`，禁止宣告完成
+- `language-init` / `export` / `hook install` / `search`（关键字 + 依赖图一跳）
 
 **增量更新**：
-- 对比 Git Diff，计算受影响的 `code_block`
-- 标记过时文档为 `stale`
-- 调用 Doc Drift Checker 重写技术文档
+- `diff` 算出受影响知识页（精确路径 + 目录前缀 + glob 匹配 `source_files`）
+- 标记过时文档为 `stale`，人工段 `KB-HUMAN-START/END` 保留不覆盖
 
 **输出**：
-- `.aisdd/knowledges/INDEX.md`
-- 填充好的 Business 与 Tech 文件夹
+- `.aisdd/knowledges/INDEX.md`、`business/**`、`tech/**`、`manual/**`
+- `.aisdd/knowledges/.engine/`（派生产物，默认不入库；知识库整体默认也是本地生成物）
 
 ---
 
@@ -346,9 +392,10 @@ git:
 
 ### Skill 3：PRD 技术评审 (`prd-review`) ⭐ v3.0
 
-**目的**：读取锁定的 PRD，通过**多角色技术评审（架构师/测试专家/开发专家）**对技术方案进行全面评估，识别技术风险、可测试性问题、实现复杂度。
+**目的**：读取锁定的 PRD，先跑 **Phase 0.5 流转门禁**判定"这份 PRD 有没有资格进技术文档阶段"，再通过**多角色技术评审（架构师/测试专家/开发专家）**评估技术方案，识别技术风险、可测试性问题、实现复杂度。
 
 **核心机制**：
+- **流转门禁（v2.0.0）**：按 `skills/prd-review/resources/gates.yaml` 的 65 条门禁逐条判定（定义无歧义、术语一致、前后不矛盾、不与仓库既有逻辑冲突、争议已裁决），任一 BLOCK FAIL 即一票否决，不进入打分；产物 `prd_gate_result.json` 由 `tools/prd-gate-check.js` 复跑校验
 - **多角色并行评审**：三个 subAgent 独立分析，最后汇总
 - **代码与知识库关联**：自动关联项目现有代码和知识库
 - **CoT 链式推理**：从技术角度推导实现风险
@@ -364,7 +411,9 @@ git:
 | 非功能风险 | 5% | 性能、安全、兼容性风险 | 架构师 |
 
 **决策点**：
-- ✅ **总分 ≥ 7.5 且无阻塞性问题** → 通过，进入 tech-generate
+- ⛔ **门禁 `flow_decision=BLOCK`** → 一票否决（不论总分），按 `block_fail` 修订 PRD 后从 Phase 0 重新评审
+- ✅ **门禁 PASS 且总分 ≥ 8.0 且无阻塞性问题** → 通过，进入 tech-generate
+- ⚠️ **7.5 ≤ 总分 < 8.0** → 有条件通过，需用户确认 WARN/NA 项
 - ⚠️ 6.0 ≤ 总分 < 7.5 → 需优化，修改后重新评审
 - ❌ 总分 < 6.0 或存在阻塞性问题 → 不通过，必须解决
 
@@ -375,6 +424,7 @@ git commit -m "docs: add PRD v{N} for {需求ID}"
 ```
 
 **输出**：
+- `.aisdd/workspaces/session_xxx/review_reports/prd_gate_result.json`（门禁逐条结论，下游流转的硬依据）
 - `.aisdd/workspaces/session_xxx/review_reports/prd_review.json`
 - `.aisdd/workspaces/session_xxx/review_reports/prd_review_{architect|tester|developer}.md`
 - `.aisdd/workspaces/session_xxx/review_reports/prd_improvement_suggestions.md`
@@ -760,7 +810,7 @@ gh pr create \
 ```text
 [init] → [knowledge-init]
               ↓
-    用户输入需求 → [prd-generate] → [prd-review]（≥7.5分）
+    用户输入需求 → [prd-generate] → [prd-review]（门禁 PASS + ≥8.0分）
                                               ↓
                                     [tech-generate] → [tech-review]（≥7.5分）
                                                                     ↓
@@ -822,7 +872,7 @@ prd-generate tech-  task-     task-      task-verify
 | ① | `init` | 基础设施 | `.aisdd/` 环境骨架 + Constitution | 目录创建成功 |
 | ② | `knowledge-init` | 基础设施 | 知识库索引 + 业务/技术切片 | 索引构建完成 |
 | ③ | `prd-generate` | 需求 | 结构化 PRD 文档 | **用户确认 + 质量门禁** |
-| ④ | `prd-review` | 质量门禁 | 评审报告 + 优化建议 | **评分 ≥ 7.5** |
+| ④ | `prd-review` | 质量门禁 | 评审报告 + 门禁结果 + 优化建议 | **门禁 flow_decision=PASS 且评分 ≥ 8.0** |
 | ⑤ | `tech-generate` | 设计 | 技术设计文档套件 | 设计文档完整 |
 | ⑥ | `tech-review` | 质量门禁 | 锁定技术设计 | **评分 ≥ 7.5** |
 | ⑦ | `task-planner` | 执行 | 任务清单 DAG | 无循环依赖 |
