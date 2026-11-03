@@ -1,8 +1,8 @@
 ---
 skillId: sdd-pipeline-workflow
 name: SDD 全流程编排工作流
-version: 1.1.0
-description: SDD（Specification-Driven Development）端到端流水线编排。串联已有 skill 集合（tech-generate → tech-review → 设计再规范 → task-planner → task-executor → 单测执行 → 集成测试执行 → e2e-executor），自动完成从"需求 → 技术设计 → 评审 → 规范化 → 任务拆分 → 编码与单测 → 集成测试 → 端到端测试 → 交付归档"的完整闭环。流水线结束后向用户输出全流程总结报告，并主动询问是否进入 delivery-archive 归档阶段。
+version: 1.2.0
+description: SDD（Specification-Driven Development）端到端流水线编排。串联已有 skill 集合（tech-generate → tech-review → 设计再规范 → implementation-map → task-planner → task-executor → 单测执行 → 集成测试执行 → e2e-executor），自动完成从“需求 → 技术设计 → 代码落点映射 → 任务拆分 → 编码与验证 → 交付归档”的闭环。
 trigger:
   - 用户输入"按 SDD 流程开发 xxx"
   - 用户输入"运行 SDD 流水线"
@@ -12,7 +12,8 @@ trigger:
 commands:
   sdd-pipeline: 启动完整 SDD 流水线（从技术设计开始，要求 PRD 已锁定）
   sdd-pipeline --from=tech-review: 从技术评审阶段开始（跳过技术设计）
-  sdd-pipeline --from=planner: 从任务规划阶段开始（要求技术设计已锁定）
+  sdd-pipeline --from=implementation-map: 从实现映射阶段开始（要求技术设计已锁定）
+  sdd-pipeline --from=planner: 从任务规划阶段开始（要求实现映射已校验）
   sdd-pipeline --from=executor: 从任务执行阶段开始（要求任务清单已生成）
   sdd-pipeline --from=integration: 仅执行集成测试 + E2E + 归档（要求代码已就绪）
   sdd-pipeline --skip-e2e: 跳过 E2E 阶段（仅执行到集成测试 + 归档询问）
@@ -24,8 +25,9 @@ dependencies:
   - prd-review             # 上游：PRD 已评审通过
   - tech-generate          # 步骤 1：技术设计（含 tech-research 调研）
   - tech-review            # 步骤 2：技术评审
-  - task-planner           # 步骤 4-5：任务规划 + 生成 plan list
-  - task-executor          # 步骤 6：任务执行（含 TDD 单测）
+  - implementation-map     # 步骤 4：代码落点和规则映射
+  - task-planner           # 步骤 5-6：任务规划 + 生成 plan list
+  - task-executor          # 步骤 7：任务执行（含 TDD 单测）
   - e2e-generate           # 步骤 8 上游：E2E 用例生成
   - e2e-executor           # 步骤 8：执行 E2E 测试
   - delivery-archive       # 步骤 10：交付与知识库归档（询问后调用）
@@ -37,6 +39,7 @@ output:
   - .aisdd/workspaces/session_xxx/tech_design_final.lock.md
   - .aisdd/workspaces/session_xxx/review_reports/tech_review.json
   - .aisdd/workspaces/session_xxx/design_compliance_report.md     # 设计再规范检查报告
+  - .aisdd/workspaces/session_xxx/implementation-map.md
   - .aisdd/workspaces/session_xxx/task_manifest.json
   - .aisdd/workspaces/session_xxx/task_state.json
   - .aisdd/workspaces/session_xxx/integration_tests/             # 集成测试代码与执行结果
@@ -64,19 +67,21 @@ PRD（已锁定并通过评审）
    ↓
 [3] 设计再规范             将评审通过的设计对照规范文件做合规性检查
    ↓
-[4] task-planner 规划      拆分策略、依赖拓扑、并行度优化
+[4] implementation-map     映射代码落点、技术约束、规则控制流与测试边界
    ↓
-[5] task-planner 生成清单  输出 task_manifest.json（DAG）
+[5] task-planner 规划      拆分策略、依赖拓扑、并行度优化
    ↓
-[6] task-executor 执行     Sub-Agent 并行执行 + TDD 单测
+[6] task-planner 生成清单  输出 task_manifest.json（DAG）
    ↓
-[7] 集成测试               跨模块/跨服务的集成验证（自管阶段，无独立 skill）
+[7] task-executor 执行     Sub-Agent 并行执行 + TDD 单测
    ↓
-[8] e2e-generate + executor 端到端测试（基于 api-contract.yaml）
+[8] 集成测试               跨模块/跨服务的集成验证（自管阶段，无独立 skill）
    ↓
-[9] 全流程总结             输出 sdd_pipeline_summary.md，向用户汇报
+[9] e2e-generate + executor 端到端测试（基于 api-contract.yaml）
    ↓
-[10] 询问归档 → delivery-archive   （需用户确认）
+[10] 全流程总结            输出 sdd_pipeline_summary.md，向用户汇报
+   ↓
+[11] 询问归档 → delivery-archive   （需用户确认）
 ```
 
 > **核心设计理念**：本 skill **不发明新流程**，而是**将已有 skill 按规范驱动的最佳实践编排**。每一步都委托给对应 skill 执行，仅负责：
@@ -186,11 +191,19 @@ PRD（已锁定并通过评审）
 - 仅 WARN（无 FAIL）→ 进入阶段 4，但在 `sdd_pipeline_summary.md` 中标记
 - 存在 FAIL → **回退到阶段 2**：基于 FAIL 项自动调用 `tech-generate` 修订设计 → 再走阶段 2 / 3
 
-### 阶段 4-5：任务规划与生成清单（`task-planner`）
+### 阶段 4：实现映射（`implementation-map`）
+
+**输入**：`tech_design_final.lock.md`、API 契约、数据模型、知识库及相关源码/测试。
+
+**输出**：`implementation-map.md`，其中每个 `IM-xxx` 都必须包含代码文件/符号落点、特殊技术边界、实现草图、规则伪代码、测试和真实源码证据。
+
+**门禁**：运行 `implementation-map-check.js` 必须通过，且所有条目为 `implementation_ready`、无阻塞项；否则中止，不得进入任务规划。
+
+### 阶段 5-6：任务规划与生成清单（`task-planner`）
 
 **委托 skill**：`task-planner`
 
-**输入**：tech_design_final.lock.md、知识库、Constitution
+**输入**：implementation-map.md、tech_design_final.lock.md、知识库、Constitution
 
 **输出**：
 - `.aisdd/workspaces/session_xxx/task_manifest.json`（DAG 任务清单）
@@ -201,15 +214,15 @@ PRD（已锁定并通过评审）
 - 单任务预估耗时 ≤ 10 分钟（粒度细化）
 - L0 / L1 层并行度 ≥ 60%
 
-### 阶段 6：任务执行（`task-executor`）
+### 阶段 7：任务执行（`task-executor`）
 
 **委托 skill**：`task-executor`
 
 **输入**：task_manifest.json
 
 **输出**：
-- 修改后的源代码文件（已暂存）
-- 单元测试文件（已暂存）
+- 修改后的源代码文件（等待用户审阅、暂存和提交）
+- 单元测试文件（等待用户审阅、暂存和提交）
 - `.aisdd/workspaces/session_xxx/test_report.md`（单测结果汇总）
 
 **关键校验**：
@@ -219,7 +232,7 @@ PRD（已锁定并通过评审）
 
 **失败处理**：单任务连续失败 3 次 → **中止流水线**，输出失败任务摘要 + 日志路径，提示用户人工介入。
 
-### 阶段 7：集成测试 ⭐ 本流水线特有
+### 阶段 8：集成测试 ⭐ 本流水线特有
 
 **说明**：项目内若无独立 `integration-test` skill，本阶段由本编排器**直接调度框架原生测试能力**：
 
@@ -248,24 +261,24 @@ PRD（已锁定并通过评审）
 - 集成测试用例必须覆盖 tech-design 中标注的"集成点"
 - 集成覆盖率（跨模块）报告必须生成
 
-### 阶段 8：端到端测试（`e2e-generate` + `e2e-executor`）
+### 阶段 9：端到端测试（`e2e-generate` + `e2e-executor`）
 
 **委托 skill**：`e2e-generate` → `e2e-executor`
 
-**输入**：api-contract.yaml、tech-design.md、源代码（已 git push）
+**输入**：api-contract.yaml、tech-design.md、已通过本地验证的源代码。
 
 **输出**：
 - `.aisdd/workspaces/session_xxx/e2e/{feature}.testcase.md`（用例）
 - `.aisdd/workspaces/session_xxx/e2e/runs/{branch}/{timestamp}/test-report.md`（执行报告）
 - `.aisdd/workspaces/session_xxx/final-test-report.md`（最终汇总）
 
-**前置条件**：**代码必须已 git push**（由 task-executor 完成后执行，或本阶段前自动提交）
+**前置条件**：代码和测试可在当前受控工作区运行；提交、推送或创建 PR 仍须用户明确授权。
 
 **关键校验**：
 - 用例必须覆盖 api-contract 中每个 `operationId`
 - E2E 通过率 = 100%（不允许 skip）
 
-### 阶段 9：全流程总结（Summary）
+### 阶段 10：全流程总结（Summary）
 
 **说明**：本阶段由本编排器直接生成，不委托独立 skill。
 
@@ -292,7 +305,7 @@ PRD（已锁定并通过评审）
    - 是否建议立即归档
    - 是否建议人工复核
 
-### 阶段 10：归档询问（Archive Confirmation）
+### 阶段 11：归档询问（Archive Confirmation）
 
 **说明**：本编排器**不会自动调用 delivery-archive**。在向用户展示总结后，必须**显式询问**用户是否进入归档阶段。
 
@@ -353,10 +366,11 @@ options:
 | 阶段 1（设计） | 中止流水线，提示用户 |
 | 阶段 2（评审） | 自动重试（修订设计 → 再评审），最多 3 轮 |
 | 阶段 3（再规范） | FAIL 项回退到阶段 2；WARN 项继续 |
-| 阶段 4-5（规划） | 中止流水线，提示用户 |
-| 阶段 6（执行） | 单任务重试 3 次；连续失败则中止 |
-| 阶段 7（集成测试） | 提示用户；可使用 `--skip-integration` 跳过 |
-| 阶段 8（E2E） | 提示用户；可使用 `--skip-e2e` 跳过 |
+| 阶段 4（实现映射） | 存在阻塞项则中止，提示补充设计或人工确认 |
+| 阶段 5-6（规划） | 中止流水线，提示用户 |
+| 阶段 7（执行） | 单任务重试 3 次；连续失败则中止 |
+| 阶段 8（集成测试） | 提示用户；可使用 `--skip-integration` 跳过 |
+| 阶段 9（E2E） | 提示用户；可使用 `--skip-e2e` 跳过 |
 
 ## 输出产物清单
 
@@ -365,21 +379,22 @@ options:
 | 技术设计 | `tech-design.md` + `api-contract.yaml` + `data-model.md` | 阶段 1 |
 | 评审报告 | `tech_design_final.lock.md` + `tech_review.json` | 阶段 2 |
 | 再规范报告 | `design_compliance_report.md` | 阶段 3 ⭐ |
-| 任务清单 | `task_manifest.json` + `task_state.json` | 阶段 4-5 |
-| 源代码 | 实现文件（已暂存） | 阶段 6 |
-| 单测报告 | `test_report.md` | 阶段 6 |
-| 集成测试 | `integration_tests/` + `integration_test_report.md` | 阶段 7 ⭐ |
-| E2E 报告 | `e2e/runs/.../test-report.md` + `final-test-report.md` | 阶段 8 |
-| 全流程总结 | `sdd_pipeline_summary.md` | 阶段 9 ⭐ |
-| 归档产物 | PR 链接 + 更新后的知识库 | 阶段 10（需用户确认） |
+| 实现映射 | `implementation-map.md` | 阶段 4 |
+| 任务清单 | `task_manifest.json` + `task_state.json` | 阶段 5-6 |
+| 源代码 | 实现文件（待用户审阅和提交） | 阶段 7 |
+| 单测报告 | `test_report.md` | 阶段 7 |
+| 集成测试 | `integration_tests/` + `integration_test_report.md` | 阶段 8 ⭐ |
+| E2E 报告 | `e2e/runs/.../test-report.md` + `final-test-report.md` | 阶段 9 |
+| 全流程总结 | `sdd_pipeline_summary.md` | 阶段 10 ⭐ |
+| 归档产物 | PR 链接 + 更新后的知识库 | 阶段 11（需用户确认） |
 
 ## 注意事项
 
 1. **PRD 是入口**：本流水线的入口是**已锁定且已评审的 PRD**。若用户只有零散需求，必须先调用 `prd-generate` → `prd-review`。
-2. **不可跳过的强约束**：阶段 1、2、4、6 是不可跳过的核心环节。阶段 3、7、8 可通过参数跳过（不推荐）。
+2. **不可跳过的强约束**：阶段 1、2、4、5、7 是不可跳过的核心环节。阶段 3、8、9 可通过参数跳过（不推荐）。
 3. **设计再规范 ≠ 技术评审**：阶段 2 评审的是"设计是否合理"，阶段 3 检查的是"设计是否符合代码规范"。两者职责分明，不可互相替代。
 4. **集成测试 ≠ 单测**：单测验证函数逻辑，集成测试验证跨模块 / 跨服务的端到端调用链路。
-5. **归档询问不可省略**：阶段 10 必须**主动询问**用户，不可擅自调用 delivery-archive。
+5. **归档询问不可省略**：阶段 11 必须**主动询问**用户，不可擅自调用 delivery-archive。
 6. **断点续跑**：流水线支持中断后从断点恢复，每次状态变更立即持久化到 `pipeline_state.json`。
 7. **路径规范**：所有产物路径均相对于 `.aisdd/workspaces/session_xxx/`，确保跨平台兼容。
 
@@ -390,11 +405,12 @@ options:
 - **上游必备**：[prd-generate](../prd-generate/SKILL.md) → [prd-review](../prd-review/SKILL.md)
 - **步骤 1（设计）**：[tech-research](../tech-research/SKILL.md) → [tech-generate](../tech-generate/SKILL.md)
 - **步骤 2（评审）**：[tech-review](../tech-review/SKILL.md) + [adr-generate](../adr-generate/SKILL.md)
-- **步骤 4-5（规划）**：[task-planner](../task-planner/SKILL.md)
-- **步骤 6（执行）**：[task-executor](../task-executor/SKILL.md)
-- **步骤 7（集成测试）**：本编排器自管（基于 Testcontainers）
-- **步骤 8（E2E）**：[e2e-generate](../e2e-generate/SKILL.md) → [e2e-executor](../e2e-executor/SKILL.md)
-- **步骤 10（归档）**：[delivery-archive](../delivery-archive/SKILL.md) / [github-pr-workflow](../github-pr-workflow/SKILL.md)
+- **步骤 4（实现映射）**：[implementation-map](../implementation-map/SKILL.md)
+- **步骤 5-6（规划）**：[task-planner](../task-planner/SKILL.md)
+- **步骤 7（执行）**：[task-executor](../task-executor/SKILL.md)
+- **步骤 8（集成测试）**：本编排器自管（基于 Testcontainers）
+- **步骤 9（E2E）**：[e2e-generate](../e2e-generate/SKILL.md) → [e2e-executor](../e2e-executor/SKILL.md)
+- **步骤 11（归档）**：[delivery-archive](../delivery-archive/SKILL.md) / [github-pr-workflow](../github-pr-workflow/SKILL.md)
 - **同级替代（轻量场景）**：[quick-dev](../quick-dev/SKILL.md)
 
 ## 使用示例

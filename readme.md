@@ -233,7 +233,7 @@ git:
 
 ## 三、核心 Skill 定义
 
-> **Skill 集合总览（28 个）**：完整清单与版本见下表，各 Skill 的详细定义以其目录下的 `SKILL.md` 为准。
+> **Skill 集合总览（29 个）**：完整清单与版本见下表，各 Skill 的详细定义以其目录下的 `SKILL.md` 为准。
 
 ### Skill 集合全景
 
@@ -247,18 +247,19 @@ git:
 | `prd-generate` | 1.1.0 | 需求 | PRD 生成（需求澄清与技术转化） |
 | `prd-review` | 2.0.0 | 评审 | PRD 评审：Phase 0.5 65 条流转门禁（定义/术语/矛盾/仓库冲突）+ 三角色加权打分 |
 | `tech-research` | 1.0.0 | 设计 | 技术调研（选型事实依据） |
-| `tech-generate` | 3.4.0 | 设计 | 技术设计文档生成 |
+| `tech-generate` | 3.5.0 | 设计 | 技术设计文档生成（后续进入实现映射） |
 | `tech-review` | 2.0.0 | 评审 | 技术设计评审 |
+| `implementation-map` | 1.0.0 | 设计→执行 | 实现映射：代码落点、特殊技术边界、实现草图、规则伪代码与测试门禁 |
 | `adr-generate` | 1.0.0 | 设计 | ADR 架构决策记录生成 |
-| `task-planner` | 3.1.0 | 执行 | 任务拆分 DAG（按语言/技术栈自动挂载对应规范） |
-| `task-executor` | 2.1.0 | 执行 | 任务并行执行（TDD 强制，按栈加载 Java 专项规范） |
+| `task-planner` | 3.2.0 | 执行 | 基于实现映射的任务拆分 DAG（按语言/技术栈自动挂载对应规范） |
+| `task-executor` | 2.2.0 | 执行 | 任务并行执行（消费实现映射，TDD 强制） |
 | `task-verify` | 1.0.0 | 执行 | 任务验收质量门禁（6 项检查） |
 | `change-request` | 1.0.0 | 变更 | 需求/任务变更管理（版本化 + 修改点标记 + 级联询问） |
 | `e2e-generate` | 2.0.0 | 测试 | E2E 测试用例生成 |
 | `e2e-executor` | 2.1.0 | 测试 | E2E 测试执行（含覆盖率） |
 | `quick-dev` | 1.1.0 | 快通 | 快速研发模式（跳过正式评审） |
 | `module-dev` | 1.1.0 | 执行 | 单模块开发（强制全文加载语言编程模板） |
-| `sdd-pipeline-workflow` | 1.1.0 | 编排 | SDD 全流程编排（需求→设计→实现→评审→交付） |
+| `sdd-pipeline-workflow` | 1.2.0 | 编排 | SDD 全流程编排（需求→设计→实现映射→任务→验证→交付） |
 | `git-opt` | 1.0.0 | 辅助 | Git 分支/提交/推送操作 |
 | `git-diff-review` | 1.0.0 | 评审 | 分支 diff 代码评审 |
 | `pr-review` | 1.0.0 | 评审 | GitHub PR 评审建议 |
@@ -457,6 +458,8 @@ git push origin design/{需求ID}-tech-design
 
 **输出**：技术设计文档套件
 
+> 技术设计锁定后，不直接进入任务拆分；必须先生成并校验 `implementation-map.md`，将设计中的 FR/EP 映射到真实代码文件、符号、关键技术和规则控制流。
+
 ---
 
 ### Skill 5：技术设计评审 (`tech-review`)
@@ -482,6 +485,18 @@ git commit -m "docs: finalize tech design after review"
 
 ---
 
+### Skill 5.5：实现映射 (`implementation-map`)
+
+**目的**：将已锁定的技术设计转为可编码规格，消除任务拆分阶段对代码落点和规则实现的二次猜测。
+
+**输入**：锁定技术设计、API 契约、数据模型、相关 ADR、知识库以及真实源码/测试。
+
+**输出**：`implementation-map.md`。每个 `IM-xxx` 需包含 FR/EP 追溯、目标文件/符号、特殊技术约束、实现草图、规则伪代码、测试场景、源码证据和无阻塞声明。
+
+**门禁**：`node .aisdd/bin/implementation-map-check.js . --map .aisdd/workspaces/session_xxx/implementation-map.md` 必须通过；存在待确认事项时不得进入任务规划。
+
+---
+
 ### Skill 6：任务拆分 (`task-planner`)
 
 **目的**：将锁定的技术文档拆分为**极细粒度的、低依赖的、可并行执行的任务清单**。
@@ -490,6 +505,7 @@ git commit -m "docs: finalize tech design after review"
 - `tech_design.md`
 - `data-model/data-model.md`
 - `contracts/api-contract.yaml`
+- `implementation-map.md`（已校验为 `implementation_ready`）
 
 **执行逻辑**：
 1. **上下文控制**：只读取 `global_context` 和设计文档摘要
@@ -508,6 +524,7 @@ git commit -m "docs: finalize tech design after review"
     {
       "task_id": "T01",
       "title": "定义退款状态枚举",
+      "implementation_map_ids": ["IM-REFUND-001"],
       "dependency_ids": [],
       "test_generation": {
         "coverage_target": 0.80,
@@ -813,6 +830,8 @@ gh pr create \
     用户输入需求 → [prd-generate] → [prd-review]（门禁 PASS + ≥8.0分）
                                               ↓
                                     [tech-generate] → [tech-review]（≥7.5分）
+                                                                    ↓
+                                                      [implementation-map]
                                                                     ↓
                                                           [task-planner]
                                                                 ↓

@@ -1,12 +1,13 @@
 ---
 skillId: task-planner
 name: 任务拆分与执行计划
-version: 3.1.0
-description: V3.0架构的核心。使用高级SOTA模型将锁定后的技术文档拆分为极细粒度、低依赖、可并行、可断点续跑的任务清单。每个任务精确关联自己需要的最小上下文(文档切片),避免不必要的上下文膨胀。支持测试驱动开发,代码生成时同步生成单测并执行验证。
+version: 3.2.0
+description: 使用实现映射文档将锁定设计拆分为极细粒度、低依赖、可并行、可断点续跑的任务清单。每个任务精确关联 IM-xxx、文档切片和代码证据，支持测试驱动开发。
 trigger:
-  - tech_design_final.lock.md 生成并通过评审后自动触发
+  - implementation-map.md 校验通过后自动触发
 dependencies:
   - tech-review
+  - implementation-map
   - knowledge-init
   - constitution
 output:
@@ -20,7 +21,9 @@ tags: [task-planning, decomposition, dag, parallel, checkpoint, context-minimiza
 
 ## 概述
 
-任务拆分与执行计划 Skill 是 **V3.0 架构的核心**。它负责使用**高级SOTA模型**将锁定的技术设计文档拆分为**极细粒度的、低依赖的、可并行执行的、可断点续跑的**任务清单。
+任务拆分与执行计划 Skill 是 **V3.2 架构的核心**。它以已通过校验的 `implementation-map.md` 为主输入，将锁定设计拆分为**极细粒度的、低依赖的、可并行执行的、可断点续跑的**任务清单。
+
+> 技术设计回答“系统如何设计”；实现映射回答“本次具体改哪些代码、规则如何落地”；任务规划只负责把 `IM-xxx` 变成可执行任务。不得在任务规划阶段凭空新增文件、外部依赖或业务分支。
 
 > **v3.0 核心升级**:
 > 1. **高级SOTA模型强制使用**: 任务拆分和Plan生成阶段必须使用Claude Opus/GPT-4o等高级模型,确保拆分质量
@@ -107,6 +110,7 @@ stateDiagram-v2
 | 入口级关联 | 按 EP-ID 关联技术设计的入口章节 | T07只看EP-001的内容 |
 | PRD 精准映射 | 只加载任务直接关联的 PRD 需求条目 | T01不需要FR-003~FR-010 |
 | 代码块按需 | 只加载被修改/参考的具体文件 | 不加载整个项目 |
+| 实现映射优先 | 每个编码任务引用 IM-xxx 的代码目标、规则与测试 | 不再从宏观设计猜代码落点 |
 
 ## 执行流程
 
@@ -260,6 +264,7 @@ tech_file, prd_file = load_latest_documents(".aisdd/workspaces/session_xxx")
 ```yaml
 主 Agent 加载列表 (Phase 1 仅加载这些):
   必须加载:
+    - .aisdd/workspaces/session_xxx/implementation-map.md（必须已由 implementation-map-check 校验为 implementation_ready）
     - 自动检测最新版本的技术设计文档:
         - 检查 tech_design_versions.json 获取最新版本
         - 如存在 V2/V3，加载 tech-design_v{N}.md
@@ -522,6 +527,11 @@ def detect_required_specifications(task_type: str, language: str, task_descripti
     "description": "实现 RefundService.CreateRefund() 方法,处理用户发起退款的完整业务逻辑",
     
     "doc_slices": [
+      {
+        "source": "implementation-map.md",
+        "sections": ["IM-REFUND-001"],
+        "reason": "代码落点、规则控制流、技术约束与测试边界是该任务的直接实现规格"
+      },
       {
         "source": "tech_design_final.lock.md",
         "sections": ["N.2.1 (EP-001详细定义)", "M.2 (数据变换追踪)", "M.3 (状态机)", "5.3 时序图(EP-001部分)"],
@@ -918,6 +928,7 @@ def quick_verify_completed_task(task_id, task_state):
   "type": "enum — definition | implementation | test | database | config",
   "layer": "enum — infrastructure | data | business | interface | test",
   "entry_point_id": "string? — 关联的技术设计入口ID (EP-xxx)",
+  "implementation_map_ids": ["string — 必填，关联 IM-xxx"],
   "dependency_ids": ["string"] — 依赖的任务ID列表",
   "estimated_complexity": "enum — trivial | low | medium | high",
   "test_required": "boolean — 是否需要编写测试",
@@ -1177,6 +1188,8 @@ class PreciseContextResolver:
 | 检查项 | 条件 | 错误提示 |
 |--------|------|----------|
 | 技术设计存在 | `tech_design_final.lock.md` 存在 | "请先完成技术评审。" |
+| **实现映射通过**⭐ | `implementation-map.md` 存在，且 `implementation-map-check.js` 返回 0、状态为 `implementation_ready` | "请先补全或确认实现映射，不能从技术设计直接猜测代码落点。" |
+| **IM 覆盖**⭐ | 每个 `implementation`/`definition`/`feature` 任务至少包含一个 `implementation_map_ids`，且每个 IM 至少有一个任务 | "任务与 IM-xxx 未双向覆盖。" |
 | 无循环依赖 | DAG 无环 | "检测到循环依赖,请检查任务依赖关系。" |
 | 任务粒度合理 | 每个任务复杂度不超过 high | "存在过于复杂的任务,建议进一步拆分。" |
 | **上下文完整性**⭐ | 每个任务都有 `precise_context` | "Txx 缺少精准上下文定义。" |
@@ -1368,6 +1381,7 @@ describe('RefundService.CreateRefund', () => {
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审通过后触发
   - [knowledge-init](../knowledge-init/SKILL.md) - 提供知识库上下文
   - [tech-generate](../tech-generate/SKILL.md) - 技术设计文档(提供入口清单和数据流)
+  - [implementation-map](../implementation-map/SKILL.md) - 目标代码落点、规则控制流和测试边界
 - **后续 Skill**:
   - [task-executor](../task-executor/SKILL.md) - 执行任务清单(消费 manifest + state)
 

@@ -1,8 +1,8 @@
 ---
 skillId: tech-generate
 name: 技术文档生成
-version: 3.4.0
-description: 基于锁定的PRD和现有代码库上下文,先调用 tech-research skill 执行独立技术调研（生成含权威来源/代码示例/四维对比的调研报告），再生成三份独立技术设计文档（技术设计文档、API接口契约、数据模型设计文档）。强制要求完整入口清单、数据流/信息流图、技术与业务的映射关系、多方案对比分析（基于调研结论）、E-R图与类图、OpenAPI 3.1 规范接口文档、技术特性评估,确保技术文档与业务文档可双向追溯。技术设计必须遵循已生效的 ADR 架构决策约束。
+version: 3.5.0
+description: 基于锁定的PRD和现有代码库上下文生成技术设计、API 契约和数据模型；设计锁定后必须交给 implementation-map 映射真实代码落点、关键技术和规则控制流，再进入任务规划。
 trigger:
   - prd_final.lock.md 生成并通过评审后自动触发
   - 用户手动执行 tech-design
@@ -42,6 +42,8 @@ tags: [tech-design, architecture, api, entry-point, data-flow, traceability, ope
 > | **数据模型文档** | `data-model/data-model.md` | E-R 图、类图、DDL、字段↔PRD术语对照表、索引设计、迁移方案 | [data-model-template.md](./templates/data-model-template.md) |
 >
 > 三份文档相互引用，通过 `EP-xxx` 入口编号和 `FR-xxx` 需求编号建立追溯链路。
+
+> 三份设计文档锁定后，必须交给 `implementation-map` 生成代码落点、实现草图和规则控制流；技术设计本身不等同于可直接编码的任务规格。
 
 ## 核心原则
 
@@ -2884,6 +2886,7 @@ echo "✅ 技术设计文档已提交到远程分支"
   - [tech-research](../tech-research/SKILL.md) - 技术调研（步骤 1.5 委托），生成含权威来源/代码示例/四维对比/改造成本的调研报告
 - **后续 Skill**:
   - [tech-review](../tech-review/SKILL.md) - 技术设计评审(会重点检查入口完整性和追溯性)
+  - [implementation-map](../implementation-map/SKILL.md) - 将锁定设计映射到真实代码落点后再拆任务
   - [task-planner](../task-planner/SKILL.md) - 基于设计拆分任务(可按入口拆分任务)
   - [adr-generate](../adr-generate/SKILL.md) - 将调研结论归档为 ADR（建议）
 

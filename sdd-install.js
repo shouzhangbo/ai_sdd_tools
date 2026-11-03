@@ -40,6 +40,7 @@ const SKILLS_SOURCE_DIR = path.join(ROOT_DIR, 'skills');
 const SPECIFICATION_SOURCE_DIR = path.join(ROOT_DIR, 'specification');
 const KNOWLEDGE_ENGINE_SOURCE = path.join(ROOT_DIR, 'tools', 'knowledge-engine.js');
 const KNOWLEDGE_ENGINE_VERSION = '0.4.0';
+const IMPLEMENTATION_MAP_CHECK_SOURCE = path.join(ROOT_DIR, 'tools', 'implementation-map-check.js');
 
 // 规范文件元数据：用于复制到 .aisdd/rules/ 后生成 INDEX.md 索引条目
 const SPECIFICATION_META = [
@@ -905,6 +906,7 @@ function cmdInit(args) {
       installedAt: new Date().toISOString(),
     })),
     knowledgeEngine: { version: KNOWLEDGE_ENGINE_VERSION, path: '.aisdd/bin/knowledge-engine.js' },
+    implementationMapCheck: { version: '1.0.0', path: '.aisdd/bin/implementation-map-check.js' },
   };
 
   if (!args.dryRun) {
@@ -939,6 +941,15 @@ function cmdInit(args) {
       success(`知识引擎已写入: .aisdd/bin/knowledge-engine.js`);
     } else {
       warn(`知识引擎源文件不存在，跳过: ${KNOWLEDGE_ENGINE_SOURCE}`);
+    }
+
+    if (fs.existsSync(IMPLEMENTATION_MAP_CHECK_SOURCE)) {
+      const checkerTarget = path.join(binDir, 'implementation-map-check.js');
+      fs.copyFileSync(IMPLEMENTATION_MAP_CHECK_SOURCE, checkerTarget);
+      fs.chmodSync(checkerTarget, 0o755);
+      success(`实现映射校验器已写入: .aisdd/bin/implementation-map-check.js`);
+    } else {
+      warn(`实现映射校验器源文件不存在，跳过: ${IMPLEMENTATION_MAP_CHECK_SOURCE}`);
     }
 
     // 3. 复制规范文档到 .aisdd/rules/

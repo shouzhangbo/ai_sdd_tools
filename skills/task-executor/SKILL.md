@@ -1,8 +1,8 @@
 ---
 skillId: task-executor
 name: 任务执行
-version: 2.1.0
-description: 强制使用Sub Agent/独立Context并行调度执行任务清单。支持断点续跑、精准上下文加载、强制TDD单测、测试报告汇总。每个任务只加载自己需要的最小文档切片。
+version: 2.2.0
+description: 强制使用Sub Agent/独立Context并行调度执行任务清单。支持断点续跑、精准上下文加载、实现映射切片、强制TDD单测和测试报告汇总。
 trigger:
   - task_manifest.json 生成后自动触发
 dependencies:
@@ -491,6 +491,7 @@ echo "✅ Git 强制校验通过: .git + 远程 origin + 开发分支 $CURRENT_B
 必须加载:
   - .aisdd/workspaces/session_xxx/task_manifest.json (任务定义)
   - .aisdd/workspaces/session_xxx/task_state.json (运行状态,如存在)
+  - 每个任务 `implementation_map_ids` 对应的 implementation-map.md 切片（代码目标、规则和测试边界）
   - .aisdd/Constitution.md (宪法约束，已在 Phase -1 完成检查，执行期持续参考)
   - 自动检测最新版本的技术设计文档 (用于任务上下文中的参考)
 ```
@@ -498,6 +499,8 @@ echo "✅ Git 强制校验通过: .git + 远程 origin + 开发分支 $CURRENT_B
 **文档版本说明：**
 
 Task Executor 本身通过 `task_manifest.json` 获取任务定义，但任务中的 `precise_context` 可能包含对技术设计文档的引用。
+
+编码任务还必须包含 `implementation_map_ids` 和对应 `implementation-map.md` 的 `IM-xxx` 切片。若实现映射缺失、状态不是 `implementation_ready`，或发现目标代码/外部契约与映射不一致，停止该任务并走变更流程；不得在编码阶段自行扩大范围。
 
 版本检测规则：
 1. **优先使用 task_manifest 中的版本**: 如果 task_manifest 明确指定了技术设计文档路径，使用该路径
