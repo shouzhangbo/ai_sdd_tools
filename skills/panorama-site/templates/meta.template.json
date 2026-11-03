@@ -1,0 +1,36 @@
+{
+  "schema_version": "1",
+  "project": "<项目名>",
+  "generated_at": "<ISO8601>",
+  "commit": "<git short sha>",
+  "analysis_mode": "static",
+  "analysis_mode_allowed": ["static", "static_manual_ledger", "static_with_runtime"],
+  "denominator": {
+    "source": "engine_scan",
+    "entry_count": 0,
+    "declared_by": "unknown:no_input",
+    "note": "source=manual 时 declared_by 必须是确认人，且逐条入口带证据"
+  },
+  "runtime_evidence": "unverified",
+  "inputs": {
+    "ddl": "absent",
+    "gateway_log": "absent",
+    "apm": "absent",
+    "scheduler_console": "absent",
+    "config_center": "absent"
+  },
+  "inputs_allowed": ["provided", "absent"],
+  "scope": {
+    "included": ["src/main"],
+    "excluded": [
+      { "path": "target/", "reason": "构建产物" }
+    ]
+  },
+  "deep_analysis": { "policy": "top_n", "n": 20, "reason": "CRUD 为主的中小型服务" },
+  "core_entities": [
+    { "entity": "<实体名>", "logical_table_ref": "T-001", "why": "<为什么是核心：写入方+消费方+风险>" }
+  ],
+  "pending_human_confirmation": [
+    { "id": "PENDING-001", "question": "<需要人工回答的事实>", "blocking_rule": "P-15", "owner": "unknown:no_input" }
+  ]
+}

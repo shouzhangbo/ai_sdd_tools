@@ -1,0 +1,58 @@
+{
+  "schema_version": "1",
+  "granularity_note": "默认表级；字段级血缘只对 meta.core_entities 做",
+  "nodes": [
+    {
+      "id": "N-001",
+      "role": "source",
+      "role_allowed": ["source", "process", "store", "sink"],
+      "type": "entry",
+      "type_allowed": ["entry", "service", "table", "cache", "mq", "external", "consumer", "domain"],
+      "label": "<显示名>",
+      "ref": "EP-HTTP-001",
+      "domain": "<业务域，用于同层分组>",
+      "evidence": ["<文件:行号>"],
+      "confidence": { "source": "S", "strength": "strong" }
+    },
+    { "id": "N-002", "role": "store", "type": "table", "label": "<逻辑表>", "ref": "T-001", "domain": "<业务域>", "evidence": ["<文件:行号>"], "confidence": { "source": "S", "strength": "strong" } }
+  ],
+  "edges": [
+    {
+      "id": "L-001",
+      "from": "N-001",
+      "to": "N-002",
+      "op": "insert",
+      "op_allowed": ["insert", "read", "update", "delete", "sync", "subscribe", "derive"],
+      "fields": ["<列>"],
+      "timing": "sync",
+      "trigger": "<触发方式：请求内/事务后/定时/MQ 回调>",
+      "idempotent": { "value": "unknown", "availability": "not_found", "reason": "<说明>" },
+      "failure_handling": "<失败后行为，写不出则按 unknown 三态>",
+      "frequency": { "value": "unknown", "availability": "no_input", "missing_input": "APM" },
+      "volume": { "value": "unknown", "availability": "no_input", "missing_input": "APM" },
+      "conditional": false,
+      "evidence": ["<文件:行号>"],
+      "confidence": { "source": "S", "strength": "strong" }
+    }
+  ],
+  "lineage": [
+    {
+      "entity": "<核心实体>",
+      "table": "T-001",
+      "columns": [
+        {
+          "column": "<列名>",
+          "source": "<谁写入：EP-* 或 L-*>",
+          "transforms": [ { "where": "<加工点>", "rule": "<规则要点>", "evidence": ["<文件:行号>"] } ],
+          "sinks": ["<N-* 消费点>"],
+          "status": "closed",
+          "status_allowed": ["closed", "partial", "unknown"],
+          "gap_ref": ""
+        }
+      ]
+    }
+  ],
+  "aggregations": [
+    { "domain": "<业务域>", "member_nodes": ["N-001"], "reason": "节点数 > 40 时按域聚合并保留下钻" }
+  ]
+}

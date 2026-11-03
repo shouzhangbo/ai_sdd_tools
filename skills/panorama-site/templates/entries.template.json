@@ -1,0 +1,101 @@
+{
+  "schema_version": "1",
+  "pattern_library": [
+    {
+      "id": "PAT-001",
+      "name": "通用读接口调用模式",
+      "applies_when": "Controller → Service → Mapper 三层直穿，无事务、无写副作用",
+      "layers": [
+        { "layer": "L1", "where": "Request/VO 绑定与校验", "evidence": ["<文件:行号>"] },
+        { "layer": "L2=L3", "collapsed_in": "<ServiceImpl>", "evidence": ["<文件:行号>"] },
+        { "layer": "L4", "where": "<Mapper 方法>", "evidence": ["<文件:行号>"] }
+      ],
+      "cross_cutting": ["<拦截器/AOP 与影响>"],
+      "evidence": ["<文件:行号>"]
+    }
+  ],
+  "tables": [
+    {
+      "id": "T-001",
+      "name": "<逻辑表名>",
+      "sharded": false,
+      "shard_note": "unknown:not_found",
+      "category": "transaction",
+      "category_allowed": ["master", "transaction", "config", "log_audit", "report", "temp", "integration", "unclassified"],
+      "classified_by": "facts_ddl",
+      "physical_variants": ["<分片物理表模式，无则空数组>"],
+      "evidence": ["<文件:行号>"],
+      "confidence": { "source": "S", "strength": "strong" },
+      "classification_unknown_reason": "unknown:not_found"
+    }
+  ],
+  "caches": [
+    { "id": "CA-001", "key_pattern": "<feed:{noteId}>", "op_kinds": ["SET", "GET"], "ttl": "unknown:no_input", "store": "redis", "evidence": ["<文件:行号>"] }
+  ],
+  "messages": [
+    { "id": "MSG-001", "topic": "<topic>", "direction": "produce", "evidence": ["<文件:行号>"], "confidence": { "source": "S", "strength": "medium" } }
+  ],
+  "outbound": [
+    {
+      "id": "OUT-001",
+      "name": "<外部系统>",
+      "client": "<FeignClient|WebClient|RestTemplate|SDK>",
+      "target": "<服务名或 URL 键，禁止内网地址明文>",
+      "contract": "<请求/响应要点>",
+      "timeout": { "value": "unknown", "availability": "no_input", "missing_input": "application*.yml 未检索到" },
+      "retry": { "value": "unknown", "availability": "no_input", "missing_input": "同上" },
+      "degrade": { "value": "unknown", "availability": "no_input", "missing_input": "同上" },
+      "blackbox": true,
+      "owner": { "value": "unknown", "availability": "no_input", "missing_input": "人工确认" },
+      "evidence": ["<文件:行号>"]
+    }
+  ],
+  "entries": [
+    {
+      "id": "EP-HTTP-001",
+      "kind": "HTTP",
+      "kind_allowed": ["HTTP", "RPC", "MQ", "JOB", "EVENT", "WS", "CLI", "LIFECYCLE", "SYNC"],
+      "identifier": "<POST /api/v1/note/publish>",
+      "name": "<一句话名称>",
+      "purpose": "<业务作用一句话，来自代码/注释/文档，不得凭空>",
+      "visibility": "explicit",
+      "lifecycle": "unknown",
+      "lifecycle_basis": "static_proxy",
+      "lifecycle_allowed": ["active", "low_frequency", "zombie_suspected", "deprecated", "unknown"],
+      "deep": true,
+      "pattern_ref": "PAT-001",
+      "truncated": false,
+      "layers": [
+        { "layer": "L2", "where": "<承载类/方法>", "evidence": ["<文件:行号>"] },
+        { "layer": "L3=L4", "collapsed_in": "<类名>", "evidence": ["<文件:行号>"] }
+      ],
+      "branches": [
+        { "condition": "<分支条件>", "effect": "<走向与影响>", "kind": "异常补偿|幂等重试|并发锁|事务传播|开关分流|普通条件", "evidence": ["<文件:行号>"] }
+      ],
+      "side_effects": {
+        "tables_read": [
+          { "table": "T-001", "fields": ["<列>"], "via": "<Mapper.方法或 SQL id>", "conditional": false, "evidence": ["<文件:行号>"] }
+        ],
+        "tables_write": [
+          { "table": "T-001", "fields": ["<列>"], "via": "<Mapper.方法>", "op": "insert", "op_allowed": ["insert", "update", "delete", "upsert"], "evidence": ["<文件:行号>"] }
+        ],
+        "cache": [ { "ref": "CA-001", "op": "SET", "evidence": ["<文件:行号>"] } ],
+        "mq_produce": [ { "ref": "MSG-001", "evidence": ["<文件:行号>"] } ],
+        "mq_consume": [],
+        "external": [ { "ref": "OUT-001", "evidence": ["<文件:行号>"] } ]
+      },
+      "side_effect_none_reason": "",
+      "auth": { "value": "unknown", "availability": "no_input", "missing_input": "网关配置不在仓库内" },
+      "idempotency": { "value": "unknown", "availability": "not_found", "reason": "全仓未检索到幂等键与唯一索引" },
+      "callers": [ { "value": "unknown", "source": "I", "evidence": [] } ],
+      "sla": { "value": "unknown", "availability": "no_input", "missing_input": "APM" },
+      "rate_limit": { "value": "unknown", "availability": "no_input", "missing_input": "网关配置" },
+      "timeout_retry": { "value": "unknown", "availability": "no_input", "missing_input": "配置文件" },
+      "contract": { "request": "<Req 类型>", "response": "<Resp 类型>", "errors": ["<错误码>"], "source": "knowledge-init:tech/contracts/<页>" },
+      "switches": [],
+      "flows": { "data_flow_edges": ["L-001"], "info_items": ["IF-001"] },
+      "evidence": ["<文件:行号>"],
+      "confidence": { "source": "S", "strength": "strong" }
+    }
+  ]
+}

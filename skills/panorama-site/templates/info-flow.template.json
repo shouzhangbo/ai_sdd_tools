@@ -1,0 +1,51 @@
+{
+  "schema_version": "1",
+  "consumer_source_rule": "消费者只允许三种来源：代码可证(S/R)、用户确认(H，带确认人)、待确认(不得当作结论)",
+  "items": [
+    {
+      "id": "IF-001",
+      "name": "<业务信息项，写业务含义而非字段名>",
+      "producer": "EP-HTTP-001",
+      "carrier_kind": "mysql",
+      "carrier_kind_allowed": ["mysql", "msg", "cache", "report", "doc", "chat"],
+      "carrier_ref": "T-001",
+      "carrier_note": "mysql/msg/cache 必须给 carrier_ref（精确 ID）；report/doc/chat 是\"有信息无数据\"的载体，carrier_ref 留空",
+      "consumers": [
+        {
+          "value": "<消费者>",
+          "kind": "system",
+          "kind_allowed": ["system", "algorithm", "human", "report", "external"],
+          "source": "S",
+          "source_allowed": ["S", "R", "H", "I"],
+          "confirmed_by": "",
+          "evidence": ["<文件:行号>"],
+          "use": "<拿去做什么决策>"
+        }
+      ],
+      "timeliness": { "value": "unknown", "availability": "no_input", "missing_input": "人工确认" },
+      "accuracy": { "value": "unknown", "availability": "no_input", "missing_input": "人工确认" },
+      "supply_break_impact": { "value": "unknown", "availability": "no_input", "missing_input": "人工确认" },
+      "evidence": ["<文件:行号>"],
+      "confidence": { "source": "S", "strength": "medium" }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "FND-001",
+      "type": "data_without_info",
+      "type_allowed": ["data_without_info", "info_without_data", "semantic_drift"],
+      "auto_decidable": true,
+      "subject_ref": "T-001",
+      "subject_detail": "<列/接口等更细的位置，如 ext_json 字段；无则留空>",
+      "detail": "<现象 + 为什么判定为该差异>",
+      "rule": "P-12",
+      "level": "P2",
+      "level_allowed": ["P0", "P1", "P2"],
+      "evidence": ["<文件:行号>"],
+      "owner": { "value": "unknown", "availability": "no_input", "missing_input": "人工确认" },
+      "action": "<建议动作>",
+      "status": "open",
+      "status_allowed": ["open", "confirmed", "accepted", "wont_fix"]
+    }
+  ]
+}
